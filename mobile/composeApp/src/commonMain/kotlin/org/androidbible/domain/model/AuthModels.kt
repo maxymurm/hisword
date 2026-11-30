@@ -9,6 +9,8 @@ data class SocialAuthRequest(
     val token: String,
     @SerialName("device_name")
     val deviceName: String = "mobile",
+    val email: String? = null,
+    val name: String? = null,
 )
 
 @Serializable

@@ -131,10 +131,7 @@ class SyncEngine(
     suspend fun pullDelta() {
         _state.value = SyncState.PULLING
         try {
-            // Build per-entity revision map
-            val revisions = db.syncQueries.getAllSyncRevisions().executeAsList()
-            val revisionMap = revisions.associate { it.entity_type to it.last_version }
-            val globalVersion = revisionMap.values.maxOrNull() ?: 0L
+            val globalVersion = db.syncQueries.getSyncState(deviceId).executeAsOneOrNull()?.last_version ?: 0L
 
             val response = api.syncPull(
                 SyncPullRequest(lastVersion = globalVersion, deviceId = deviceId)
@@ -145,9 +142,14 @@ class SyncEngine(
                 val now = Clock.System.now().toString()
 
                 // Update per-entity revisions
-                response.events.groupBy { it.entityType }.forEach { (type, events) ->
-                    val maxVersion = events.maxOf { it.version }
-                    db.syncQueries.upsertSyncRevision(type, maxVersion)
+                response.events.forEach { event ->
+                    db.syncQueries.upsertSyncRevision(
+                        entity_type = event.entityType,
+                        entity_gid = event.entityId,
+                        server_version = event.version,
+                        local_version = event.version,
+                        updated_at = now,
+                    )
                 }
 
                 db.syncQueries.upsertSyncState(deviceId, response.currentVersion, now)

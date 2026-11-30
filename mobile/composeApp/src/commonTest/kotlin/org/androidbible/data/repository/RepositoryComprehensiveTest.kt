@@ -169,10 +169,10 @@ class RepositoryComprehensiveTest {
         val m = Marker(
             id = 3L, gid = "uuid-3", ari = Ari.encode(43, 3, 16),
             kind = Marker.KIND_HIGHLIGHT, caption = "",
-            verseCount = 1, color = "#FFD700",
+            verseCount = 1, color = 1,
         )
         assertTrue(m.isHighlight)
-        assertEquals("#FFD700", m.color)
+        assertEquals(1, m.color)
     }
 
     @Test
@@ -186,7 +186,7 @@ class RepositoryComprehensiveTest {
     fun labelModel() {
         val l = Label(
             id = 1L, gid = "label-uuid", title = "Promises",
-            backgroundColor = "#4CAF50",
+            backgroundColor = 0x4CAF50,
         )
         assertEquals("Promises", l.title)
         assertNotNull(l.backgroundColor)

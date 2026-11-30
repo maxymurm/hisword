@@ -2,6 +2,7 @@ package org.androidbible.ui.screens.bible
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -32,6 +33,8 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.launch
 import org.androidbible.data.sword.osis.OsisTextFilter
 import org.androidbible.domain.model.Verse
+import org.androidbible.ui.screens.goto.GotoScreen
+import org.androidbible.ui.screens.versions.VersionsScreen
 import org.androidbible.ui.theme.*
 
 /**
@@ -65,8 +68,24 @@ class BibleReaderScreen(
                     chapter = state.chapter,
                     moduleName = state.moduleName,
                     onBack = { navigator.pop() },
-                    onBookPicker = { /* TODO: navigate to GotoScreen */ },
-                    onVersionPicker = { /* TODO: show version picker */ },
+                    onBookPicker = {
+                        navigator.push(
+                            GotoScreen(
+                                onNavigate = { bookId, chapter ->
+                                    viewModel.navigateTo(bookId, chapter)
+                                },
+                            ),
+                        )
+                    },
+                    onVersionPicker = {
+                        navigator.push(
+                            VersionsScreen(
+                                onModuleSelected = { module ->
+                                    viewModel.selectModule(module)
+                                },
+                            ),
+                        )
+                    },
                     onAppearance = { showAppearance = !showAppearance },
                     onCommentary = { showCommentary = !showCommentary },
                 )
@@ -418,7 +437,7 @@ private fun VerseActionsBar(
                                 .size(28.dp)
                                 .clip(CircleShape)
                                 .background(color)
-                                .combinedClickable(onClick = { onHighlight(idx) }),
+                                .clickable { onHighlight(idx) },
                         )
                     }
 

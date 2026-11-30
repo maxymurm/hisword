@@ -1,7 +1,7 @@
 package org.androidbible.di
 
 import com.russhwolf.settings.Settings
-import org.androidbible.data.local.HisWordDatabase
+import org.androidbible.data.local.AndroidBibleDatabase
 import org.androidbible.data.remote.ApiService
 import org.androidbible.data.remote.HttpClientFactory
 import org.androidbible.data.repository.*
@@ -20,11 +20,8 @@ expect val platformModule: Module
 val appModule = module {
     // Database
     single {
-        HisWordDatabase(get())
+        AndroidBibleDatabase(get())
     }
-
-    // Settings
-    single { Settings() }
 
     // HTTP Client
     single {
@@ -41,7 +38,7 @@ val appModule = module {
     // Bible Engine Readers
     // SWORD engine: loads modules from platform-specific sword directory
     single {
-        val initializer = SwordModuleInitializer()
+        val initializer: SwordModuleInitializer = get()
         val basePath = initializer.getModulesBasePath()
         val manager = SwordManager(basePath)
         manager.loadModules()

@@ -1,5 +1,7 @@
 package org.androidbible.ui.screens.study
 
+import androidx.compose.foundation.text.ClickableText
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn

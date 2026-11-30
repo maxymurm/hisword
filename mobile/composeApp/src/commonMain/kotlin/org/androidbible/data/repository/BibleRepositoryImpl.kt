@@ -75,6 +75,7 @@ class BibleRepositoryImpl(
                     language_code = v.languageCode,
                     locale = v.locale,
                     description = v.description,
+                    engine = "sword",
                     sort_order = v.sortOrder.toLong(),
                     has_old_testament = if (v.hasOldTestament) 1L else 0L,
                     has_new_testament = if (v.hasNewTestament) 1L else 0L,

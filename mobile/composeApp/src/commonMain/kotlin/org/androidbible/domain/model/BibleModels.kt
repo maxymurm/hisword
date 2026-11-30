@@ -75,5 +75,5 @@ data class Footnote(
 data class SearchResult(
     val verse: Verse,
     val bookName: String,
-    val highlights: List<IntRange> = emptyList(),
+    @kotlinx.serialization.Transient val highlights: List<IntRange> = emptyList(),
 )

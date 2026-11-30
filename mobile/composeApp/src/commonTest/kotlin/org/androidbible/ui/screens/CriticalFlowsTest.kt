@@ -115,7 +115,7 @@ class CriticalFlowsTest {
         val marker = Marker(
             id = 0L, gid = "", ari = ari,
             kind = Marker.KIND_HIGHLIGHT,
-            caption = "", verseCount = 6, color = "#FFFF00",
+            caption = "", verseCount = 6, color = 1,
         )
         assertTrue(marker.isHighlight)
         assertEquals(6, marker.verseCount)

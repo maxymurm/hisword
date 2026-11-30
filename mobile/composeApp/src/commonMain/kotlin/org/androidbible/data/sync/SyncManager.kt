@@ -432,10 +432,11 @@ class SyncManager(
     private fun updatePendingCount() {
         _pendingCount.value = db.syncQueries.getPendingCount().executeAsOne().toInt()
     }
+}
 
-    enum class SyncState {
-        IDLE,
-        PUSHING,
-        PULLING,
-    }
+enum class SyncState {
+    IDLE,
+    PUSHING,
+    PULLING,
+    ERROR,
 }

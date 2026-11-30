@@ -34,6 +34,7 @@ class SettingsScreen : Screen {
         val navigator = LocalNavigator.currentOrThrow
         val screenModel = rememberScreenModel { SettingsScreenModel() }
         val state by screenModel.state.collectAsState()
+        var showLicensesDialog by remember { mutableStateOf(false) }
 
         Scaffold(
             topBar = {
@@ -267,7 +268,8 @@ class SettingsScreen : Screen {
                 item {
                     ListItem(
                         headlineContent = { Text("Open Source Licenses") },
-                        modifier = Modifier.clickable { /* TODO: show licenses */ },
+                        supportingContent = { Text("SWORD, Compose Multiplatform, Ktor, SQLDelight, Koin") },
+                        modifier = Modifier.clickable { showLicensesDialog = true },
                     )
                 }
             }
@@ -292,6 +294,40 @@ class SettingsScreen : Screen {
                 dismissButton = {
                     TextButton(onClick = { screenModel.dismissDeleteConfirmation() }) {
                         Text("Cancel")
+                    }
+                },
+            )
+        }
+
+        if (showLicensesDialog) {
+            AlertDialog(
+                onDismissRequest = { showLicensesDialog = false },
+                title = { Text("Open Source Licenses") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "HisWord is built with the following open-source projects:",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        val licenses = listOf(
+                            "CrossWire SWORD Module Format — GPL v2",
+                            "Kotlin & Compose Multiplatform — Apache 2.0",
+                            "Ktor Client & WebSockets — Apache 2.0",
+                            "SQLDelight — Apache 2.0",
+                            "Koin Dependency Injection — Apache 2.0",
+                            "Voyager Navigation — MIT",
+                            "Coil Image Loading — Apache 2.0",
+                            "Napier Logging — Apache 2.0",
+                            "Multiplatform Settings — Apache 2.0",
+                        )
+                        licenses.forEach { entry ->
+                            Text("• $entry", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showLicensesDialog = false }) {
+                        Text("Close")
                     }
                 },
             )

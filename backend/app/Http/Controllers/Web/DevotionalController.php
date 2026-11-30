@@ -32,10 +32,12 @@ class DevotionalController extends Controller
 
         $entry = null;
         try {
-            $text = $this->sword->readRawEntry($module, $date);
+            $result = $this->sword->hasDataFiles($mod)
+                ? $this->sword->readDictionaryEntry($mod, $date)
+                : ['raw' => null, 'html' => null];
             $entry = [
                 'date' => $date,
-                'text' => $text,
+                'text' => $result['html'] ?? $result['raw'],
             ];
         } catch (\Throwable) {
             $entry = [

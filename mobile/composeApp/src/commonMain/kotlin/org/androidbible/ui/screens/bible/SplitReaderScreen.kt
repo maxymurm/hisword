@@ -1,6 +1,7 @@
 package org.androidbible.ui.screens.bible
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -109,12 +110,9 @@ private fun SplitPane(
                 items(modules) { mod ->
                     ListItem(
                         headlineContent = { Text(mod.name) },
-                        modifier = Modifier.fillMaxWidth().run {
-                            androidx.compose.foundation.clickable {
-                                onModuleSelect(mod)
-                                showPicker = false
-                            }
-                            this
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            onModuleSelect(mod)
+                            showPicker = false
                         },
                     )
                 }

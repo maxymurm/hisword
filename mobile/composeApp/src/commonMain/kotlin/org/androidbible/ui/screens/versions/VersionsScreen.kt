@@ -26,7 +26,9 @@ import org.androidbible.domain.repository.ModuleInfo
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
-class VersionsScreen : Screen {
+class VersionsScreen(
+    private val onModuleSelected: ((ModuleInfo) -> Unit)? = null,
+) : Screen {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
@@ -75,7 +77,13 @@ class VersionsScreen : Screen {
                         items(state.modules, key = { it.key }) { module ->
                             ModuleCard(
                                 module = module,
-                                onClick = { screenModel.selectModule(module) },
+                                onClick = {
+                                    screenModel.selectModule(module)
+                                    onModuleSelected?.let { callback ->
+                                        callback(module)
+                                        navigator.pop()
+                                    }
+                                },
                             )
                         }
                     }

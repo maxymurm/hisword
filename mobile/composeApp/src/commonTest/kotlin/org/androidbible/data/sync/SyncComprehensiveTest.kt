@@ -39,10 +39,11 @@ class SyncComprehensiveTest {
     @Test
     fun syncStateEnumValues() {
         val values = SyncState.entries
-        assertEquals(3, values.size)
+        assertEquals(4, values.size)
         assertTrue(values.contains(SyncState.IDLE))
         assertTrue(values.contains(SyncState.PUSHING))
         assertTrue(values.contains(SyncState.PULLING))
+        assertTrue(values.contains(SyncState.ERROR))
     }
 
     // ══════════════════════════════════════
@@ -236,10 +237,10 @@ class SyncComprehensiveTest {
         val label = Label(
             id = 1L, gid = "uuid-label",
             title = "Study Notes",
-            backgroundColor = "#2196F3",
+            backgroundColor = 0x2196F3,
         )
         assertTrue(label.title.isNotEmpty())
-        assertTrue(label.backgroundColor!!.startsWith("#"))
+        assertEquals(0x2196F3, label.backgroundColor)
     }
 
     @Test

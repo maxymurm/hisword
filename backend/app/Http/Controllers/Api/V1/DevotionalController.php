@@ -4,11 +4,15 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\ModuleType;
 use App\Models\Module;
+use App\Services\Sword\SwordManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class DevotionalController extends BaseApiController
 {
+    public function __construct(
+        private SwordManager $swordManager,
+    ) {}
     /**
      * List available devotional modules.
      */
@@ -82,18 +86,33 @@ class DevotionalController extends BaseApiController
     }
 
     /**
-     * Get entry from the module's devotional content.
-     *
-     * In production, this would interface with the SWORD library to read
-     * the GenBook/Daily module's content. For now, returns a placeholder.
+     * Read devotional entry for a given date key (MM.DD) from the SWORD dictionary module.
      */
     private function getEntryForKey(Module $module, string $dateKey): array
     {
-        // TODO: Integrate with SWORD library to read actual devotional content.
-        // The SWORD module stores entries indexed by date key (MM.DD format).
+        if ($this->swordManager->hasDataFiles($module)) {
+            try {
+                $entry = $this->swordManager->readDictionaryEntry($module, $dateKey);
+                $raw = $entry['raw'] ?? null;
+                $html = $entry['html'] ?? null;
+
+                if ($raw !== null || $html !== null) {
+                    $hasRefs = $raw !== null && (bool) preg_match('/<(?:reference|scripRef)\b|osisRef=/i', $raw);
+
+                    return [
+                        'title' => $this->formatDateTitle($dateKey),
+                        'content' => $html ?? $raw ?? '',
+                        'has_scripture_refs' => $hasRefs,
+                    ];
+                }
+            } catch (\Throwable) {
+                // Fall back to empty/placeholder entry when module data is unavailable or unreadable.
+            }
+        }
+
         return [
             'title' => $this->formatDateTitle($dateKey),
-            'content' => '<p>Devotional content for ' . $dateKey . ' will be available when module content is loaded.</p>',
+            'content' => '<p>Devotional content for ' . e($dateKey) . ' will be available when module content is loaded.</p>',
             'has_scripture_refs' => false,
         ];
     }

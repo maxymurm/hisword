@@ -89,6 +89,7 @@ kotlin {
         androidMain.dependencies {
             implementation(compose.preview)
             implementation(libs.androidx.activity.compose)
+            implementation(libs.koin.android)
             implementation(libs.ktor.client.okhttp)
             implementation(libs.sqldelight.android)
         }
@@ -144,8 +145,8 @@ android {
 
 sqldelight {
     databases {
-        create("HisWordDatabase") {
-            packageName.set("com.adventdigital.hisword.data.local")
+        create("AndroidBibleDatabase") {
+            packageName.set("org.androidbible.data.local")
             srcDirs("src/commonMain/sqldelight")
         }
     }

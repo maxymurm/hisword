@@ -8,3 +8,10 @@ plugins {
     alias(libs.plugins.composeCompiler) apply false
     alias(libs.plugins.sqldelight) apply false
 }
+
+val customBuildDir = findProperty("hiswordBuildDir") as String?
+if (!customBuildDir.isNullOrBlank()) {
+    allprojects {
+        layout.buildDirectory.set(file("$customBuildDir/${project.name}"))
+    }
+}

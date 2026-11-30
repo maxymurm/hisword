@@ -16,10 +16,11 @@ projectName: 'HisWord'
 **Architecture:** SWORD-only across Backend, Web, and Mobile (YES1/YES2/Bintex reader support retired on 2026-11-30)
 **Current Branch:** main
 **Next Priorities:**
-1. Restore mobile `gradle-wrapper.jar` and verify `:composeApp:testDebugUnitTest` + backend `php artisan test` / `npm run build`.
-2. Wire remaining mobile UI `TODO`s (`BibleReaderScreen` `onBookPicker` → `GotoScreen`, `onVersionPicker` → `VersionsScreen`; `SettingsScreen` licenses dialog).
-3. Complete platform SDK integrations (`SocialSignIn` on Android/iOS, `BackgroundSyncScheduler` WorkManager/BGTaskScheduler) and `DevotionalController.php` SWORD integration.
-4. Expand `.github/workflows/ci.yml` to run backend Feature tests and mobile builds/tests.
+1. Verify backend `php artisan test` and frontend `npm run build` in an environment with PHP 8.4 + Node 22 installed (or via GitHub Actions CI).
+2. Complete native platform SDK integrations currently stubbed in mobile:
+   - `SocialSignIn.android.kt` (Google Credential Manager) & `SocialSignIn.ios.kt` (GIDSignIn / `ASAuthorizationController`)
+   - `BackgroundSyncScheduler.android.kt` (WorkManager) & `BackgroundSyncScheduler.ios.kt` (`BGTaskScheduler`)
+3. Optionally build and smoke-test an Android debug APK (`:composeApp:assembleDebug`) on an emulator/device.
 
 ---
 
