@@ -115,12 +115,6 @@ class MarkerSystemTest {
     // ── Pericope Extraction ──────────────────────────────
 
     @Test
-    fun extractPericope_yes2_ts_tag() {
-        val title = BibleReaderViewModel.extractPericopeTitle("<TS1>The Creation<Ts>In the beginning...")
-        assertEquals("The Creation", title)
-    }
-
-    @Test
     fun extractPericope_osis_title_tag() {
         val title = BibleReaderViewModel.extractPericopeTitle("<title>The Fall</title>Now the serpent...")
         assertEquals("The Fall", title)

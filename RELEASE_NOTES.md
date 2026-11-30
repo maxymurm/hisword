@@ -1,16 +1,14 @@
-# Android Bible — Release Notes
+# HisWord — Release Notes
 
 ## v1.0.0 — Initial Release
 
 ### Overview
-Complete rewrite of the Android Bible app as a Compose Multiplatform (KMP) application
-supporting Android and iOS with shared business logic, offline-first architecture,
-and real-time sync.
+Cross-platform Bible study application built with Compose Multiplatform (Android + iOS) and Laravel 12 + React 19 (Web), powered by the SWORD engine with offline-first architecture and real-time sync.
 
 ### Features
 
 #### Bible Reading
-- Multiple Bible version support (YES2 format + SWORD modules)
+- SWORD Bible module support (10,000+ CrossWire modules)
 - Chapter-by-chapter navigation with swipe gestures
 - Verse-by-verse display with pericope (section) headers
 - Cross-references and footnotes
@@ -67,20 +65,16 @@ and real-time sync.
 - Filament 3 admin panel
 
 ### Binary Formats
-- **YES2 Reader** — Pure Kotlin parser for YES2 compressed Bible format
-- **Bintex Reader** — Binary text format decoder
-- **Snappy Codec** — Pure Kotlin Snappy decompression
 - **SWORD Engine** — zText, RawCom, RawLD4, ZLD, GenBook module readers
-- **OSIS/GBF/THML/TEI Filters** — Markup-to-plain-text converters
+- **OSIS/GBF/THML/TEI Filters** — Markup-to-plain-text and rich-text converters
 
 ### Test Coverage
-- 350+ unit tests across all layers
-- Binary reader tests (BintexReader, SnappyCodec, Yes2Reader)
+- Unit and integration tests across all layers
 - Repository model tests (all 8 repositories)
 - Sync service tests (events, conflicts, queues)
 - SWORD engine tests (readers, filters, versification)
 - UI flow tests (navigation, search, bookmarks)
-- Integration tests (YES2 pipeline, ARI encoding)
+- ARI encoding and round-trip tests
 - Platform polish tests (deep links, onboarding)
 - Performance and accessibility validation
 

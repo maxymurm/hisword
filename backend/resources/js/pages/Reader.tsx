@@ -17,7 +17,6 @@ interface BibleModule {
     name: string;
     language: string;
     description?: string;
-    engine?: string;
 }
 
 interface BookInfo {
@@ -106,9 +105,7 @@ export default function Reader() {
         commentaryModules, dictionaryModules,
     } = props;
 
-    const currentModule = modules.find(m => m.key === moduleKey);
-    const isBintex = currentModule?.engine === 'bintex';
-    const hasCommentary = !isBintex && commentaryModules.length > 0;
+    const hasCommentary = commentaryModules.length > 0;
 
     // Local state
     const [fontSize, setFontSize] = useState(() => {
@@ -385,8 +382,8 @@ export default function Reader() {
 
                         {/* Right: Settings */}
                         <div className="flex items-center gap-1">
-                            {/* Strong's toggle (SWORD modules only) */}
-                            {!isBintex && dictionaryModules.length > 0 && (
+                            {/* Strong's toggle */}
+                            {dictionaryModules.length > 0 && (
                                 <button
                                     onClick={() => setShowStrongs(!showStrongs)}
                                     className={`rounded p-1.5 transition-colors ${showStrongs ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
@@ -858,9 +855,6 @@ function ModuleSelector({ modules, currentModule, bookOsis, chapter, onSelect, o
                         >
                             <div className="flex items-center gap-1.5">
                                 <span className="text-sm font-semibold text-gray-900 dark:text-white">{mod.key}</span>
-                                {mod.engine === 'bintex' && (
-                                    <span className="px-1 py-0.5 text-[10px] font-medium rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">YES2</span>
-                                )}
                             </div>
                             <span className="text-xs text-gray-500 dark:text-gray-400 truncate">{mod.name}</span>
                         </button>

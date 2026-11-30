@@ -30,13 +30,12 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.launch
-import org.androidbible.data.bintex.Yes2TextDecoder
 import org.androidbible.data.sword.osis.OsisTextFilter
 import org.androidbible.domain.model.Verse
 import org.androidbible.ui.theme.*
 
 /**
- * Main Bible reader screen: engine-agnostic, supports SWORD + Bintex modules.
+ * Main Bible reader screen for SWORD modules.
  * Features: chapter pager, verse selection, bookmark/highlight/note indicators,
  * pericope headers, text appearance settings, commentary panel.
  */
@@ -310,9 +309,7 @@ fun EnhancedVerseItem(
 // ── Formatted Verse Text (#80) ───────────────────────────
 
 /**
- * Dispatch text formatting based on engine type.
- * YES2/Bintex: use Yes2TextDecoder
- * SWORD: use OsisTextFilter (already stripped by SwordManager, but handle remnants)
+ * Formats SWORD verse text with verse number prefix.
  */
 @Composable
 fun formatVerseText(verse: Verse, engine: String): AnnotatedString {

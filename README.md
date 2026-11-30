@@ -1,11 +1,8 @@
 # HisWord
 
-A comprehensive, cross-platform Bible study application combining two battle-tested engines:
+A comprehensive, cross-platform Bible study application powered by the **SWORD engine** — supporting 10,000+ free Bible versions, commentaries, dictionaries, lexicons, and general books from CrossWire and compatible SWORD repositories.
 
-- **YES2/Bintex engine** — high-quality Indonesian/SEA Bible versions from the goldenBowl catalog
-- **SWORD engine** — 10,000+ free Bible versions, commentaries, dictionaries, and lexicons from CrossWire
-
-Available on **Android**, **iOS**, **Desktop**, and **Web**.
+Available on **Android**, **iOS**, and **Web**.
 
 ---
 
@@ -13,29 +10,33 @@ Available on **Android**, **iOS**, **Desktop**, and **Web**.
 
 ```
 hisword/
-├── backend/            ← Laravel 12 unified API + Web (PHP 8.4)
-├── mobile/             ← Compose Multiplatform app (Android + iOS + Desktop)
+├── backend/            ← Laravel 12 API + Web frontend (PHP 8.4)
+├── mobile/             ← Compose Multiplatform app (Android + iOS)
 ├── docs/               ← Architecture, migration, API reference
-│   ├── ARCHITECTURE.md ← Dual-engine design
-│   ├── MIGRATION.md    ← Legacy repo migration guide
+│   ├── ARCHITECTURE.md ← SWORD engine & sync architecture
+│   ├── MIGRATION.md    ← Legacy repo migration notes
 │   └── PROJECT_DOCUMENTATION.md
 ├── agents/             ← AI agent automation docs
-│   ├── AUTONOMOUS_PROMPT_BACKEND.md
-│   ├── AUTONOMOUS_PROMPT_MOBILE.md
-│   └── AUTONOMOUS_PROMPT_WEB.md
 └── .github/
     └── instructions/memory.instruction.md
 ```
 
 ---
 
-## Legacy Source Repos
+## Reference & Inspiration Repositories (Read-Only)
 
-| Repo | Role | Status |
-|------|------|--------|
-| [androidbible-api](https://github.com/maxymurm/androidbible-api) | goldenBowl Laravel 11 backend (YES2 sync, markers, plans) | Phases 1–12 complete |
-| [androidbible-kmp](https://github.com/maxymurm/androidbible-kmp) | BibleCMP Compose Multiplatform (YES2 port) | Phases 1–12 complete, 13–20 planned |
-| [pocketsword](https://github.com/maxymurm/pocketsword) | SWORD engine (PHP + Kotlin KMP) + web frontend | Phase 8 complete, 84 PHP tests passing |
+Other repositories in the parent workspace are kept strictly for **reference and inspiration** (not maintained as part of HisWord):
+
+| Repo / Path | Role |
+|-------------|------|
+| `../pocketsword` | Original iOS/PHP/KMP SWORD implementation |
+| `../pocketsword/ecosystem/andbible` | Reference: AndBible (Android/Vue.js SWORD study features) |
+| `../pocketsword/ecosystem/bishop` | Reference: CrossWire Bishop mobile SWORD app |
+| `../pocketsword/ecosystem/ezra` | Reference: Ezra Bible App (tagging, word study, study pad UX) |
+| `../pocketsword/ecosystem/xiphos` | Reference: Xiphos desktop SWORD client |
+| `../pocketsword/ecosystem/bibletime` | Reference: BibleTime desktop SWORD client |
+| `../pocketsword/ecosystem/jsword` | Reference: JSword Java SWORD engine |
+| `../androidbible*` | Reference only: Yukuku's active `androidbible` project (YES/Bintex reader support retired in HisWord; ARI & sync concepts referenced) |
 
 ---
 
@@ -43,17 +44,19 @@ hisword/
 
 ### Backend (`/backend`)
 - **Framework:** Laravel 12 + PHP 8.4
+- **Engine:** Pure-PHP SWORD engine (`zText`, `RawText`, `zCom`, `RawCom`, `zLD`, `RawLD4`, `RawGenBook` + OSIS/GBF/ThML/TEI filters)
 - **Database:** PostgreSQL 16
 - **Cache/Queue:** Redis 7 + Laravel Horizon
 - **WebSocket:** Laravel Reverb (Pusher protocol)
-- **Search:** Meilisearch
+- **Search:** SWORD FTS5 + Meilisearch
 - **Auth:** Laravel Sanctum (Bearer tokens + Google/Apple OAuth)
 - **Admin:** Filament 3
 - **Web Frontend:** Inertia.js + React 19 + Tailwind CSS 4
 
 ### Mobile (`/mobile`)
-- **Platform:** Compose Multiplatform (Android + iOS + Desktop)
-- **Language:** Kotlin 2.1+ (100% commonMain)
+- **Platform:** Compose Multiplatform (Android + iOS)
+- **Language:** Kotlin 2.1+ (`commonMain` shared architecture)
+- **Engine:** Pure-Kotlin KMP SWORD engine (`ZTextReader`, `RawComReader`, `RawLD4Reader`, `ZLDReader`, `RawGenBookReader`)
 - **DI:** Koin 4
 - **Database:** SQLDelight 2 (multiplatform SQLite)
 - **Networking:** Ktor 3
@@ -64,14 +67,3 @@ hisword/
 ## Developer
 
 Maxwell Murunga (@maxymurm) / Advent Digital
-
----
-
-## Project Board
-
-https://github.com/users/maxymurm/projects/11
-
-**143 issues** across 22 milestones:
-- BE Phase 1–8: Backend migration, YES2 PHP engine, unified module model, sync, catalog, data migration, web, deployment
-- MB Phase 1–10: Mobile foundation, YES2 readers, SWORD integration, BibleReaderInterface, reader UI, navigation, markers, sync/auth, content, release
-- W Phase 1–4: YES2 web support, reading plans/settings, study tools, export/workspace

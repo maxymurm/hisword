@@ -1,4 +1,4 @@
--- Installed Modules (tracks SWORD + YES2/Bintex data files on device)
+-- Installed Modules (tracks SWORD module data files on device)
 CREATE TABLE modules (
     id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
     key TEXT NOT NULL UNIQUE,

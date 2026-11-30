@@ -12,13 +12,6 @@ import kotlin.time.measureTime
 class BibleReaderViewModelTest {
 
     @Test
-    fun extractPericopeTitle_yes2_ts_tag() {
-        val text = "<TS1>The Creation<Ts>In the beginning God created..."
-        val title = BibleReaderViewModel.extractPericopeTitle(text)
-        assertEquals("The Creation", title)
-    }
-
-    @Test
     fun extractPericopeTitle_osis_title_tag() {
         val text = "<title type=\"main\">The Flood</title>And it cam to pass..."
         val title = BibleReaderViewModel.extractPericopeTitle(text)

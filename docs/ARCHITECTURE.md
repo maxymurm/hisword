@@ -1,232 +1,87 @@
-# HisWord — Dual-Engine Architecture
+# HisWord — SWORD Architecture
 
 ---
 
-## The Problem: Two Great Engines, One App
+## Overview
 
-| | PocketSword (SWORD) | androidbible (YES2) |
-|---|---|---|
-| Module count | 10,000+ free CrossWire modules | ~100 premium SEA/Indonesian |
-| Formats | zText, rawText, zCom, zLD, RawLD4 | YES2, YES1 (Bintex + Snappy) |
-| Extras | Commentaries, dictionaries, Strong's, morphology | Songs (KpriModel), regional content |
-| PHP engine | Complete (84 tests) | Needs port |
-| Kotlin engine | Complete (<12ms) | In progress |
+HisWord uses a **SWORD-only** module engine across Backend (PHP), Web (React + Inertia), and Mobile (Kotlin Multiplatform).
+
+> **Note:** Earlier experimental support for YES1/YES2 (Bintex) binary modules was retired because `yukuku/androidbible` is actively maintained upstream. Sibling repositories (`androidbible*`, `pocketsword`, and `pocketsword/ecosystem/*`) are retained as read-only reference and UX inspiration.
 
 ---
 
-## Unification Pattern
-
-### 1. Backend: Factory Pattern
+## 1. Backend SWORD Architecture (`/backend`)
 
 ```
-POST /api/v1/read/{moduleKey}/{ref}
+GET /api/v1/read/{moduleKey}/{book}/{chapter}
          │
          ▼
-BibleReaderFactory::make($module)
+BibleReaderFactory
          │
-         ├── $module->engine === 'sword'
-         │       ▼
-         │   SwordManager::readVerse($module, $book, $chap, $verse)
-         │       ▼
-         │   ZTextReader / RawTextReader / ZComReader / ...
-         │       ▼
-         │   OsisFilter / GbfFilter / ThmlFilter / ...
-         │       ▼
-         │   HTML verse text
+         ▼
+SwordManager::readChapter($module, $book, $chapter)
          │
-         └── $module->engine === 'bintex'
-                 ▼
-             BintexManager::readVerse($module, $book, $chap, $verse)
-                 ▼
-             Yes2Reader (BintexReader + SnappyDecompressor)
-                 ▼
-             TextSection.readVerse()
-                 ▼
-             UTF-8 verse text (with markup)
+         ▼
+ZTextReader / RawTextReader / ZComReader / RawComReader / ZLDReader / RawLD4Reader / RawGenBookReader
+         │
+         ▼
+OsisFilter / GbfFilter / ThmlFilter / TeiFilter / PlainFilter
+         │
+         ▼
+Structured verse output (raw, html, plain, strongs_data)
 ```
 
-### 2. Mobile: BibleReaderInterface
+---
+
+## 2. Mobile SWORD Architecture (`/mobile`)
 
 ```kotlin
-interface BibleReaderInterface {
-    fun loadChapter(book: Int, chapter: Int): List<VerseItemData>
-    fun loadPericope(book: Int, chapter: Int): List<PericopeData>
-    fun getFootnote(ari: Int, index: Int): String?
-    fun getXref(ari: Int): List<Int>?
-    fun getCommentary(ari: Int): String?      // SWORD only, returns null for YES2
-    fun getDictionary(strongsRef: String): String?  // SWORD only, null for YES2
-    val supportsCommentary: Boolean
-    val supportsDictionary: Boolean
-    val engine: BibleEngine      // SWORD or BINTEX
-}
-
-object BibleReaderFactory {
-    fun make(module: ModuleEntity): BibleReaderInterface = when (module.engine) {
-        BibleEngine.SWORD  -> SwordBibleReader(swordManager, module)
-        BibleEngine.BINTEX -> Yes2BibleReader(yes2Reader, module)
-    }
+interface BibleReader {
+    suspend fun readChapter(moduleKey: String, bookId: Int, chapter: Int): List<Verse>
+    suspend fun readVerse(moduleKey: String, ari: Int): Verse?
+    suspend fun hasDataFiles(moduleKey: String): Boolean
+    suspend fun search(moduleKey: String, query: String, maxResults: Int = 200): List<SearchResult>
+    suspend fun getModuleInfo(moduleKey: String): ModuleInfo?
 }
 ```
 
-### 3. Versification Alignment
+`SwordBibleReader` implements `BibleReader` on top of `SwordManager` (`commonMain`), reading directly from compressed/raw SWORD module files on Android and iOS.
 
-SWORD modules declare versification (KJV, NRSV, Catholic, Synodal, German).
-All are mapped to a canonical ARI space for:
-- Marker storage (markers reference ARI, not module-specific verse numbers)
-- Cross-module navigation ("go to same verse in different version")
+---
+
+## 3. Versification & Canonical ARI Encoding
+
+SWORD modules declare versification systems (`KJV`, `KJVA`, `NRSV`, `Catholic`, `Synodal`, `German`, `Luther`, `Vulgate`).
+Verse references for bookmarks, highlights, notes, and reading progress use a compact 24-bit integer **ARI (Absolute Reference Integer)** so user annotations remain module-neutral:
 
 ```kotlin
-// SwordVersification.kt (from pocketsword, already complete)
-object VersificationRegistry {
-    fun getVersification(module: SwordModuleConfig) = when (module.versification) {
-        "KJV"      -> KjvVersification
-        "NRSV"     -> NrsvVersification
-        "Catholic" -> CatholicVersification
-        // ...
-    }
-}
-
-// Convert SWORD book/chap/verse → ARI (canonical)
-fun toAri(book: Int, chapter: Int, verse: Int): Int =
-    (book shl 16) or (chapter shl 8) or verse
+fun encode(bookId: Int, chapter: Int, verse: Int): Int =
+    (bookId shl 16) or (chapter shl 8) or verse
+// bookId: 1..66 (Genesis=1, Revelation=66)
 ```
 
 ---
 
-## Module Model (Unified DB Schema)
+## 4. Markup Rendering
 
-```sql
-CREATE TABLE modules (
-    id              BIGSERIAL PRIMARY KEY,
-    key             VARCHAR(64)  UNIQUE NOT NULL,  -- e.g. 'KJV', 'tb_ind', 'ESV'
-    engine          VARCHAR(16)  NOT NULL CHECK (engine IN ('sword','bintex')),
-    driver          VARCHAR(32)  NOT NULL,          -- 'ztext'|'rawtext'|'yes2'|'yes1'
-    short_name      VARCHAR(64)  NOT NULL,
-    long_name       VARCHAR(255),
-    locale          VARCHAR(16),
-    description     TEXT,
-    category        VARCHAR(32),                    -- 'bible'|'commentary'|'dictionary'|'lexicon'
-    data_path       VARCHAR(512) NOT NULL,          -- FS path to binary data
-    versification   VARCHAR(32)  DEFAULT 'KJV',
-    source_type     VARCHAR(16)  DEFAULT 'OSIS',    -- SWORD only
-    cipher_key      VARCHAR(128),                   -- encrypted SWORD modules
-    repository_source VARCHAR(64),                  -- 'crosswire'|'goldenbowl'
-    installed_at    TIMESTAMP DEFAULT NOW()
-);
-
-CREATE TABLE installed_versions (
-    id        BIGSERIAL PRIMARY KEY,
-    user_id   BIGINT REFERENCES users(id),
-    module_id BIGINT REFERENCES modules(id),
-    is_active BOOL DEFAULT TRUE,
-    ordering  INT  DEFAULT 0,
-    UNIQUE (user_id, module_id)
-);
-```
+| Source Markup | Filter | Capabilities |
+|---------------|--------|--------------|
+| OSIS XML | `OsisFilter.php` / `OsisTextFilter.kt` | Red-letter, Strong's numbers, morphology, footnotes, cross-refs, section titles |
+| GBF | `GbfFilter.php` / `GbfTextFilter.kt` | Legacy General Bible Format tags |
+| ThML | `ThmlFilter.php` / `ThmlTextFilter.kt` | Theological Markup Language |
+| TEI | `TeiFilter.php` / `TeiTextFilter.kt` | Dictionaries & lexicons |
+| Plain | `PlainFilter.php` | Plain text modules |
 
 ---
 
-## Markup Rendering
+## 5. Sync Architecture
 
-| Engine | Source Markup | Mobile Renderer | Output |
-|--------|--------------|-----------------|--------|
-| YES2 | Custom inline tags (red-letter, bold) | `FormattedVerseText.kt` → YES2 branch | AnnotatedString |
-| SWORD | OSIS XML | `OsisTextFilter.kt` (from pocketsword) | AnnotatedString |
-| SWORD | GBF | `GbfFilter.kt` | AnnotatedString |
-| SWORD | ThML | `ThmlFilter.kt` | AnnotatedString |
-
-The `FormattedVerseText` composable dispatches by engine:
-```kotlin
-@Composable
-fun FormattedVerseText(verse: VerseItemData) {
-    val annotated = when (verse.engine) {
-        BibleEngine.BINTEX -> Yes2MarkupParser.parse(verse.rawText)
-        BibleEngine.SWORD  -> OsisTextFilter.parse(verse.rawText)
-    }
-    Text(annotated)
-}
-```
+Markers (bookmarks, highlights, notes), labels, and reading progress sync across devices using UUID `gid` identifiers, revision tracking (`SyncShadow`), and real-time WebSocket broadcasts over **Laravel Reverb** (`private-user.{userId}` authenticated via Sanctum Bearer tokens).
 
 ---
 
-## Sync Architecture (goldenBowl Protocol)
+## 6. Module Download Flow (CrossWire & SWORD Repositories)
 
-Markers reference ARI — so they work across engine types. A user bookmarks an ARI; the ARI is engine-neutral. The same bookmark shows regardless of which version the user switches to.
-
-```
-User creates bookmark (ARI=123456, kind=BOOKMARK)
-                │
-                ▼
-        SQLDelight insert (Marker table)
-        SyncRevision = 0 (dirty)
-                │
-                ▼
-SyncEngine.sync() → POST /api/sync/
-{
-  "revision": N,
-  "device_id": "...",
-  "markers": [{ "gid": "UUID", "action": "upsert", "ari": 123456, "kind": 1, ... }]
-}
-                │
-                ▼
-        Server: SyncService upserts Marker for user
-        Server: increments revision
-        Server: broadcasts to other devices via Reverb
-        Server: returns { server_revision, markers[], labels[], progress_marks[] }
-                │
-                ▼
-SyncEngine applies server changes (ConflictResolver: last-write-wins by modifyTime)
-```
-
----
-
-## Module Download Flows
-
-### YES2 (goldenBowl catalog)
-```
-GET /api/v1/catalog/versions                  → list available YES2 files
-GET /api/v1/catalog/versions/{id}/download   → stream .yes file
-
-Mobile VersionRepository:
-1. Fetch catalog from HisWord API
-2. Download .yes file to documents directory
-3. Verify checksum
-4. INSERT into InstalledVersion (SQLDelight)
-5. Refresh BibleVersionRepository
-```
-
-### SWORD (CrossWire + HisWord proxy)
-```
-GET /api/v1/catalog/sword                     → CrossWire catalog (via RepositoryBrowser)
-GET /api/v1/catalog/sword/{key}/download     → ZIP download
-
-Mobile SwordModuleRepository:
-1. Fetch CrossWire catalog
-2. Download ZIP via Ktor
-3. SwordModuleInitializer: extract to documentsDirectory/sword/
-4. Parse .conf file → SwordModuleConfig
-5. INSERT into Module table (SQLDelight)
-6. Refresh BibleVersionRepository
-```
-
----
-
-## Feature Matrix
-
-| Feature | YES2 | SWORD | Notes |
-|---------|------|-------|-------|
-| Bible reading | ✅ | ✅ | Both engines |
-| Pericope headings | ✅ | limited | YES2 has rich pericopes |
-| Footnotes | ✅ | ✅ | Both |
-| Cross-references | ✅ | ✅ | Both |
-| Commentary | ❌ | ✅ | SWORD-only (MHCC, TSK, etc.) |
-| Dictionary/Lexicon | ❌ | ✅ | SWORD-only (Strong's, Thayer) |
-| Strong's numbers | ❌ | ✅ | SWORD-only (tagged modules) |
-| Morphology | ❌ | ✅ | SWORD-only |
-| Songs/Hymns | ✅ | ❌ | KpriModel — YES2 repo only |
-| Indonesian content | ✅ | limited | goldenBowl catalog |
-| Free global content | ❌ | ✅ | CrossWire 10,000+ |
-| Full-text search | ✅ | ✅ | Both (Meilisearch / FTS5) |
-| Markers/Sync | ✅ | ✅ | Engine-agnostic (ARI-based) |
-| Reading plans | ✅ | ❌ | HisWord backend |
-| Devotionals | ✅ | ❌ | HisWord backend |
+1. `RepositoryBrowser` fetches `mods.d.tar.gz` from configured SWORD repositories (e.g. CrossWire).
+2. `ModuleInstaller` (backend) / `SwordModuleInitializer` (mobile) downloads and extracts module archives into `mods.d/` and `modules/`.
+3. `ConfParser` / `SwordModuleConfig` parses `.conf` metadata (`ModDrv`, `DataPath`, `Versification`, `SourceType`, `CipherKey`).

@@ -52,8 +52,7 @@ data class ReaderState(
 )
 
 /**
- * Engine-agnostic Bible reader ViewModel.
- * Uses BibleReaderFactory to dispatch reads to SWORD or Bintex engines.
+ * SWORD Bible reader ViewModel.
  */
 class BibleReaderViewModel : ScreenModel, KoinComponent {
     private val readerFactory: BibleReaderFactory by inject()
@@ -309,7 +308,7 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
         val selected = _state.value.selectedAris
 
         for (verse in verses) {
-            // Check for pericope before this verse (YES2 `<TS>` tags embedded in text)
+            // Check for OSIS pericope/section heading before this verse
             val pericopeTitle = extractPericopeTitle(verse.text)
             if (pericopeTitle != null) {
                 items.add(ReaderItem.PericopeItem(pericopeTitle))
@@ -382,15 +381,9 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
         }
 
         /**
-         * Extract pericope title from YES2 format `<TS>title<Ts>` tags.
-         * Also handles OSIS `<title>` tags.
+         * Extract pericope/section title from OSIS `<title>` tags.
          */
         fun extractPericopeTitle(text: String): String? {
-            // YES2 pericope tags: <TS1>Title<Ts> or <TS2>Title<Ts> etc.
-            val tsMatch = Regex("<TS\\d*>(.*?)<Ts>", RegexOption.DOT_MATCHES_ALL).find(text)
-            if (tsMatch != null) return tsMatch.groupValues[1].trim()
-
-            // OSIS title tags
             val titleMatch = Regex("<title[^>]*>(.*?)</title>", RegexOption.DOT_MATCHES_ALL).find(text)
             if (titleMatch != null) return titleMatch.groupValues[1].trim()
 

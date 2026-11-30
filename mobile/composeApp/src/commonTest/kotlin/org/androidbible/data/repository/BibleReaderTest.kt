@@ -96,8 +96,7 @@ class AriEncodingTest {
     }
 
     @Test
-    fun both_engines_same_ari() {
-        // Genesis 1:1 has the same ARI regardless of which engine reads it
+    fun sword_osis_ari_round_trip() {
         val gen1_1 = Ari.encode(1, 1, 1)
         assertEquals((1 shl 16) or (1 shl 8) or 1, gen1_1)
 
@@ -146,35 +145,16 @@ class ModuleInfoTest {
     }
 
     @Test
-    fun moduleInfo_bintex() {
-        val info = ModuleInfo(
-            key = "tb",
-            name = "Terjemahan Baru",
-            description = "Indonesian Bible",
-            language = "id",
-            engine = "bintex",
-            hasOT = true,
-            hasNT = true,
-        )
-        assertEquals("bintex", info.engine)
-        assertEquals("id", info.language)
-    }
-
-    @Test
     fun bibleReaderFactory_dispatch() {
         val factory = org.androidbible.domain.repository.BibleReaderFactory(
             swordReader = org.androidbible.domain.repository.NoOpBibleReader,
-            bintexReader = org.androidbible.domain.repository.NoOpBibleReader,
         )
         val sword = factory.readerFor("sword")
-        val bintex = factory.readerFor("bintex")
         assertNotNull(sword)
-        assertNotNull(bintex)
 
         val all = factory.allReaders()
-        assertEquals(2, all.size)
+        assertEquals(1, all.size)
         assertTrue(all.containsKey("sword"))
-        assertTrue(all.containsKey("bintex"))
     }
 
     @Test
@@ -188,21 +168,5 @@ class ModuleInfoTest {
             assertTrue(reader.search("test", "word").isEmpty())
             assertNull(reader.getModuleInfo("test"))
         }
-    }
-}
-
-class BintexDetectTest {
-
-    @Test
-    fun detectAndCreate_tooSmall() {
-        val result = BintexRepositoryImpl.detectAndCreate(ByteArray(4))
-        assertNull(result)
-    }
-
-    @Test
-    fun detectAndCreate_invalidHeader() {
-        val data = ByteArray(16) { 0x00 }
-        val result = BintexRepositoryImpl.detectAndCreate(data)
-        assertNull(result)
     }
 }

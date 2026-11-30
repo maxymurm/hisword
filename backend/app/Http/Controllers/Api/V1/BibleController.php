@@ -17,7 +17,7 @@ class BibleController extends BaseApiController
     ) {}
 
     /**
-     * Read a chapter from any module engine (SWORD or Bintex).
+     * Read a chapter from a SWORD module.
      *
      * GET /api/v1/read/{moduleKey}/{book}/{chapter}?verse={verse}
      */

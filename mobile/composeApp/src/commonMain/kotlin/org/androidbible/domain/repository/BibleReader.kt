@@ -4,10 +4,10 @@ import org.androidbible.domain.model.SearchResult
 import org.androidbible.domain.model.Verse
 
 /**
- * Engine-agnostic interface for reading Bible text.
- * Implementations: SwordBibleReader (OSIS/SWORD modules), BintexRepositoryImpl (YES2/YES1 binary format).
+ * Interface for reading Bible text from SWORD modules.
+ * Implementation: SwordBibleReader (OSIS/GBF/ThML/TEI/Plain SWORD modules).
  *
- * bookId is 0-based: Genesis=0, Exodus=1, ... Revelation=65
+ * bookId is 1-based: Genesis=1, Exodus=2, ... Revelation=66
  */
 interface BibleReader {
     suspend fun readChapter(moduleKey: String, bookId: Int, chapter: Int): List<Verse>
@@ -22,31 +22,26 @@ data class ModuleInfo(
     val name: String,
     val description: String,
     val language: String,
-    val engine: String,
+    val engine: String = "sword",
     val hasOT: Boolean,
     val hasNT: Boolean,
 )
 
 /**
- * Dispatches to the correct engine reader based on module engine type.
+ * Provides the SWORD BibleReader instance.
  */
 class BibleReaderFactory(
     private val swordReader: BibleReader,
-    private val bintexReader: BibleReader,
 ) {
-    fun readerFor(engine: String): BibleReader = when (engine) {
-        "bintex" -> bintexReader
-        else -> swordReader
-    }
+    fun readerFor(engine: String = "sword"): BibleReader = swordReader
 
     fun allReaders(): Map<String, BibleReader> = mapOf(
         "sword" to swordReader,
-        "bintex" to bintexReader,
     )
 }
 
 /**
- * No-op placeholder reader. Replaced by real implementations in later phases.
+ * No-op placeholder reader for testing.
  */
 object NoOpBibleReader : BibleReader {
     override suspend fun readChapter(moduleKey: String, bookId: Int, chapter: Int): List<Verse> = emptyList()

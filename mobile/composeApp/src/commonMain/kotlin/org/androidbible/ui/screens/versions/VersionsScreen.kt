@@ -133,7 +133,6 @@ private fun ModuleCard(module: ModuleInfo, onClick: () -> Unit) {
 private fun EngineBadge(engine: String) {
     val (label, color) = when (engine) {
         "sword" -> "SWORD" to MaterialTheme.colorScheme.primary
-        "bintex" -> "YES2" to MaterialTheme.colorScheme.tertiary
         else -> engine.uppercase() to MaterialTheme.colorScheme.secondary
     }
     Surface(

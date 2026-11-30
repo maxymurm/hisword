@@ -39,16 +39,16 @@ class ReaderController extends Controller
             $moduleKey = $moduleModel?->key ?? 'KJV';
         }
 
-        // Available Bible modules (cached) — include engine for frontend
+        // Available Bible modules (cached)
         $modules = $this->cache->installedModules('bible', fn () =>
             Module::where('type', 'bible')
                 ->where('is_installed', true)
-                ->select('id', 'key', 'name', 'language', 'description', 'engine')
+                ->select('id', 'key', 'name', 'language', 'description')
                 ->orderBy('name')
                 ->get()
         );
 
-        // Determine if binary data files are available (SWORD or Bintex)
+        // Determine if SWORD binary data files are available
         $hasBinaryData = $moduleModel && $this->readerFactory->hasDataFiles($moduleModel);
 
         // Books: derive from versification for binary path, DB fallback
@@ -78,7 +78,7 @@ class ReaderController extends Controller
             $chapterNumber = 1;
         }
 
-        // Get verses — binary PRIMARY (SWORD or Bintex), DB fallback
+        // Get verses — SWORD binary PRIMARY, DB fallback
         $verses = [];
         if ($hasBinaryData && $moduleModel) {
             $verses = $this->cache->verses($moduleKey, $bookOsis, $chapterNumber, function () use ($moduleModel, $bookOsis, $chapterNumber) {
@@ -199,7 +199,7 @@ class ReaderController extends Controller
             return response()->json(['verses' => []]);
         }
 
-        // Binary PRIMARY (SWORD or Bintex)
+        // SWORD binary PRIMARY
         $verses = [];
         if ($this->readerFactory->hasDataFiles($moduleModel)) {
             $verses = $this->cache->verses($module, $book, $chapter, function () use ($moduleModel, $book, $chapter) {

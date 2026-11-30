@@ -52,23 +52,17 @@ val appModule = module {
         SwordBibleReader(swordManager = get())
     }
 
-    single<BibleReader>(named("bintex")) {
-        val loader: org.androidbible.data.bintex.ModuleFileLoader = get()
-        BintexRepositoryImpl(loadModuleData = { loader.loadModuleData(it) })
-    }
-
-    // Unified reader factory
+    // Reader factory (SWORD)
     single {
         BibleReaderFactory(
             swordReader = get(named("sword")),
-            bintexReader = get(named("bintex")),
         )
     }
 
     // Repositories
     single<AuthRepository> { AuthRepositoryImpl(get(), get(), get()) }
     single<BibleRepository> { BibleRepositoryImpl(get(), get()) }
-    single<BibleVersionRepository> { BibleVersionRepositoryImpl(get(), get()) }
+    single<BibleVersionRepository> { BibleVersionRepositoryImpl(get()) }
     single<MarkerRepository> { MarkerRepositoryImpl(get(), get()) }
     single<ProgressRepository> { ProgressRepositoryImpl(get(), get()) }
     single<ReadingPlanRepository> { ReadingPlanRepositoryImpl(get(), get()) }

@@ -3,8 +3,8 @@ package org.androidbible.domain.repository
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Repository that scans both SWORD and Bintex engine module directories
- * and provides a unified list of installed Bible modules.
+ * Repository that scans the SWORD module directory
+ * and provides a list of installed Bible modules.
  */
 interface BibleVersionRepository {
     fun getInstalledModules(): Flow<List<ModuleInfo>>

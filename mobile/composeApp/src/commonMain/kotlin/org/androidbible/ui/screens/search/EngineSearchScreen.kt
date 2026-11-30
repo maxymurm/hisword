@@ -30,8 +30,7 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
 /**
- * Engine-aware search screen: searches across SWORD + Bintex modules in parallel.
- * Results tagged with engine badge.
+ * Multi-module search screen: searches across installed SWORD modules in parallel.
  */
 class EngineSearchScreen : Screen {
 
@@ -143,7 +142,6 @@ private fun EngineSearchResultCard(
 private fun EngineBadge(engine: String) {
     val (label, color) = when (engine) {
         "sword" -> "SWORD" to MaterialTheme.colorScheme.primary
-        "bintex" -> "YES2" to MaterialTheme.colorScheme.tertiary
         else -> engine.uppercase() to MaterialTheme.colorScheme.secondary
     }
     Surface(
