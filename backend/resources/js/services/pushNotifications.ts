@@ -28,7 +28,7 @@ export async function subscribeToPush(): Promise<boolean> {
 
         const subscription = await reg.pushManager.subscribe({
             userVisibleOnly: true,
-            applicationServerKey: urlBase64ToUint8Array(vapidKey),
+            applicationServerKey: urlBase64ToUint8Array(vapidKey).buffer as ArrayBuffer,
         });
 
         // Send subscription to server

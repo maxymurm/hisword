@@ -73,7 +73,6 @@ jobs:
 
       - name: TypeScript check
         run: npx tsc --noEmit
-        continue-on-error: true
 
   mobile-tests:
     runs-on: ubuntu-latest

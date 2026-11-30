@@ -74,6 +74,7 @@ val appModule = module {
 object ApiConfig {
     var BASE_URL: String = "http://10.0.2.2:8000/"
     var WS_URL: String = "ws://10.0.2.2:8080/"
+    var GOOGLE_WEB_CLIENT_ID: String = ""
 }
 
 fun initKoin(appDeclaration: KoinApplication.() -> Unit = {}) {

@@ -29,6 +29,7 @@ function AppLayoutInner({ title, children }: PropsWithChildren<LayoutProps>) {
     const { auth, flash } = usePage<PageProps>().props;
     const { t, dir } = useTranslation();
     const [sidebarOpen, setSidebarOpen] = useState(false);
+    const [notificationsOpen, setNotificationsOpen] = useState(false);
     useKeyboardShortcuts();
     const sidebarRef = useFocusTrap<HTMLDivElement>(sidebarOpen);
 
@@ -88,7 +89,24 @@ function AppLayoutInner({ title, children }: PropsWithChildren<LayoutProps>) {
                             <div className="flex items-center gap-3">
                                 <LanguageSelector compact />
                                 <ThemeToggle />
-                                {auth.user && <NotificationCenter />}
+                                {auth.user && (
+                                    <>
+                                        <button
+                                            type="button"
+                                            onClick={() => setNotificationsOpen((open) => !open)}
+                                            className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                                            aria-label="Notifications"
+                                        >
+                                            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+                                                <path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
+                                            </svg>
+                                        </button>
+                                        <NotificationCenter
+                                            isOpen={notificationsOpen}
+                                            onClose={() => setNotificationsOpen(false)}
+                                        />
+                                    </>
+                                )}
 
                                 {auth.user ? (
                                     <div className="flex items-center gap-2">

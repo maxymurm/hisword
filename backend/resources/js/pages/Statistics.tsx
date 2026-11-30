@@ -185,5 +185,3 @@ function FactRow({ label, value }: { label: string; value: string }) {
         </div>
     );
 }
-
-type BibleStats = Props['bible_stats'];

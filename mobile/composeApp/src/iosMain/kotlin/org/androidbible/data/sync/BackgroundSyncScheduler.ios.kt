@@ -1,35 +1,37 @@
 package org.androidbible.data.sync
 
 import io.github.aakira.napier.Napier
+import kotlinx.cinterop.ExperimentalForeignApi
+import platform.BackgroundTasks.BGAppRefreshTaskRequest
+import platform.BackgroundTasks.BGTaskScheduler
+import platform.Foundation.NSDate
+import platform.Foundation.dateWithTimeIntervalSinceNow
+
+private const val IOS_SYNC_TASK_ID = "com.adventdigital.hisword.sync.refresh"
 
 /**
- * iOS BackgroundSyncScheduler using BGTaskScheduler.
+ * iOS BackgroundSyncScheduler backed by BGTaskScheduler.
  *
- * Full integration requires:
- *   Add BGTaskSchedulerPermittedIdentifiers to Info.plist
- *   Register task in application:didFinishLaunchingWithOptions:
- *
- * Task identifier: "org.androidbible.sync.refresh"
+ * Requires Info.plist to include:
+ *   BGTaskSchedulerPermittedIdentifiers = ["com.adventdigital.hisword.sync.refresh"]
  */
 actual class BackgroundSyncScheduler {
 
+    @OptIn(ExperimentalForeignApi::class)
     actual fun schedulePeriodicSync() {
-        // TODO: full BGTaskScheduler integration
-        //   BGTaskScheduler.shared.register(
-        //       forTaskWithIdentifier: "org.androidbible.sync.refresh",
-        //       using: nil
-        //   ) { task in
-        //       self.handleAppRefresh(task as! BGAppRefreshTask)
-        //   }
-        //
-        //   let request = BGAppRefreshTaskRequest(identifier: "org.androidbible.sync.refresh")
-        //   request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
-        //   try BGTaskScheduler.shared.submit(request)
-        Napier.i("BackgroundSync: iOS stub — add BGTaskScheduler integration", tag = "Sync")
+        val request = BGAppRefreshTaskRequest(identifier = IOS_SYNC_TASK_ID).apply {
+            earliestBeginDate = NSDate.dateWithTimeIntervalSinceNow(15.0 * 60.0)
+        }
+        val submitted = BGTaskScheduler.sharedScheduler.submitTaskRequest(request, error = null)
+        if (submitted) {
+            Napier.i("BackgroundSync: iOS BGAppRefreshTask scheduled ($IOS_SYNC_TASK_ID)", tag = "Sync")
+        } else {
+            Napier.w("BackgroundSync: iOS BGAppRefreshTask submit failed (check Info.plist)", tag = "Sync")
+        }
     }
 
     actual fun cancelAll() {
-        // BGTaskScheduler.shared.cancelAllTaskRequests()
-        Napier.d("BackgroundSync: iOS cancelAll stub", tag = "Sync")
+        BGTaskScheduler.sharedScheduler.cancelTaskRequestWithIdentifier(IOS_SYNC_TASK_ID)
+        Napier.d("BackgroundSync: iOS BGAppRefreshTask cancelled", tag = "Sync")
     }
 }

@@ -16,11 +16,9 @@ projectName: 'HisWord'
 **Architecture:** SWORD-only across Backend, Web, and Mobile (YES1/YES2/Bintex reader support retired on 2026-11-30)
 **Current Branch:** main
 **Next Priorities:**
-1. Verify backend `php artisan test` and frontend `npm run build` in an environment with PHP 8.4 + Node 22 installed (or via GitHub Actions CI).
-2. Complete native platform SDK integrations currently stubbed in mobile:
-   - `SocialSignIn.android.kt` (Google Credential Manager) & `SocialSignIn.ios.kt` (GIDSignIn / `ASAuthorizationController`)
-   - `BackgroundSyncScheduler.android.kt` (WorkManager) & `BackgroundSyncScheduler.ios.kt` (`BGTaskScheduler`)
-3. Optionally build and smoke-test an Android debug APK (`:composeApp:assembleDebug`) on an emulator/device.
+1. Configure `ApiConfig.GOOGLE_WEB_CLIENT_ID` (and `google-services.json` / `GIDSignIn` Swift package for iOS) when ready for production OAuth sign-in.
+2. Add `BGTaskSchedulerPermittedIdentifiers` (`com.adventdigital.hisword.sync.refresh`) to `iosApp/Info.plist` when building on macOS/Xcode.
+3. Smoke-test the Android debug APK (`:composeApp:assembleDebug`) on an emulator/device and push `main` to run the full GitHub Actions CI pipeline.
 
 ---
 
