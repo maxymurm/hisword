@@ -84,3 +84,12 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 clearModuleCache:
 DELETE FROM verse_cache WHERE module_key = ?;
+
+countCachedVersesForModule:
+SELECT COUNT(*) FROM verse_cache WHERE module_key = ?;
+
+searchCachedVerses:
+SELECT * FROM verse_cache
+WHERE module_key = :moduleKey AND (text_plain LIKE '%' || :query || '%' OR text LIKE '%' || :query || '%')
+ORDER BY ari ASC
+LIMIT :limit;

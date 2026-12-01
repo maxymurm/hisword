@@ -130,11 +130,14 @@ class ReaderController extends Controller
                 ->where('chapter_number', $chapterNumber)
                 ->where('is_deleted', false)
                 ->when($moduleKey, fn ($q) => $q->where('module_key', $moduleKey))
-                ->select('verse_number', 'color')
+                ->select('id', 'verse_number', 'color', 'text_range_start', 'text_range_end')
                 ->get()
                 ->map(fn ($h) => [
-                    'verse'  => $h->verse_number,
-                    'color'  => $h->color->value ?? $h->color,
+                    'id'               => $h->id,
+                    'verse'            => $h->verse_number,
+                    'color'            => $h->color->value ?? $h->color,
+                    'text_range_start' => $h->text_range_start,
+                    'text_range_end'   => $h->text_range_end,
                 ])
                 ->toArray();
 
@@ -229,6 +232,54 @@ class ReaderController extends Controller
         }
 
         return response()->json(['verses' => $verses]);
+    }
+
+    /**
+     * JSON endpoint comparing a single verse across all installed Bible modules.
+     */
+    public function compareVerse(string $book, int $chapter, int $verse)
+    {
+        $modules = Module::where('type', 'bible')
+            ->where('is_installed', true)
+            ->orderBy('name')
+            ->get();
+
+        $entries = [];
+        foreach ($modules as $mod) {
+            $text = null;
+            if ($this->readerFactory->hasDataFiles($mod)) {
+                $rawVerses = $this->readerFactory->readChapter($mod, $book, $chapter);
+                if (is_array($rawVerses) && isset($rawVerses[$verse])) {
+                    $vData = $rawVerses[$verse];
+                    $text = is_array($vData) ? ($vData['html'] ?? $vData['raw'] ?? '') : (string) $vData;
+                }
+            }
+            if ($text === null || $text === '') {
+                $dbVerse = \App\Models\Verse::where('module_id', $mod->id)
+                    ->where('book_osis_id', $book)
+                    ->where('chapter_number', $chapter)
+                    ->where('verse_number', $verse)
+                    ->first();
+                if ($dbVerse) {
+                    $text = $dbVerse->text_rendered ?? $dbVerse->text_raw;
+                }
+            }
+            if ($text !== null && trim(strip_tags($text)) !== '') {
+                $entries[] = [
+                    'module_key'  => $mod->key,
+                    'module_name' => $mod->name,
+                    'language'    => $mod->language,
+                    'text'        => $text,
+                ];
+            }
+        }
+
+        return response()->json([
+            'book'        => $book,
+            'chapter'     => $chapter,
+            'verse'       => $verse,
+            'comparisons' => $entries,
+        ]);
     }
 
     private function defaultModule(Request $request): string

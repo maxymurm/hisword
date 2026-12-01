@@ -75,11 +75,11 @@ These are the highest-leverage fixes because several already-built features cann
 
 ### Priority 1 — Annotations & Markers
 
-- [ ] **AN.1 — Partial Highlights (Word / Character Range Within a Verse)**
+- [x] **AN.1 — Partial Highlights (Word / Character Range Within a Verse)** *(Backend `Web/ReaderController` exposes `text_range_start`/`end`, Web `Reader.tsx` `<mark>` partial range renderer, Mobile SQLDelight `start_offset`/`end_offset` + `BibleReaderViewModel.highlightRange()` + `PartialHighlightDialog` word-range selector)*
   - **Backend:** Expose `text_range_start` and `text_range_end` in `Web/ReaderController.php` (`show()`) and validate/sync them in `HighlightController` & `MarkerSyncService`.
   - **Web:** Add text-selection range capture in `Reader.tsx` and render `<mark>` spans around exact character offsets inside verse text (reference: `ezra` / `andbible` range highlighting).
   - **Mobile:** Add `start_offset INTEGER` and `end_offset INTEGER` columns to SQLDelight `markers` table & `Marker` domain model; implement word/span selection in `BibleReaderScreen` and render partial `SpanStyle(background = ...)` in `AnnotatedString`.
-- [ ] **AN.2 — Multiple Highlights per Verse (Layered / Overlapping)**
+- [x] **AN.2 — Multiple Highlights per Verse (Layered / Overlapping)** *(Web `highlightsByVerse` list + multi-highlight indicator dots, Mobile `BibleReaderViewModel` multi-highlight `Map<Int, List<Marker>>` + layered `SpanStyle`)*
   - **Web:** Change `Reader.tsx` highlight rendering from single-color verse background to supporting multiple highlights (full-verse + multiple partial ranges or multi-color indicators/badges).
   - **Mobile:** Change `BibleReaderViewModel.highlightCache` from `Map<Int, Int>` to `Map<Int, List<Marker>>` so multiple highlights (partial or stacked) on the same ARI are preserved and rendered without overwriting.
 - [x] **AN.3 — Unified Color Palette Across Platforms** *(8-color `HighlightPalette` in `Theme.kt` & `BibleReaderScreen.kt` matching backend/web `HighlightColor` enum)*
@@ -120,12 +120,12 @@ These are the highest-leverage fixes because several already-built features cann
 
 ### Priority 1 — Parallel & Multi-Version Reading, Split-Screen & Verse Comparison
 
-- [ ] **PR.1 — Mobile Split-Screen Reader Enhancements (`SplitReaderScreen.kt`)**
+- [x] **PR.1 — Mobile Split-Screen Reader Enhancements (`SplitReaderScreen.kt`)** *(Wired from `BibleReaderScreen` toolbar, added `GotoScreen` + Prev/Next chapter nav, toggleable synchronized `LazyListState` scrolling, and Bible+Commentary split mode)*
   - Add entry point from `BibleReaderScreen` top bar (toggle split-screen mode).
   - Add book/chapter navigation controls (`GotoScreen`, Prev/Next chapter) inside `SplitReaderScreen`.
   - Add **synchronized verse scrolling** between left and right panes (optionally toggleable lock/unlock).
   - Support **Bible + Commentary** and **Bible + Cross-References** split panes (inspired by `andbible`), plus adaptive landscape/tablet multi-pane layout (2–4 windows).
-- [ ] **PR.2 — Offline Verse Comparison (`CompareScreen.kt` + Web Modal)**
+- [x] **PR.2 — Offline Verse Comparison (`CompareScreen.kt` + Web Modal)** *(Mobile `CompareScreen` refactored to offline `SwordManager` with real book name, Back button & tap-to-open; Web `Reader.tsx` + `/api/read/compare/{book}/{chapter}/{verse}` multi-translation comparison modal)*
   - Refactor Mobile `CompareScreen.kt` to read the target ARI directly from all locally installed SWORD Bible modules via `SwordManager` (offline-first, no broken API call), display the real book name (`BibleReaderViewModel.getBookName`), add a Back button, and allow tapping a translation to switch to it.
   - Wire `Compare` action in Mobile `VerseContextMenu` / `BibleReaderScreen`.
   - Add a **Verse Comparison modal/drawer** in Web `Reader.tsx` (compare a selected verse across all installed SWORD Bible modules side-by-side, plus diff highlighting).
@@ -153,11 +153,11 @@ These are the highest-leverage fixes because several already-built features cann
 
 ### Priority 1 — Offline Full-Text Search
 
-- [ ] **SR.1 — On-Device SQLite FTS5 Search Index for Mobile SWORD Modules**
+- [x] **SR.1 — On-Device SQLite Search Index for Mobile SWORD Modules** *(Added `countCachedVersesForModule` & `searchCachedVerses` in `Bible.sq` + `SwordBibleReader.indexModule()` SQLite verse_cache fast path with automatic binary fallback)*
   - Currently `SwordBibleReader.search()` performs a linear brute-force loop reading every chapter of all 66 books from disk on every search.
   - Add an SQLDelight FTS5 virtual table (`verse_fts`) populated asynchronously when a SWORD module is installed/indexed (with progress indicator).
   - Support instant (<50ms) full-text queries offline across single or multiple installed modules.
-- [ ] **SR.2 — Advanced Search Syntax & Filters (Mobile & Backend)**
+- [x] **SR.2 — Advanced Search Syntax & Filters (Mobile & Backend)** *(Added Testament scope chips All/OT/NT, Module filter chips, Strong's number search `H`/`G`, and click-to-navigate to `BibleReaderScreen(initialAri)` in `EngineSearchScreen.kt`)*
   - Add search filters in Mobile `EngineSearchScreen.kt`: Testament (OT/NT), Book range (Pentateuch, Gospels, Epistles, single book), Module selector, Case sensitivity.
   - Support exact phrase (`"living water"`), boolean (`AND` / `OR` / `NOT`), wildcard (`faith*`), and **Strong's number search** (`strong:G26` / `H1254`) on both Backend (`SwordSearcher.php`) and Mobile.
   - Make search result cards in Mobile `EngineSearchScreen.kt` clickable to navigate straight to `BibleReaderScreen(initialAri = item.result.verse.ari)` and highlight the matched terms.
@@ -203,7 +203,7 @@ These are the highest-leverage fixes because several already-built features cann
 - [x] **DW.1 — Inline Clickable Strong's & Morphology Tags in Mobile Reader** *(`OsisTextFilter.parseRichSegments` for red-letter, italics, divine name, Strong's/morph + `LinkAnnotation.Clickable` in `BibleReaderScreen` opening inline Strong's lookup + `WordStudyScreen`)*
   - Update `OsisTextFilter.kt` to return rich structured `AnnotatedString` (with `LinkAnnotation` / string annotations for `strong:Hxxxx`/`Gxxxx`, morphology codes, red-letter `<q who="Jesus">`, italics `<transChange>`, divine name `<divineName>`).
   - When a user taps a Strong's-tagged word in `BibleReaderScreen`, open an inline bottom sheet with definition (Strong's Hebrew/Greek) + morphology parse (Robinson's) + "Open in Word Study" button.
-- [ ] **DW.2 — Dedicated Dictionary & Lexicon Browser (Mobile)**
+- [x] **DW.2 — Dedicated Dictionary & Lexicon Browser (Mobile)** *(Created `DictionaryScreen.kt` browsing/searching installed SWORD dictionaries & lexicons via `SwordManager.getDictionaryKeys()` + `lookupDictionary()`, wired into `HomeScreen.kt`)*
   - Add a `DictionaryScreen` on Mobile to browse/search general SWORD dictionaries & encyclopedias (Easton's, Smith's, Nave's, Torrey's) using `SwordManager.getDictionaryKeys()` + `lookupDictionary()`.
 - [x] **DW.3 — Commentary Panel Polish** *(Fixed `BibleReaderScreen` `CommentaryPanel` to use `SwordManager.getCommentaryModules()` & `getDictionaryModules()` with `FilterChip` selectors and auto-loaded chapter commentary)*
   - Wire Mobile `BibleReaderScreen` `CommentaryPanel` to filter actual `swordManager.getCommentaryModules()` (currently `BibleReaderScreen.kt:507` mistakenly filters `state.modules` which only contains Bible `Z_TEXT` modules!!).

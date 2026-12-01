@@ -1,14 +1,16 @@
 package org.androidbible.ui.screens.bible
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -19,17 +21,24 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import org.androidbible.data.repository.SwordBibleReader
+import org.androidbible.data.sword.SwordManager
 import org.androidbible.domain.model.Verse
 import org.androidbible.domain.repository.BibleReaderFactory
 import org.androidbible.domain.repository.BibleVersionRepository
 import org.androidbible.domain.repository.ModuleInfo
+import org.androidbible.ui.screens.goto.GotoScreen
 import org.androidbible.util.Ari
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
 /**
- * Dual-pane split reader: shows same chapter from two different modules side by side.
+ * Dual-pane split reader (PR.1):
+ * - Parallel Bible + Bible OR Bible + Commentary side by side
+ * - Optional synchronized scrolling between panes
+ * - Book/chapter picker (GotoScreen) and Prev/Next chapter navigation
  */
 class SplitReaderScreen(
     private val bookId: Int = 1,
@@ -43,29 +52,85 @@ class SplitReaderScreen(
         val viewModel = rememberScreenModel { SplitReaderViewModel() }
         val state by viewModel.state.collectAsState()
 
+        val leftListState = rememberLazyListState()
+        val rightListState = rememberLazyListState()
+
         LaunchedEffect(Unit) {
             viewModel.init(bookId, chapter)
+        }
+
+        // Synchronized scrolling when syncScroll is enabled
+        LaunchedEffect(state.syncScroll) {
+            if (!state.syncScroll) return@LaunchedEffect
+            snapshotFlow { leftListState.firstVisibleItemIndex to leftListState.firstVisibleItemScrollOffset }
+                .distinctUntilChanged()
+                .collect { (index, offset) ->
+                    if (!rightListState.isScrollInProgress) {
+                        rightListState.scrollToItem(index, offset)
+                    }
+                }
         }
 
         Scaffold(
             topBar = {
                 TopAppBar(
                     title = {
-                        Text(
-                            "${BibleReaderViewModel.getBookName(state.bookId)} ${state.chapter}",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
+                        TextButton(
+                            onClick = {
+                                navigator.push(
+                                    GotoScreen { newBookId, newChapter ->
+                                        viewModel.navigateTo(newBookId, newChapter)
+                                    },
+                                )
+                            },
+                        ) {
+                            Text(
+                                "${BibleReaderViewModel.getBookName(state.bookId)} ${state.chapter}",
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                        }
                     },
                     navigationIcon = {
                         TextButton(onClick = { navigator.pop() }) { Text("Back") }
                     },
+                    actions = {
+                        TextButton(onClick = { viewModel.toggleSyncScroll() }) {
+                            Text(if (state.syncScroll) "Sync: On" else "Sync: Off")
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    ),
                 )
+            },
+            bottomBar = {
+                BottomAppBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(
+                            onClick = { viewModel.previousChapter() },
+                            enabled = state.chapter > 1 || state.bookId > 1,
+                        ) { Text("\u25C0 Prev") }
+                        Text(
+                            "${state.chapter} / ${BibleReaderViewModel.getBookChapterCount(state.bookId)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        TextButton(
+                            onClick = { viewModel.nextChapter() },
+                            enabled = state.chapter < BibleReaderViewModel.getBookChapterCount(state.bookId) || state.bookId < 66,
+                        ) { Text("Next \u25B6") }
+                    }
+                }
             },
         ) { padding ->
             Row(modifier = Modifier.padding(padding).fillMaxSize()) {
-                // Left pane
+                // Left pane (Bible module)
                 SplitPane(
                     modifier = Modifier.weight(1f),
+                    listState = leftListState,
                     verses = state.leftVerses,
                     moduleName = state.leftModuleName,
                     modules = state.modules,
@@ -74,12 +139,13 @@ class SplitReaderScreen(
 
                 VerticalDivider()
 
-                // Right pane
+                // Right pane (Bible module OR Commentary module)
                 SplitPane(
                     modifier = Modifier.weight(1f),
+                    listState = rightListState,
                     verses = state.rightVerses,
                     moduleName = state.rightModuleName,
-                    modules = state.modules,
+                    modules = state.modules + state.commentaryModules,
                     onModuleSelect = { viewModel.selectRightModule(it) },
                 )
             }
@@ -90,6 +156,7 @@ class SplitReaderScreen(
 @Composable
 private fun SplitPane(
     modifier: Modifier,
+    listState: LazyListState,
     verses: List<Verse>,
     moduleName: String,
     modules: List<ModuleInfo>,
@@ -98,18 +165,20 @@ private fun SplitPane(
     var showPicker by remember { mutableStateOf(false) }
 
     Column(modifier = modifier) {
-        // Module selector
         AssistChip(
             onClick = { showPicker = !showPicker },
-            label = { Text(moduleName.ifEmpty { "Select" }) },
+            label = { Text(moduleName.ifEmpty { "Select module" }.take(18)) },
             modifier = Modifier.padding(8.dp),
         )
 
         if (showPicker) {
-            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp)) {
-                items(modules) { mod ->
+            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)) {
+                items(modules, key = { "${it.engine}_${it.key}" }) { mod ->
                     ListItem(
                         headlineContent = { Text(mod.name) },
+                        supportingContent = if (mod.engine == "commentary") {
+                            { Text("Commentary", style = MaterialTheme.typography.labelSmall) }
+                        } else null,
                         modifier = Modifier.fillMaxWidth().clickable {
                             onModuleSelect(mod)
                             showPicker = false
@@ -117,15 +186,25 @@ private fun SplitPane(
                     )
                 }
             }
+            HorizontalDivider()
         }
 
-        // Verses
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
         ) {
             items(verses, key = { it.ari }) { verse ->
-                VerseItem(verse = verse)
+                val text = verse.textWithoutFormatting ?: verse.text
+                Row(modifier = Modifier.padding(vertical = 3.dp)) {
+                    Text(
+                        text = if (verse.verse == 0) "Intro " else "${verse.verse} ",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(text, style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }
@@ -134,6 +213,7 @@ private fun SplitPane(
 data class SplitState(
     val bookId: Int = 1,
     val chapter: Int = 1,
+    val syncScroll: Boolean = true,
     val leftModuleKey: String = "",
     val leftModuleName: String = "",
     val leftEngine: String = "sword",
@@ -143,11 +223,13 @@ data class SplitState(
     val rightEngine: String = "sword",
     val rightVerses: List<Verse> = emptyList(),
     val modules: List<ModuleInfo> = emptyList(),
+    val commentaryModules: List<ModuleInfo> = emptyList(),
 )
 
 class SplitReaderViewModel : ScreenModel, KoinComponent {
     private val readerFactory: BibleReaderFactory by inject()
     private val versionRepo: BibleVersionRepository by inject()
+    private val swordManager: SwordManager by inject()
 
     private val _state = MutableStateFlow(SplitState())
     val state: StateFlow<SplitState> = _state.asStateFlow()
@@ -156,15 +238,60 @@ class SplitReaderViewModel : ScreenModel, KoinComponent {
         _state.value = _state.value.copy(bookId = bookId, chapter = chapter)
         screenModelScope.launch {
             versionRepo.refreshModules()
+            val coms = swordManager.getCommentaryModules().map { (key, cfg) ->
+                ModuleInfo(
+                    key = key,
+                    name = cfg.description.ifBlank { cfg.moduleName },
+                    description = cfg.about,
+                    language = cfg.language,
+                    engine = "commentary",
+                    hasOT = true,
+                    hasNT = true,
+                )
+            }
+            _state.value = _state.value.copy(commentaryModules = coms)
             versionRepo.getInstalledModules().collect { modules ->
                 _state.value = _state.value.copy(modules = modules)
-                if (modules.size >= 2) {
-                    selectLeftModule(modules[0])
-                    selectRightModule(modules[1])
-                } else if (modules.size == 1) {
+                if (_state.value.leftModuleKey.isEmpty() && modules.isNotEmpty()) {
                     selectLeftModule(modules[0])
                 }
+                if (_state.value.rightModuleKey.isEmpty()) {
+                    when {
+                        modules.size >= 2 -> selectRightModule(modules[1])
+                        coms.isNotEmpty() -> selectRightModule(coms[0])
+                        modules.isNotEmpty() -> selectRightModule(modules[0])
+                    }
+                }
             }
+        }
+    }
+
+    fun toggleSyncScroll() {
+        _state.value = _state.value.copy(syncScroll = !_state.value.syncScroll)
+    }
+
+    fun navigateTo(bookId: Int, chapter: Int) {
+        _state.value = _state.value.copy(bookId = bookId, chapter = chapter)
+        reloadBothPanes()
+    }
+
+    fun nextChapter() {
+        val s = _state.value
+        val maxCh = BibleReaderViewModel.getBookChapterCount(s.bookId)
+        if (s.chapter < maxCh) {
+            navigateTo(s.bookId, s.chapter + 1)
+        } else if (s.bookId < 66) {
+            navigateTo(s.bookId + 1, 1)
+        }
+    }
+
+    fun previousChapter() {
+        val s = _state.value
+        if (s.chapter > 1) {
+            navigateTo(s.bookId, s.chapter - 1)
+        } else if (s.bookId > 1) {
+            val prevBook = s.bookId - 1
+            navigateTo(prevBook, BibleReaderViewModel.getBookChapterCount(prevBook))
         }
     }
 
@@ -174,7 +301,7 @@ class SplitReaderViewModel : ScreenModel, KoinComponent {
             leftModuleName = module.name,
             leftEngine = module.engine,
         )
-        loadPane("left", module)
+        loadPane("left", module.key, module.engine)
     }
 
     fun selectRightModule(module: ModuleInfo) {
@@ -183,18 +310,40 @@ class SplitReaderViewModel : ScreenModel, KoinComponent {
             rightModuleName = module.name,
             rightEngine = module.engine,
         )
-        loadPane("right", module)
+        loadPane("right", module.key, module.engine)
     }
 
-    private fun loadPane(side: String, module: ModuleInfo) {
+    private fun reloadBothPanes() {
         val s = _state.value
+        if (s.leftModuleKey.isNotEmpty()) loadPane("left", s.leftModuleKey, s.leftEngine)
+        if (s.rightModuleKey.isNotEmpty()) loadPane("right", s.rightModuleKey, s.rightEngine)
+    }
+
+    private fun loadPane(side: String, moduleKey: String, engine: String) {
         screenModelScope.launch {
-            val reader = readerFactory.readerFor(module.engine)
-            val verses = reader.readChapter(module.key, s.bookId, s.chapter)
-            if (side == "left") {
-                _state.value = _state.value.copy(leftVerses = verses)
+            val s = _state.value
+            val verses = if (engine == "commentary") {
+                val def = SwordBibleReader.bookDefForId(s.bookId)
+                if (def != null) {
+                    swordManager.readCommentaryChapter(moduleKey, def.osisId, s.chapter).map { (v, text) ->
+                        Verse(
+                            bibleVersionId = 0,
+                            ari = Ari.encode(s.bookId, s.chapter, v),
+                            bookId = s.bookId,
+                            chapter = s.chapter,
+                            verse = v,
+                            text = text,
+                            textWithoutFormatting = text,
+                        )
+                    }
+                } else emptyList()
             } else {
-                _state.value = _state.value.copy(rightVerses = verses)
+                readerFactory.readerFor(engine).readChapter(moduleKey, s.bookId, s.chapter)
+            }
+            _state.value = if (side == "left") {
+                _state.value.copy(leftVerses = verses)
+            } else {
+                _state.value.copy(rightVerses = verses)
             }
         }
     }

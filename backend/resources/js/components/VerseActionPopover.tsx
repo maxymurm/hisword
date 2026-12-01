@@ -12,6 +12,7 @@ interface VerseActionProps {
     existingHighlight?: string | null;
     onClose: () => void;
     onShareImage?: (verseText: string, reference: string) => void;
+    onCompare?: (verse: number) => void;
     position: { top: number; left: number };
 }
 
@@ -36,6 +37,7 @@ export default function VerseActionPopover({
     existingHighlight,
     onClose,
     onShareImage,
+    onCompare,
     position,
 }: VerseActionProps) {
     const { auth } = usePage<PageProps>().props;
@@ -149,6 +151,9 @@ export default function VerseActionPopover({
                     <ActionButton icon="🔖" label="Bookmark" onClick={() => setShowBookmarkForm(true)} shortcut="B" />
                     <ActionButton icon="📝" label="Note" onClick={() => setShowNoteForm(true)} shortcut="N" />
                     <ActionButton icon="📌" label="Pin" onClick={handlePin} disabled={saving} shortcut="P" />
+                    {onCompare && (
+                        <ActionButton icon="⚖️" label="Compare translations" onClick={() => onCompare(verseStart)} shortcut="V" />
+                    )}
                     <ActionButton icon="📋" label="Copy reference" onClick={handleCopy} shortcut="C" />
                     <ActionButton icon="🖼️" label="Share as image" onClick={() => onShareImage?.(reference, reference)} shortcut="I" />
                 </div>

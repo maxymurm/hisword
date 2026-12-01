@@ -36,6 +36,7 @@ import org.androidbible.ui.screens.readingplan.ReadingPlanScreen
 import org.androidbible.ui.screens.search.EngineSearchScreen
 import org.androidbible.ui.screens.settings.SettingsScreen
 import org.androidbible.ui.screens.songs.SongsScreen
+import org.androidbible.ui.screens.study.DictionaryScreen
 import org.androidbible.ui.screens.study.StudyPadScreen
 import org.androidbible.ui.screens.study.WordStudyScreen
 import org.koin.core.component.KoinComponent
@@ -197,6 +198,12 @@ class HomeScreen : Screen {
                         subtitle = "Organize study",
                         modifier = Modifier.weight(1f),
                         onClick = { navigator.push(LabelManagerScreen()) },
+                    )
+                    QuickActionCard(
+                        title = "Dictionaries &\nLexicons",
+                        subtitle = "Browse SWORD dicts",
+                        modifier = Modifier.weight(1f),
+                        onClick = { navigator.push(DictionaryScreen()) },
                     )
                 }
 

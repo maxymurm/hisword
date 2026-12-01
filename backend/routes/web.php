@@ -41,6 +41,9 @@ Route::get('/offline', function () {
 Route::get('/read/{module?}/{book?}/{chapter?}', [ReaderController::class, 'show'])
     ->where('chapter', '[0-9]+')
     ->name('reader');
+Route::get('/api/read/compare/{book}/{chapter}/{verse}', [ReaderController::class, 'compareVerse'])
+    ->where(['chapter' => '[0-9]+', 'verse' => '[0-9]+'])
+    ->name('reader.compare');
 Route::get('/api/read/{module}/{book}/{chapter}', [ReaderController::class, 'verses'])
     ->where('chapter', '[0-9]+')
     ->name('reader.verses');

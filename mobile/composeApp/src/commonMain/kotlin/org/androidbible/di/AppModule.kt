@@ -46,7 +46,7 @@ val appModule = module {
     }
 
     single<BibleReader>(named("sword")) {
-        SwordBibleReader(swordManager = get())
+        SwordBibleReader(swordManager = get(), db = get())
     }
 
     // Reader factory (SWORD)

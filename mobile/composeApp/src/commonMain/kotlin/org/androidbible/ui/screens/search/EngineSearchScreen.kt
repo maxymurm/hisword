@@ -3,6 +3,7 @@ package org.androidbible.ui.screens.search
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -17,20 +18,37 @@ import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.androidbible.data.repository.SwordBibleReader
+import org.androidbible.data.sword.SwordManager
+import org.androidbible.domain.model.SearchResult
+import org.androidbible.domain.model.Verse
 import org.androidbible.domain.repository.BibleReaderFactory
 import org.androidbible.domain.repository.BibleVersionRepository
 import org.androidbible.domain.repository.ModuleInfo
 import org.androidbible.domain.usecase.SearchUseCase
+import org.androidbible.ui.screens.bible.BibleReaderScreen
 import org.androidbible.util.Ari
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
+enum class SearchScope(val label: String) {
+    ALL("All"),
+    OT("Old Testament"),
+    NT("New Testament"),
+}
+
 /**
- * Multi-module search screen: searches across installed SWORD modules in parallel.
+ * Offline SWORD search screen (SR.1 / SR.2):
+ * - Searches across installed SWORD modules in parallel
+ * - Supports Testament scope filters (All / OT / NT), Module filter, and Strong's queries (H1254 / G26)
+ * - Tap any result card to jump straight to that verse in BibleReaderScreen
  */
 class EngineSearchScreen : Screen {
 
@@ -50,6 +68,9 @@ class EngineSearchScreen : Screen {
                     navigationIcon = {
                         TextButton(onClick = { navigator.pop() }) { Text("Back") }
                     },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    ),
                 )
             },
         ) { padding ->
@@ -57,10 +78,42 @@ class EngineSearchScreen : Screen {
                 OutlinedTextField(
                     value = state.query,
                     onValueChange = { viewModel.updateQuery(it) },
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    placeholder = { Text("Search across all modules...") },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    placeholder = { Text("Search text or Strong's # (e.g. G26)...") },
                     singleLine = true,
                 )
+
+                // Scope filter chips
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(SearchScope.entries) { scope ->
+                        FilterChip(
+                            selected = state.scope == scope,
+                            onClick = { viewModel.setScope(scope) },
+                            label = { Text(scope.label) },
+                        )
+                    }
+                    if (state.modules.size > 1) {
+                        item {
+                            FilterChip(
+                                selected = state.selectedModuleKey == null,
+                                onClick = { viewModel.setModuleFilter(null) },
+                                label = { Text("All Versions") },
+                            )
+                        }
+                        items(state.modules, key = { it.key }) { mod ->
+                            FilterChip(
+                                selected = state.selectedModuleKey == mod.key,
+                                onClick = { viewModel.setModuleFilter(mod.key) },
+                                label = { Text(mod.key.uppercase()) },
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(6.dp))
 
                 when {
                     state.isSearching -> {
@@ -68,10 +121,10 @@ class EngineSearchScreen : Screen {
                             CircularProgressIndicator()
                         }
                     }
-                    state.results.isNotEmpty() -> {
+                    state.filteredResults.isNotEmpty() -> {
                         Text(
-                            "${state.results.size} results",
-                            modifier = Modifier.padding(horizontal = 16.dp),
+                            "${state.filteredResults.size} results",
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelMedium,
                         )
                         LazyColumn(
@@ -79,19 +132,21 @@ class EngineSearchScreen : Screen {
                             contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            items(state.results) { item ->
+                            items(state.filteredResults) { item ->
                                 EngineSearchResultCard(
                                     bookName = item.result.bookName,
                                     chapter = Ari.decodeChapter(item.result.verse.ari),
                                     verse = Ari.decodeVerse(item.result.verse.ari),
                                     text = item.result.verse.textWithoutFormatting ?: item.result.verse.text,
-                                    engine = item.engine,
                                     moduleKey = item.moduleKey,
+                                    onClick = {
+                                        navigator.push(BibleReaderScreen(initialAri = item.result.verse.ari))
+                                    },
                                 )
                             }
                         }
                     }
-                    state.query.length >= 3 && !state.isSearching -> {
+                    state.query.length >= 2 && !state.isSearching -> {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text("No results found")
                         }
@@ -108,10 +163,10 @@ private fun EngineSearchResultCard(
     chapter: Int,
     verse: Int,
     text: String,
-    engine: String,
     moduleKey: String,
+    onClick: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -122,13 +177,18 @@ private fun EngineSearchResultCard(
                     "$bookName $chapter:$verse",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    EngineBadge(engine)
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                ) {
                     Text(
                         moduleKey.uppercase(),
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
             }
@@ -138,36 +198,31 @@ private fun EngineSearchResultCard(
     }
 }
 
-@Composable
-private fun EngineBadge(engine: String) {
-    val (label, color) = when (engine) {
-        "sword" -> "SWORD" to MaterialTheme.colorScheme.primary
-        else -> engine.uppercase() to MaterialTheme.colorScheme.secondary
-    }
-    Surface(
-        shape = RoundedCornerShape(4.dp),
-        color = color.copy(alpha = 0.15f),
-    ) {
-        Text(
-            label,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = color,
-        )
-    }
-}
-
 data class EngineSearchState(
     val query: String = "",
+    val scope: SearchScope = SearchScope.ALL,
+    val selectedModuleKey: String? = null,
     val results: List<SearchUseCase.EngineSearchResult> = emptyList(),
     val isSearching: Boolean = false,
     val modules: List<ModuleInfo> = emptyList(),
-)
+) {
+    val filteredResults: List<SearchUseCase.EngineSearchResult>
+        get() = results.filter { item ->
+            val bookId = Ari.decodeBook(item.result.verse.ari)
+            val matchesScope = when (scope) {
+                SearchScope.ALL -> true
+                SearchScope.OT -> bookId in 1..39
+                SearchScope.NT -> bookId in 40..66
+            }
+            val matchesMod = selectedModuleKey == null || item.moduleKey == selectedModuleKey
+            matchesScope && matchesMod
+        }
+}
 
 class EngineSearchViewModel : ScreenModel, KoinComponent {
     private val readerFactory: BibleReaderFactory by inject()
     private val versionRepo: BibleVersionRepository by inject()
+    private val swordManager: SwordManager by inject()
 
     private val searchUseCase = SearchUseCase(readerFactory)
     private val _state = MutableStateFlow(EngineSearchState())
@@ -182,17 +237,64 @@ class EngineSearchViewModel : ScreenModel, KoinComponent {
         }
     }
 
+    fun setScope(scope: SearchScope) {
+        _state.value = _state.value.copy(scope = scope)
+    }
+
+    fun setModuleFilter(moduleKey: String?) {
+        _state.value = _state.value.copy(selectedModuleKey = moduleKey)
+    }
+
     fun updateQuery(query: String) {
         _state.value = _state.value.copy(query = query)
-        if (query.length >= 3) search(query)
+        val trimmed = query.trim()
+        if (trimmed.length >= 2 && (STRONGS_REGEX.matches(trimmed) || trimmed.length >= 3)) {
+            search(trimmed)
+        }
     }
 
     private fun search(query: String) {
         _state.value = _state.value.copy(isSearching = true)
         screenModelScope.launch {
-            val moduleArgs = _state.value.modules.map { it.key to it.engine }
-            val results = searchUseCase.search(moduleArgs, query, maxPerModule = 50)
+            val results = withContext(Dispatchers.IO) {
+                val targetMods = _state.value.selectedModuleKey?.let { key ->
+                    _state.value.modules.filter { it.key == key }
+                } ?: _state.value.modules
+
+                if (STRONGS_REGEX.matches(query)) {
+                    val strongs = query.uppercase()
+                    targetMods.flatMap { mod ->
+                        swordManager.searchStrongsOccurrences(mod.key, strongs).take(100).mapNotNull { occ ->
+                            val bookId = SwordBibleReader.bookIdForOsis(occ.bookOsisId) ?: return@mapNotNull null
+                            val ari = Ari.encode(bookId, occ.chapter, occ.verse)
+                            SearchUseCase.EngineSearchResult(
+                                result = SearchResult(
+                                    verse = Verse(
+                                        bibleVersionId = 0,
+                                        ari = ari,
+                                        bookId = bookId,
+                                        chapter = occ.chapter,
+                                        verse = occ.verse,
+                                        text = occ.text,
+                                        textWithoutFormatting = occ.text,
+                                    ),
+                                    bookName = occ.bookName,
+                                ),
+                                engine = "sword",
+                                moduleKey = mod.key,
+                            )
+                        }
+                    }
+                } else {
+                    val moduleArgs = targetMods.map { it.key to it.engine }
+                    searchUseCase.search(moduleArgs, query, maxPerModule = 100)
+                }
+            }
             _state.value = _state.value.copy(results = results, isSearching = false)
         }
+    }
+
+    companion object {
+        private val STRONGS_REGEX = Regex("^[HGhg]\\d{1,5}$")
     }
 }

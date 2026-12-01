@@ -38,8 +38,51 @@ interface VerseData {
 }
 
 interface HighlightData {
+    id?: string;
     verse: number;
     color: string;
+    text_range_start?: number | null;
+    text_range_end?: number | null;
+}
+
+/**
+ * Wrap plain-text character ranges [start, end) inside verse HTML with <mark> spans
+ * while preserving existing HTML tags.
+ */
+function applyPartialHighlightsToHtml(html: string, partials: HighlightData[]): string {
+    if (!partials.length) return html;
+    const valid = partials
+        .filter(p => typeof p.text_range_start === 'number' && typeof p.text_range_end === 'number' && p.text_range_end > p.text_range_start)
+        .sort((a, b) => (a.text_range_start ?? 0) - (b.text_range_start ?? 0));
+    if (!valid.length) return html;
+
+    let result = '';
+    let textIdx = 0;
+    let i = 0;
+
+    while (i < html.length) {
+        if (html[i] === '<') {
+            const close = html.indexOf('>', i);
+            if (close === -1) {
+                result += html.slice(i);
+                break;
+            }
+            result += html.slice(i, close + 1);
+            i = close + 1;
+            continue;
+        }
+        const ch = html[i];
+        const active = valid.find(p => textIdx >= (p.text_range_start ?? 0) && textIdx < (p.text_range_end ?? 0));
+        if (active) {
+            const cls = highlightColors[active.color] ?? highlightColors.yellow;
+            result += `<mark class="${cls} rounded px-0.5 text-inherit">${ch}</mark>`;
+        } else {
+            result += ch;
+        }
+        textIdx++;
+        i++;
+    }
+    return result;
 }
 
 interface NoteData {
@@ -141,6 +184,31 @@ export default function Reader() {
     const [popoverPos, setPopoverPos] = useState<{ top: number; left: number } | null>(null);
     const [audioHighlightVerse, setAudioHighlightVerse] = useState<number | null>(null);
     const [shareImageData, setShareImageData] = useState<{ text: string; ref: string } | null>(null);
+    const [compareModal, setCompareModal] = useState<{
+        verse: number;
+        loading: boolean;
+        entries: Array<{ module_key: string; module_name: string; language: string; text: string }>;
+    } | null>(null);
+
+    const openVerseCompare = useCallback(async (verseNum: number) => {
+        if (!currentBook) return;
+        setCompareModal({ verse: verseNum, loading: true, entries: [] });
+        setSelectedVerses(new Set());
+        setPopoverPos(null);
+        try {
+            const resp = await fetch(`/api/read/compare/${currentBook.osis_id}/${chapterNumber}/${verseNum}`, {
+                headers: { Accept: 'application/json' },
+            });
+            const data = await resp.json();
+            setCompareModal({
+                verse: verseNum,
+                loading: false,
+                entries: Array.isArray(data.comparisons) ? data.comparisons : [],
+            });
+        } catch {
+            setCompareModal({ verse: verseNum, loading: false, entries: [] });
+        }
+    }, [currentBook, chapterNumber]);
     const [showStrongs, setShowStrongs] = useState(() => {
         if (typeof window !== 'undefined') {
             return localStorage.getItem('reader_show_strongs') !== 'false';
@@ -348,8 +416,18 @@ export default function Reader() {
         });
     }, [showCommentary]);
 
-    // Highlight lookup
-    const highlightMap = new Map(highlights.map(h => [h.verse, h.color]));
+    // Highlight lookup (supports full-verse, partial ranges, and multiple highlights per verse)
+    const highlightsByVerse = new Map<number, HighlightData[]>();
+    for (const h of highlights) {
+        const list = highlightsByVerse.get(h.verse) ?? [];
+        list.push(h);
+        highlightsByVerse.set(h.verse, list);
+    }
+    const highlightMap = new Map(
+        highlights
+            .filter(h => h.text_range_start == null && h.text_range_end == null)
+            .map(h => [h.verse, h.color])
+    );
     const noteMap = new Map(notes.map(n => [n.verse_start, n]));
 
     // Auto-advance to next chapter when audio ends
@@ -577,7 +655,11 @@ export default function Reader() {
                         {verses.length > 0 ? (
                             <div className={paragraphMode ? '' : 'space-y-1'}>
                                 {verses.map((verse) => {
-                                    const hlColor = highlightMap.get(verse.number);
+                                    const verseHighlights = highlightsByVerse.get(verse.number) ?? [];
+                                    const fullHl = verseHighlights.find(h => h.text_range_start == null && h.text_range_end == null);
+                                    const partialHls = verseHighlights.filter(h => h.text_range_start != null && h.text_range_end != null);
+                                    const hlColor = fullHl?.color;
+                                    const renderedVerseHtml = applyPartialHighlightsToHtml(verse.text, partialHls);
                                     const note = noteMap.get(verse.number);
                                     const isSelected = selectedVerses.has(verse.number);
                                     const isAudioActive = audioHighlightVerse === verse.number;
@@ -600,7 +682,7 @@ export default function Reader() {
                                             <span
                                                 style={{ fontSize: `${fontSize}px`, lineHeight: '1.8' }}
                                                 className="text-gray-900 dark:text-gray-100"
-                                                dangerouslySetInnerHTML={{ __html: verse.text }}
+                                                dangerouslySetInnerHTML={{ __html: renderedVerseHtml }}
                                             />
                                             {note && (
                                                 <span className="inline-block ml-1 text-amber-500" title={note.title}>
@@ -622,12 +704,19 @@ export default function Reader() {
                                         >
                                             <span className="flex-none w-8 pt-0.5 text-right text-xs font-semibold text-indigo-500 dark:text-indigo-400 select-none tabular-nums">
                                                 {verse.number}
+                                                {verseHighlights.length > 1 && (
+                                                    <span className="ml-0.5 inline-flex gap-0.5 align-middle" title={`${verseHighlights.length} highlights`}>
+                                                        {verseHighlights.slice(0, 3).map((vh, idx) => (
+                                                            <span key={vh.id ?? idx} className={`inline-block h-1.5 w-1.5 rounded-full ${highlightColors[vh.color] ?? 'bg-yellow-300'}`} />
+                                                        ))}
+                                                    </span>
+                                                )}
                                             </span>
                                             <div className={`flex-1 ${parallelModule ? 'grid grid-cols-2 gap-4' : ''}`}>
                                                 <span
                                                     style={{ fontSize: `${fontSize}px`, lineHeight: '1.8' }}
                                                     className="text-gray-900 dark:text-gray-100"
-                                                    dangerouslySetInnerHTML={{ __html: verse.text }}
+                                                    dangerouslySetInnerHTML={{ __html: renderedVerseHtml }}
                                                 />
                                                 {parallelModule && pVerse && (
                                                     <span
@@ -742,6 +831,7 @@ export default function Reader() {
                             setSelectedVerses(new Set());
                             setPopoverPos(null);
                         }}
+                        onCompare={openVerseCompare}
                     />
                 )}
 
@@ -792,6 +882,76 @@ export default function Reader() {
                         reference={shareImageData.ref}
                         onClose={() => setShareImageData(null)}
                     />
+                )}
+
+                {/* Verse Comparison Modal */}
+                {compareModal && currentBook && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setCompareModal(null)}>
+                        <div
+                            className="w-full max-w-2xl max-h-[80vh] flex flex-col rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-2xl overflow-hidden"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-200 dark:border-gray-800">
+                                <div>
+                                    <h3 className="text-base font-semibold text-gray-900 dark:text-white">
+                                        Compare Translations
+                                    </h3>
+                                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                                        {currentBook.name} {chapterNumber}:{compareModal.verse}
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setCompareModal(null)}
+                                    className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-600 dark:hover:text-gray-300"
+                                >
+                                    ✕
+                                </button>
+                            </div>
+                            <div className="flex-1 overflow-y-auto p-5 space-y-3">
+                                {compareModal.loading ? (
+                                    <p className="text-sm text-gray-500 dark:text-gray-400 text-center py-8">Loading translations...</p>
+                                ) : compareModal.entries.length === 0 ? (
+                                    <p className="text-sm text-gray-500 dark:text-gray-400 text-center py-8">No installed translations found for this verse.</p>
+                                ) : (
+                                    compareModal.entries.map((entry) => (
+                                        <div
+                                            key={entry.module_key}
+                                            className={`rounded-xl border p-4 transition-colors ${
+                                                entry.module_key === moduleKey
+                                                    ? 'border-indigo-300 dark:border-indigo-700 bg-indigo-50/40 dark:bg-indigo-950/20'
+                                                    : 'border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-800/40'
+                                            }`}
+                                        >
+                                            <div className="flex items-center justify-between mb-1.5">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="text-xs font-bold uppercase tracking-wide text-indigo-600 dark:text-indigo-400">
+                                                        {entry.module_key}
+                                                    </span>
+                                                    <span className="text-xs text-gray-500 dark:text-gray-400">
+                                                        {entry.module_name}
+                                                    </span>
+                                                </div>
+                                                {entry.module_key !== moduleKey && (
+                                                    <Link
+                                                        href={`/read/${entry.module_key}/${currentBook.osis_id}/${chapterNumber}`}
+                                                        onClick={() => setCompareModal(null)}
+                                                        className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                                                    >
+                                                        Switch →
+                                                    </Link>
+                                                )}
+                                            </div>
+                                            <div
+                                                className="text-sm text-gray-800 dark:text-gray-200 leading-relaxed"
+                                                dangerouslySetInnerHTML={{ __html: entry.text }}
+                                            />
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+                    </div>
                 )}
 
                 {/* Audio Player */}

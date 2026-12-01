@@ -1,5 +1,7 @@
 package org.androidbible.data.repository
 
+import kotlinx.datetime.Clock
+import org.androidbible.data.local.AndroidBibleDatabase
 import org.androidbible.data.sword.SwordManager
 import org.androidbible.data.sword.SwordModuleConfig
 import org.androidbible.data.sword.SwordVersification
@@ -10,13 +12,15 @@ import org.androidbible.domain.repository.ModuleInfo
 import org.androidbible.util.Ari
 
 /**
- * BibleReader implementation backed by the SWORD engine.
+ * BibleReader implementation backed by the SWORD engine with optional
+ * SQLite verse_cache indexing for fast offline full-text search.
  *
  * Translates between integer bookId (1-based: Gen=1, Rev=66)
  * and OSIS IDs used by the SWORD API.
  */
 class SwordBibleReader(
     private val swordManager: SwordManager,
+    private val db: AndroidBibleDatabase? = null,
 ) : BibleReader {
 
     override suspend fun readChapter(moduleKey: String, bookId: Int, chapter: Int): List<Verse> {
@@ -63,8 +67,39 @@ class SwordBibleReader(
     }
 
     override suspend fun search(moduleKey: String, query: String, maxResults: Int): List<SearchResult> {
+        val cleanedQuery = query.trim().removeSurrounding("\"")
+        if (cleanedQuery.isBlank()) return emptyList()
+
+        // Fast path: query SQLite verse_cache index if this module has been indexed
+        val database = db
+        if (database != null) {
+            val cachedCount = database.bibleQueries.countCachedVersesForModule(moduleKey.lowercase()).executeAsOne()
+            if (cachedCount > 0L) {
+                return database.bibleQueries.searchCachedVerses(
+                    moduleKey = moduleKey.lowercase(),
+                    query = cleanedQuery,
+                    limit = maxResults.toLong(),
+                ).executeAsList().map { row ->
+                    val bookDef = bookDefForId(row.book_id.toInt())
+                    SearchResult(
+                        verse = Verse(
+                            bibleVersionId = 0,
+                            ari = row.ari.toInt(),
+                            bookId = row.book_id.toInt(),
+                            chapter = row.chapter.toInt(),
+                            verse = row.verse.toInt(),
+                            text = row.text,
+                            textWithoutFormatting = row.text_plain ?: row.text,
+                        ),
+                        bookName = bookDef?.name ?: "Book ${row.book_id}",
+                    )
+                }
+            }
+        }
+
+        // Fallback: direct SWORD binary scan
         val results = mutableListOf<SearchResult>()
-        val lowerQuery = query.lowercase()
+        val lowerQuery = cleanedQuery.lowercase()
 
         for ((index, bookDef) in SwordVersification.allBooks.withIndex()) {
             val bookId = index + 1
@@ -93,6 +128,43 @@ class SwordBibleReader(
             }
         }
         return results
+    }
+
+    /**
+     * Index an installed SWORD module into SQLite verse_cache for instant offline searches.
+     */
+    suspend fun indexModule(moduleKey: String, onProgress: (Int, Int) -> Unit = { _, _ -> }): Int {
+        val database = db ?: return 0
+        val normalizedKey = moduleKey.lowercase()
+        val now = Clock.System.now().toString()
+        var indexed = 0
+        val totalBooks = SwordVersification.allBooks.size
+
+        for ((index, bookDef) in SwordVersification.allBooks.withIndex()) {
+            val bookId = index + 1
+            database.transaction {
+                for (chapter in 1..bookDef.chapterCount) {
+                    val verses = swordManager.readChapter(moduleKey, bookDef.osisId, chapter, stripMarkup = false)
+                    for ((verseNum, rawText) in verses) {
+                        val plain = swordManager.filterMarkup(moduleKey, rawText)
+                        val ari = Ari.encode(bookId, chapter, verseNum)
+                        database.bibleQueries.insertCachedVerse(
+                            module_key = normalizedKey,
+                            book_id = bookId.toLong(),
+                            chapter = chapter.toLong(),
+                            verse = verseNum.toLong(),
+                            ari = ari.toLong(),
+                            text = rawText,
+                            text_plain = plain,
+                            cached_at = now,
+                        )
+                        indexed++
+                    }
+                }
+            }
+            onProgress(index + 1, totalBooks)
+        }
+        return indexed
     }
 
     override suspend fun getModuleInfo(moduleKey: String): ModuleInfo? {

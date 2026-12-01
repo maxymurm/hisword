@@ -61,6 +61,7 @@ class BibleReaderScreen(
         var showAppearance by remember { mutableStateOf(false) }
         var showCommentary by remember { mutableStateOf(false) }
         var noteEditorAri by remember { mutableStateOf<Int?>(null) }
+        var partialHighlightVerse by remember { mutableStateOf<Verse?>(null) }
         var activeStrongs by remember { mutableStateOf<String?>(null) }
         var activeVerseNotes by remember { mutableStateOf<ReaderItem.VerseItemData?>(null) }
 
@@ -113,6 +114,15 @@ class BibleReaderScreen(
                         selectedCount = state.selectedAris.size,
                         onBookmark = { viewModel.bookmarkSelected() },
                         onHighlight = { viewModel.highlightSelected(it) },
+                        onHighlightWords = {
+                            val selectedVerse = state.items
+                                .filterIsInstance<ReaderItem.VerseItemData>()
+                                .firstOrNull { it.verse.ari == primaryAri }
+                                ?.verse
+                            if (selectedVerse != null) {
+                                partialHighlightVerse = selectedVerse
+                            }
+                        },
                         onOpenNoteEditor = {
                             if (primaryAri != 0) noteEditorAri = primaryAri
                         },
@@ -192,6 +202,18 @@ class BibleReaderScreen(
                     noteEditorAri = null
                 },
                 onDismiss = { noteEditorAri = null },
+            )
+        }
+
+        // Partial Word-Range Highlight Dialog (AN.1 + AN.2)
+        partialHighlightVerse?.let { targetVerse ->
+            PartialHighlightDialog(
+                verse = targetVerse,
+                onApply = { startOffset, endOffset, colorIdx ->
+                    viewModel.highlightRange(targetVerse.ari, startOffset, endOffset, colorIdx)
+                    partialHighlightVerse = null
+                },
+                onDismiss = { partialHighlightVerse = null },
             )
         }
 
@@ -621,6 +643,7 @@ private fun VerseActionsBar(
     selectedCount: Int,
     onBookmark: () -> Unit,
     onHighlight: (Int) -> Unit,
+    onHighlightWords: () -> Unit,
     onOpenNoteEditor: () -> Unit,
     onCompare: () -> Unit,
     onCrossRefs: () -> Unit,
@@ -658,12 +681,105 @@ private fun VerseActionsBar(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 FilledTonalButton(onClick = onBookmark) { Text("Bookmark") }
+                if (selectedCount == 1) {
+                    OutlinedButton(onClick = onHighlightWords) { Text("Highlight Words") }
+                }
                 OutlinedButton(onClick = onOpenNoteEditor) { Text("Note") }
                 OutlinedButton(onClick = onCompare) { Text("Compare") }
                 OutlinedButton(onClick = onCrossRefs) { Text("Cross-Refs") }
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PartialHighlightDialog(
+    verse: Verse,
+    onApply: (startOffset: Int, endOffset: Int, colorIndex: Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val plain = remember(verse.text) { verse.textWithoutFormatting ?: OsisTextFilter.stripMarkup(verse.text) }
+    val wordSpans = remember(plain) {
+        Regex("""\S+""").findAll(plain).map { it.value to it.range }.toList()
+    }
+    var startWordIdx by remember { mutableStateOf<Int?>(null) }
+    var endWordIdx by remember { mutableStateOf<Int?>(null) }
+    var selectedColor by remember { mutableStateOf(1) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Highlight Words (v.${verse.verse})") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Tap the first and last word to highlight:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    wordSpans.forEachIndexed { idx, (word, _) ->
+                        val isInRange = startWordIdx != null && endWordIdx != null &&
+                            idx in minOf(startWordIdx!!, endWordIdx!!)..maxOf(startWordIdx!!, endWordIdx!!)
+                        val isEndpoint = idx == startWordIdx || idx == endWordIdx
+                        val chipBg = when {
+                            isInRange || isEndpoint -> highlightColorForIndex(selectedColor) ?: HighlightYellow
+                            else -> MaterialTheme.colorScheme.surfaceVariant
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = chipBg,
+                            modifier = Modifier.clickable {
+                                if (startWordIdx == null || endWordIdx != null) {
+                                    startWordIdx = idx
+                                    endWordIdx = null
+                                } else {
+                                    endWordIdx = idx
+                                }
+                            },
+                        ) {
+                            Text(
+                                text = word,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HighlightPalette.forEach { (idx, color) ->
+                        Box(
+                            Modifier
+                                .size(if (selectedColor == idx) 30.dp else 24.dp)
+                                .clip(CircleShape)
+                                .background(color)
+                                .clickable { selectedColor = idx },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = startWordIdx != null,
+                onClick = {
+                    val sIdx = startWordIdx ?: return@TextButton
+                    val eIdx = endWordIdx ?: sIdx
+                    val low = minOf(sIdx, eIdx)
+                    val high = maxOf(sIdx, eIdx)
+                    val startOffset = wordSpans[low].second.first
+                    val endOffset = wordSpans[high].second.last + 1
+                    onApply(startOffset, endOffset, selectedColor)
+                },
+            ) { Text("Highlight") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
 }
 
 // ── Text Appearance Panel (#83) ──────────────────────────

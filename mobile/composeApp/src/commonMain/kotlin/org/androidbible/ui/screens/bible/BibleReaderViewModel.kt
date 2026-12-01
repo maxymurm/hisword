@@ -227,6 +227,26 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
         }
     }
 
+    /**
+     * Create a partial character-range highlight within a single verse.
+     * Supports multiple non-overwriting highlights per verse.
+     */
+    fun highlightRange(ari: Int, startOffset: Int, endOffset: Int, colorIndex: Int) {
+        if (endOffset <= startOffset || startOffset < 0) return
+        screenModelScope.launch {
+            markerRepo.createMarker(
+                Marker(
+                    ari = ari,
+                    kind = Marker.KIND_HIGHLIGHT,
+                    color = colorIndex,
+                    startOffset = startOffset,
+                    endOffset = endOffset,
+                )
+            )
+            clearSelection()
+        }
+    }
+
     fun noteSelected(text: String) {
         screenModelScope.launch {
             for (ari in _state.value.selectedAris) {
