@@ -130,6 +130,12 @@ export default function Reader() {
         return false;
     });
     const [dictLookup, setDictLookup] = useState<{ key: string; module: string; pos: { top: number; left: number } } | null>(null);
+    const [notePopup, setNotePopup] = useState<{
+        kind: 'footnote' | 'xref';
+        text: string;
+        refs?: string[];
+        pos: { top: number; left: number };
+    } | null>(null);
     const [commentaryActiveVerse, setCommentaryActiveVerse] = useState<number | null>(null);
     const [showSettings, setShowSettings] = useState(false);
     const [popoverPos, setPopoverPos] = useState<{ top: number; left: number } | null>(null);
@@ -213,15 +219,49 @@ export default function Reader() {
         return () => { cancelled = true; };
     }, [parallelModule, currentBook?.osis_id, chapterNumber]);
 
-    // Strong's number click handler — intercepts clicks on <a> tags with lemma/strongs data
+    // Strong's, footnote, and cross-reference click handler
     useEffect(() => {
         const handler = (e: MouseEvent) => {
             const target = e.target as HTMLElement;
+
+            // Footnote click
+            const fnEl = target.closest<HTMLElement>('sup.footnote[data-footnote]');
+            if (fnEl) {
+                e.preventDefault();
+                e.stopPropagation();
+                const rect = fnEl.getBoundingClientRect();
+                setDictLookup(null);
+                setNotePopup({
+                    kind: 'footnote',
+                    text: fnEl.dataset.footnote || fnEl.title || '',
+                    pos: { top: rect.bottom + 6, left: Math.max(16, Math.min(rect.left, window.innerWidth - 340)) },
+                });
+                return;
+            }
+
+            // Cross-reference click
+            const xrEl = target.closest<HTMLElement>('sup.cross-ref[data-xref]');
+            if (xrEl) {
+                e.preventDefault();
+                e.stopPropagation();
+                const rect = xrEl.getBoundingClientRect();
+                const refs = (xrEl.dataset.osisRefs || '').split(',').map(r => r.trim()).filter(Boolean);
+                setDictLookup(null);
+                setNotePopup({
+                    kind: 'xref',
+                    text: xrEl.dataset.xref || xrEl.title || '',
+                    refs,
+                    pos: { top: rect.bottom + 6, left: Math.max(16, Math.min(rect.left, window.innerWidth - 340)) },
+                });
+                return;
+            }
+
             const strongsEl = target.closest('[data-strongs], a.strongs, .strongs-number');
             if (!strongsEl) return;
 
             e.preventDefault();
             e.stopPropagation();
+            setNotePopup(null);
 
             // Extract Strong's number from data attribute, class, href, or text
             let strongsKey = (strongsEl as HTMLElement).dataset?.strongs
@@ -703,6 +743,46 @@ export default function Reader() {
                             setPopoverPos(null);
                         }}
                     />
+                )}
+
+                {/* Inline Footnote / Cross-Reference Popover */}
+                {notePopup && (
+                    <div
+                        className="fixed z-50 w-80 max-w-[90vw] rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-xl p-4"
+                        style={{ top: Math.min(notePopup.pos.top, window.innerHeight - 200), left: notePopup.pos.left }}
+                    >
+                        <div className="flex items-center justify-between mb-2">
+                            <span className={`text-xs font-semibold uppercase tracking-wide ${notePopup.kind === 'xref' ? 'text-emerald-600 dark:text-emerald-400' : 'text-indigo-600 dark:text-indigo-400'}`}>
+                                {notePopup.kind === 'xref' ? 'Cross-Reference' : 'Footnote'}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => setNotePopup(null)}
+                                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 text-xs"
+                            >
+                                Close
+                            </button>
+                        </div>
+                        <p className="text-sm text-gray-700 dark:text-gray-200 leading-relaxed">{notePopup.text}</p>
+                        {notePopup.refs && notePopup.refs.length > 0 && (
+                            <div className="mt-3 flex flex-wrap gap-1.5">
+                                {notePopup.refs.map((ref) => {
+                                    const parts = ref.split('.');
+                                    const href = parts.length >= 2 ? `/read/${moduleKey}/${parts[0]}/${parts[1]}` : null;
+                                    return href ? (
+                                        <Link
+                                            key={ref}
+                                            href={href}
+                                            onClick={() => setNotePopup(null)}
+                                            className="px-2 py-0.5 text-xs font-medium rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 hover:underline"
+                                        >
+                                            {ref}
+                                        </Link>
+                                    ) : null;
+                                })}
+                            </div>
+                        )}
+                    </div>
                 )}
 
                 {/* Verse Image Modal */}

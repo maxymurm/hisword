@@ -147,3 +147,39 @@ class ByteUtilsTest {
         assertEquals(-1, result)
     }
 }
+
+class OsisRichAndNotesTest {
+    @Test
+    fun extractFootnotes_excludesCrossRefs() {
+        val osis = """In the beginning <note type="x-footnote">Or: When God began</note> God created <note type="crossReference"><reference osisRef="John.1.1">John 1:1</reference></note>."""
+        val footnotes = org.androidbible.data.sword.osis.OsisTextFilter.extractFootnotes(osis)
+        assertEquals(1, footnotes.size)
+        assertEquals("Or: When God began", footnotes.first().text)
+    }
+
+    @Test
+    fun extractCrossReferences_returnsOsisRefs() {
+        val osis = """Text <note type="crossReference"><reference osisRef="John.1.1">John 1:1</reference>; <reference osisRef="Heb.11.3">Heb 11:3</reference></note>"""
+        val xrefs = org.androidbible.data.sword.osis.OsisTextFilter.extractCrossReferences(osis)
+        assertEquals(1, xrefs.size)
+        assertEquals(listOf("John.1.1", "Heb.11.3"), xrefs.first().osisRefs)
+    }
+
+    @Test
+    fun parseRichSegments_handlesRedLetterItalicsStrongs() {
+        val osis = """<q who="Jesus"><w lemma="strong:G1473">I</w> <transChange type="added">am</transChange></q> <divineName>Lord</divineName>"""
+        val segs = org.androidbible.data.sword.osis.OsisTextFilter.parseRichSegments(osis)
+        assertTrue(segs.any { it.text == "I" && it.isRedLetter && it.strongs.contains("G1473") })
+        assertTrue(segs.any { it.text == "am" && it.isRedLetter && it.isItalic })
+        assertTrue(segs.any { it.text == "Lord" && it.isDivineName })
+    }
+
+    @Test
+    fun modDrv_parsesZComAndRawText4() {
+        assertEquals(SwordModuleConfig.ModDrv.Z_COM, SwordModuleConfig.ModDrv.from("zCom"))
+        assertEquals(SwordModuleConfig.ModDrv.Z_COM4, SwordModuleConfig.ModDrv.from("zCom4"))
+        assertEquals(SwordModuleConfig.ModDrv.RAW_TEXT4, SwordModuleConfig.ModDrv.from("RawText4"))
+        assertTrue(SwordModuleConfig.ModDrv.Z_COM.isCommentary)
+        assertTrue(SwordModuleConfig.ModDrv.RAW_TEXT4.isBible)
+    }
+}

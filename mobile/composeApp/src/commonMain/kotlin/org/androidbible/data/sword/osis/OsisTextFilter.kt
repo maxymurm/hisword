@@ -163,4 +163,182 @@ object OsisTextFilter {
         }
         return results
     }
+
+    data class OsisNote(
+        val type: String,
+        val text: String,
+    )
+
+    data class OsisCrossRef(
+        val text: String,
+        val osisRefs: List<String>,
+    )
+
+    data class OsisWordSegment(
+        val text: String,
+        val strongs: List<String> = emptyList(),
+        val morph: String? = null,
+        val isRedLetter: Boolean = false,
+        val isItalic: Boolean = false,
+        val isDivineName: Boolean = false,
+    )
+
+    /**
+     * Extract structured footnotes from OSIS `<note>` tags (excluding crossReference notes).
+     */
+    fun extractFootnotes(osisText: String): List<OsisNote> {
+        if (!osisText.contains("<note", ignoreCase = true)) return emptyList()
+        val notes = mutableListOf<OsisNote>()
+        val regex = Regex("""<note(?:\s+([^>]*))?>(.*?)</note>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+        for (match in regex.findAll(osisText)) {
+            val attrs = match.groupValues[1]
+            if (attrs.contains("crossReference", ignoreCase = true)) continue
+            val type = Regex("""type="([^"]+)"""").find(attrs)?.groupValues?.get(1) ?: "footnote"
+            val clean = stripMarkup(match.groupValues[2])
+            if (clean.isNotBlank()) {
+                notes.add(OsisNote(type = type, text = clean))
+            }
+        }
+        return notes
+    }
+
+    /**
+     * Extract structured cross-references from OSIS `<note type="crossReference">` tags.
+     */
+    fun extractCrossReferences(osisText: String): List<OsisCrossRef> {
+        if (!osisText.contains("crossReference", ignoreCase = true)) return emptyList()
+        val xrefs = mutableListOf<OsisCrossRef>()
+        val noteRegex = Regex(
+            """<note\s+[^>]*type="crossReference"[^>]*>(.*?)</note>""",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
+        )
+        val refRegex = Regex("""osisRef="([^"]+)"""")
+        for (match in noteRegex.findAll(osisText)) {
+            val inner = match.groupValues[1]
+            val refs = refRegex.findAll(inner).map { it.groupValues[1] }.toList()
+            val clean = stripMarkup(inner)
+            if (clean.isNotBlank() || refs.isNotEmpty()) {
+                xrefs.add(OsisCrossRef(text = clean, osisRefs = refs))
+            }
+        }
+        return xrefs
+    }
+
+    /**
+     * Parse OSIS verse text into styled/tagged word segments (red-letter, italics,
+     * divine name, Strong's lemma, and morphology) for rich inline rendering.
+     */
+    fun parseRichSegments(osisText: String): List<OsisWordSegment> {
+        if (osisText.isBlank()) return emptyList()
+        if (!osisText.contains('<')) return listOf(OsisWordSegment(osisText.trim()))
+
+        val segments = mutableListOf<OsisWordSegment>()
+        val buf = StringBuilder()
+        var i = 0
+        var inRedLetter = false
+        var inItalic = false
+        var inDivineName = false
+        var inNote = false
+        var noteDepth = 0
+        var inTitle = false
+        var currentStrongs: List<String> = emptyList()
+        var currentMorph: String? = null
+
+        fun flush() {
+            if (buf.isNotEmpty()) {
+                segments.add(
+                    OsisWordSegment(
+                        text = buf.toString(),
+                        strongs = currentStrongs,
+                        morph = currentMorph,
+                        isRedLetter = inRedLetter,
+                        isItalic = inItalic,
+                        isDivineName = inDivineName,
+                    ),
+                )
+                buf.clear()
+            }
+        }
+
+        while (i < osisText.length) {
+            val c = osisText[i]
+            if (c == '<') {
+                val closeIdx = osisText.indexOf('>', i + 1)
+                if (closeIdx == -1) break
+                val rawTag = osisText.substring(i + 1, closeIdx).trim()
+                val tagLower = rawTag.lowercase()
+                val isSelfClosing = rawTag.endsWith("/")
+
+                when {
+                    tagLower.startsWith("note") && !isSelfClosing -> {
+                        flush()
+                        inNote = true
+                        noteDepth++
+                    }
+                    tagLower.startsWith("/note") -> {
+                        noteDepth = (noteDepth - 1).coerceAtLeast(0)
+                        if (noteDepth == 0) inNote = false
+                    }
+                    tagLower.startsWith("title") && !isSelfClosing -> {
+                        flush()
+                        inTitle = true
+                    }
+                    tagLower.startsWith("/title") -> {
+                        inTitle = false
+                    }
+                    !inNote && !inTitle && tagLower.startsWith("q ") && tagLower.contains("who=\"jesus\"") -> {
+                        flush()
+                        inRedLetter = !tagLower.contains("eid=")
+                    }
+                    !inNote && !inTitle && (tagLower == "/q" || (tagLower.startsWith("q ") && tagLower.contains("eid="))) -> {
+                        flush()
+                        inRedLetter = false
+                    }
+                    !inNote && !inTitle && tagLower.startsWith("transchange") && !isSelfClosing -> {
+                        flush()
+                        inItalic = true
+                    }
+                    !inNote && !inTitle && tagLower.startsWith("/transchange") -> {
+                        flush()
+                        inItalic = false
+                    }
+                    !inNote && !inTitle && tagLower.startsWith("divinename") && !isSelfClosing -> {
+                        flush()
+                        inDivineName = true
+                    }
+                    !inNote && !inTitle && tagLower.startsWith("/divinename") -> {
+                        flush()
+                        inDivineName = false
+                    }
+                    !inNote && !inTitle && tagLower.startsWith("w ") && !isSelfClosing -> {
+                        flush()
+                        val lemmaMatch = Regex("""lemma="([^"]+)"""").find(rawTag)
+                        currentStrongs = lemmaMatch?.groupValues?.get(1)
+                            ?.split(" ")
+                            ?.map { it.replace("strong:", "", ignoreCase = true).trim() }
+                            ?.filter { it.isNotEmpty() }
+                            ?: emptyList()
+                        currentMorph = Regex("""morph="([^"]+)"""").find(rawTag)?.groupValues?.get(1)
+                    }
+                    !inNote && !inTitle && tagLower == "/w" -> {
+                        flush()
+                        currentStrongs = emptyList()
+                        currentMorph = null
+                    }
+                    !inNote && !inTitle && (tagLower.startsWith("lb") || tagLower.startsWith("milestone")) -> {
+                        buf.append(' ')
+                    }
+                }
+                i = closeIdx + 1
+                continue
+            }
+
+            if (!inNote && !inTitle) {
+                buf.append(c)
+            }
+            i++
+        }
+        flush()
+        return segments
+    }
 }

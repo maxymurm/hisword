@@ -200,7 +200,8 @@ class SyncEngine(
                     user_id = marker.userId, bible_version_id = marker.bibleVersionId,
                     ari = marker.ari.toLong(), kind = marker.kind.toLong(),
                     caption = marker.caption, verse_count = marker.verseCount.toLong(),
-                    color = marker.color?.toLong(), is_synced = 1,
+                    color = marker.color?.toLong(), start_offset = marker.startOffset?.toLong(),
+                    end_offset = marker.endOffset?.toLong(), is_synced = 1,
                     created_at = marker.createdAt ?: now, updated_at = now, deleted_at = null,
                 )
             }

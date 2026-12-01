@@ -103,11 +103,16 @@ class OsisFilter implements FilterInterface
             $html = preg_replace('/<title[^>]*>.*?<\/title>/s', '', $html);
         }
 
-        // Footnotes
+        // Footnotes (x-footnote, study, translation, explanation, or untyped notes)
         if ($showFootnotes) {
             $html = preg_replace_callback(
-                '/<note\s+type="x-footnote"[^>]*>(.*?)<\/note>/s',
-                fn ($m) => '<sup class="footnote" title="' . htmlspecialchars(strip_tags($m[1])) . '">[*]</sup>',
+                '/<note(?:\s+(?!type="crossReference")[^>]*)?>(.*?)<\/note>/s',
+                function ($m) {
+                    $clean = trim(preg_replace('/\s+/', ' ', strip_tags($m[1])));
+                    if ($clean === '') return '';
+                    $attr = htmlspecialchars($clean, ENT_QUOTES | ENT_XML1, 'UTF-8');
+                    return '<sup class="footnote cursor-pointer text-indigo-600 dark:text-indigo-400 font-semibold ml-0.5" data-footnote="' . $attr . '" title="' . $attr . '">[*]</sup>';
+                },
                 $html
             );
         }
@@ -116,7 +121,15 @@ class OsisFilter implements FilterInterface
         if ($showCrossRefs) {
             $html = preg_replace_callback(
                 '/<note\s+type="crossReference"[^>]*>(.*?)<\/note>/s',
-                fn ($m) => '<sup class="cross-ref" title="' . htmlspecialchars(strip_tags($m[1])) . '">[+]</sup>',
+                function ($m) {
+                    $clean = trim(preg_replace('/\s+/', ' ', strip_tags($m[1])));
+                    if ($clean === '') return '';
+                    preg_match_all('/osisRef="([^"]+)"/', $m[1], $refs);
+                    $osisRefs = implode(',', $refs[1] ?? []);
+                    $attr = htmlspecialchars($clean, ENT_QUOTES | ENT_XML1, 'UTF-8');
+                    $refsAttr = htmlspecialchars($osisRefs, ENT_QUOTES | ENT_XML1, 'UTF-8');
+                    return '<sup class="cross-ref cursor-pointer text-emerald-600 dark:text-emerald-400 font-semibold ml-0.5" data-xref="' . $attr . '" data-osis-refs="' . $refsAttr . '" title="' . $attr . '">[+]</sup>';
+                },
                 $html
             );
         }
@@ -220,6 +233,59 @@ class OsisFilter implements FilterInterface
         }
 
         return $results;
+    }
+
+    /**
+     * Extract structured footnotes from OSIS XML.
+     *
+     * @return list<array{type: string, text: string}>
+     */
+    public function extractFootnotes(string $text): array
+    {
+        $footnotes = [];
+        preg_match_all('/<note(?:\s+([^>]*))?>(.*?)<\/note>/s', $text, $matches, PREG_SET_ORDER);
+
+        foreach ($matches as $m) {
+            $attrs = $m[1] ?? '';
+            if (stripos($attrs, 'crossReference') !== false) {
+                continue;
+            }
+            $type = 'footnote';
+            if (preg_match('/type="([^"]+)"/', $attrs, $tm)) {
+                $type = $tm[1];
+            }
+            $clean = trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($m[2]), ENT_QUOTES | ENT_XML1, 'UTF-8')));
+            if ($clean !== '') {
+                $footnotes[] = ['type' => $type, 'text' => $clean];
+            }
+        }
+
+        return $footnotes;
+    }
+
+    /**
+     * Extract structured cross-references from OSIS XML.
+     *
+     * @return list<array{text: string, refs: string[]}>
+     */
+    public function extractCrossRefs(string $text): array
+    {
+        $xrefs = [];
+        preg_match_all('/<note\s+[^>]*type="crossReference"[^>]*>(.*?)<\/note>/s', $text, $matches, PREG_SET_ORDER);
+
+        foreach ($matches as $m) {
+            $inner = $m[1];
+            preg_match_all('/osisRef="([^"]+)"/', $inner, $refMatches);
+            $clean = trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($inner), ENT_QUOTES | ENT_XML1, 'UTF-8')));
+            if ($clean !== '' || !empty($refMatches[1])) {
+                $xrefs[] = [
+                    'text' => $clean,
+                    'refs' => $refMatches[1] ?? [],
+                ];
+            }
+        }
+
+        return $xrefs;
     }
 
     /**

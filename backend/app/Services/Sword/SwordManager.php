@@ -108,12 +108,20 @@ class SwordManager
             $strongsData = method_exists($filter, 'extractStrongs')
                 ? $filter->extractStrongs($raw)
                 : [];
+            $footnotes = method_exists($filter, 'extractFootnotes')
+                ? $filter->extractFootnotes($raw)
+                : [];
+            $crossRefs = method_exists($filter, 'extractCrossRefs')
+                ? $filter->extractCrossRefs($raw)
+                : [];
 
             $result[$verseNum] = [
                 'raw' => $raw,
                 'html' => $filter->toHtml($raw, ['strongs' => true, 'morph' => true]),
                 'plain' => $filter->toPlainText($raw),
                 'strongs_data' => $strongsData,
+                'footnotes' => $footnotes,
+                'cross_refs' => $crossRefs,
             ];
         }
 

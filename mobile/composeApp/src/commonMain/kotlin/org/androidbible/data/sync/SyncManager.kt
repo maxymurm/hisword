@@ -280,6 +280,8 @@ class SyncManager(
                         caption = marker.caption,
                         verse_count = marker.verseCount.toLong(),
                         color = marker.color?.toLong(),
+                        start_offset = marker.startOffset?.toLong(),
+                        end_offset = marker.endOffset?.toLong(),
                         is_synced = 1,
                         created_at = marker.createdAt ?: now,
                         updated_at = now,

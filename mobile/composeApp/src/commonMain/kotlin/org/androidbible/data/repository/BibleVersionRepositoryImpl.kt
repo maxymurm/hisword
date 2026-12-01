@@ -24,7 +24,7 @@ class BibleVersionRepositoryImpl(
 
         swordManager.loadModules()
         for ((key, config) in swordManager.getModules()) {
-            if (config.modDrv != SwordModuleConfig.ModDrv.Z_TEXT) continue
+            if (!config.modDrv.isBible) continue
             all.add(
                 ModuleInfo(
                     key = key,

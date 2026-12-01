@@ -15,14 +15,30 @@ data class SwordModuleConfig(
     val rawEntries: Map<String, String> = emptyMap(),
 ) {
     enum class ModDrv {
-        Z_TEXT, RAW_TEXT, RAW_COM, RAW_COM4,
+        Z_TEXT, RAW_TEXT, RAW_TEXT4,
+        Z_COM, Z_COM4, RAW_COM, RAW_COM4,
         RAW_LD, RAW_LD4, Z_LD,
         RAW_GEN_BOOK, UNKNOWN;
 
+        val isBible: Boolean
+            get() = this == Z_TEXT || this == RAW_TEXT || this == RAW_TEXT4
+
+        val isCommentary: Boolean
+            get() = this == Z_COM || this == Z_COM4 || this == RAW_COM || this == RAW_COM4
+
+        val isDictionary: Boolean
+            get() = this == RAW_LD || this == RAW_LD4 || this == Z_LD
+
+        val isGenBook: Boolean
+            get() = this == RAW_GEN_BOOK
+
         companion object {
             fun from(s: String): ModDrv = when (s.lowercase().trim()) {
-                "ztext" -> Z_TEXT
+                "ztext", "ztext4" -> Z_TEXT
                 "rawtext" -> RAW_TEXT
+                "rawtext4" -> RAW_TEXT4
+                "zcom" -> Z_COM
+                "zcom4" -> Z_COM4
                 "rawcom" -> RAW_COM
                 "rawcom4" -> RAW_COM4
                 "rawld" -> RAW_LD
@@ -33,6 +49,10 @@ data class SwordModuleConfig(
             }
         }
     }
+
+    val isDailyDevotional: Boolean
+        get() = rawEntries["feature"]?.contains("DailyDevotion", ignoreCase = true) == true ||
+            rawEntries["category"]?.contains("Devotional", ignoreCase = true) == true
 
     enum class CompressType { NONE, ZIP, LZSS, BZIP2, XZ }
 

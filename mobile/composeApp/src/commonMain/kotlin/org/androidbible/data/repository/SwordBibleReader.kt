@@ -21,17 +21,18 @@ class SwordBibleReader(
 
     override suspend fun readChapter(moduleKey: String, bookId: Int, chapter: Int): List<Verse> {
         val bookDef = bookDefForId(bookId) ?: return emptyList()
-        val verses = swordManager.readChapter(moduleKey, bookDef.osisId, chapter)
-        return verses.map { (verseNum, text) ->
+        val rawVerses = swordManager.readChapter(moduleKey, bookDef.osisId, chapter, stripMarkup = false)
+        return rawVerses.map { (verseNum, rawText) ->
             val ari = Ari.encode(bookId, chapter, verseNum)
+            val plain = swordManager.filterMarkup(moduleKey, rawText)
             Verse(
                 bibleVersionId = 0,
                 ari = ari,
                 bookId = bookId,
                 chapter = chapter,
                 verse = verseNum,
-                text = text,
-                textWithoutFormatting = text,
+                text = rawText,
+                textWithoutFormatting = plain,
             )
         }
     }
@@ -42,8 +43,9 @@ class SwordBibleReader(
         val verse = Ari.decodeVerse(ari)
         val bookDef = bookDefForId(bookId) ?: return null
 
-        val text = swordManager.readVerse(moduleKey, bookDef.osisId, chapter, verse)
-        if (text.isBlank()) return null
+        val rawText = swordManager.readVerse(moduleKey, bookDef.osisId, chapter, verse, stripMarkup = false)
+        if (rawText.isBlank()) return null
+        val plain = swordManager.filterMarkup(moduleKey, rawText)
 
         return Verse(
             bibleVersionId = 0,
@@ -51,8 +53,8 @@ class SwordBibleReader(
             bookId = bookId,
             chapter = chapter,
             verse = verse,
-            text = text,
-            textWithoutFormatting = text,
+            text = rawText,
+            textWithoutFormatting = plain,
         )
     }
 
@@ -101,8 +103,8 @@ class SwordBibleReader(
             description = config.rawEntries["about"] ?: "",
             language = config.language,
             engine = "sword",
-            hasOT = config.modDrv == SwordModuleConfig.ModDrv.Z_TEXT,
-            hasNT = config.modDrv == SwordModuleConfig.ModDrv.Z_TEXT,
+            hasOT = config.modDrv.isBible,
+            hasNT = config.modDrv.isBible,
         )
     }
 

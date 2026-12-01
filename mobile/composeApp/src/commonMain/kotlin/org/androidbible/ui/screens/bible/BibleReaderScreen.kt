@@ -4,12 +4,13 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -19,10 +20,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,17 +34,19 @@ import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import kotlinx.coroutines.launch
 import org.androidbible.data.sword.osis.OsisTextFilter
 import org.androidbible.domain.model.Verse
 import org.androidbible.ui.screens.goto.GotoScreen
+import org.androidbible.ui.screens.study.WordStudyScreen
 import org.androidbible.ui.screens.versions.VersionsScreen
 import org.androidbible.ui.theme.*
+import org.androidbible.util.Ari
 
 /**
  * Main Bible reader screen for SWORD modules.
- * Features: chapter pager, verse selection, bookmark/highlight/note indicators,
- * pericope headers, text appearance settings, commentary panel.
+ * Features: chapter navigation, multi-verse selection, bookmark/highlight/note indicators,
+ * 8-color & multi-highlight support, inline OSIS footnotes/cross-references/Strong's/red-letter,
+ * pericope headers, text appearance settings, commentary & dictionary panel, split & compare.
  */
 class BibleReaderScreen(
     private val initialAri: Int = 0,
@@ -54,6 +60,9 @@ class BibleReaderScreen(
         val state by viewModel.state.collectAsState()
         var showAppearance by remember { mutableStateOf(false) }
         var showCommentary by remember { mutableStateOf(false) }
+        var noteEditorAri by remember { mutableStateOf<Int?>(null) }
+        var activeStrongs by remember { mutableStateOf<String?>(null) }
+        var activeVerseNotes by remember { mutableStateOf<ReaderItem.VerseItemData?>(null) }
 
         LaunchedEffect(initialAri) {
             if (initialAri != 0) {
@@ -67,6 +76,7 @@ class BibleReaderScreen(
                     bookName = state.bookName,
                     chapter = state.chapter,
                     moduleName = state.moduleName,
+                    showStrongs = state.showStrongs,
                     onBack = { navigator.pop() },
                     onBookPicker = {
                         navigator.push(
@@ -86,17 +96,38 @@ class BibleReaderScreen(
                             ),
                         )
                     },
+                    onSplit = {
+                        navigator.push(
+                            SplitReaderScreen(bookId = state.bookId, chapter = state.chapter),
+                        )
+                    },
+                    onToggleStrongs = { viewModel.toggleShowStrongs() },
                     onAppearance = { showAppearance = !showAppearance },
                     onCommentary = { showCommentary = !showCommentary },
                 )
             },
             bottomBar = {
                 if (state.showVerseActions) {
+                    val primaryAri = state.selectedAris.firstOrNull() ?: 0
                     VerseActionsBar(
                         selectedCount = state.selectedAris.size,
                         onBookmark = { viewModel.bookmarkSelected() },
                         onHighlight = { viewModel.highlightSelected(it) },
-                        onNote = { viewModel.noteSelected(it) },
+                        onOpenNoteEditor = {
+                            if (primaryAri != 0) noteEditorAri = primaryAri
+                        },
+                        onCompare = {
+                            if (primaryAri != 0) {
+                                viewModel.clearSelection()
+                                navigator.push(CompareScreen(CompareScreenData(primaryAri)))
+                            }
+                        },
+                        onCrossRefs = {
+                            if (primaryAri != 0) {
+                                viewModel.clearSelection()
+                                navigator.push(CrossReferenceScreen(ari = primaryAri))
+                            }
+                        },
                         onCancel = { viewModel.clearSelection() },
                     )
                 } else {
@@ -119,8 +150,10 @@ class BibleReaderScreen(
                         items = state.items,
                         fontSize = state.fontSize,
                         lineSpacing = state.lineSpacing,
-                        engine = state.moduleEngine,
+                        showStrongs = state.showStrongs,
                         onVerseLongClick = { viewModel.toggleVerseSelection(it) },
+                        onStrongsClick = { activeStrongs = it },
+                        onNotesClick = { activeVerseNotes = it },
                     )
                 }
 
@@ -135,16 +168,93 @@ class BibleReaderScreen(
                     )
                 }
 
-                // Commentary side panel
+                // Commentary & Dictionary panel
                 if (showCommentary) {
-                    CommentaryPanel(
-                        viewModel = viewModel,
-                        bookId = state.bookId,
-                        chapter = state.chapter,
-                        onDismiss = { showCommentary = false },
-                    )
+                    Box(modifier = Modifier.align(Alignment.BottomCenter)) {
+                        CommentaryPanel(
+                            viewModel = viewModel,
+                            bookId = state.bookId,
+                            chapter = state.chapter,
+                            onDismiss = { showCommentary = false },
+                        )
+                    }
                 }
             }
+        }
+
+        // Markdown Note Editor bottom sheet
+        noteEditorAri?.let { ari ->
+            NoteEditorSheet(
+                ari = ari,
+                initialText = viewModel.getNoteText(ari),
+                onSave = { text ->
+                    viewModel.noteSelected(text)
+                    noteEditorAri = null
+                },
+                onDismiss = { noteEditorAri = null },
+            )
+        }
+
+        // Inline Strong's quick-lookup dialog
+        activeStrongs?.let { strongsNum ->
+            val definition = remember(strongsNum) { viewModel.lookupStrongsAuto(strongsNum) }
+            AlertDialog(
+                onDismissRequest = { activeStrongs = null },
+                title = { Text("Strong's $strongsNum") },
+                text = {
+                    Text(
+                        text = definition.ifBlank { "No Strong's dictionary module installed for $strongsNum." },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            activeStrongs = null
+                            navigator.push(WordStudyScreen(initialStrongsNumber = strongsNum))
+                        },
+                    ) { Text("Word Study") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { activeStrongs = null }) { Text("Close") }
+                },
+            )
+        }
+
+        // Inline Footnotes & Cross-References dialog
+        activeVerseNotes?.let { item ->
+            AlertDialog(
+                onDismissRequest = { activeVerseNotes = null },
+                title = { Text("${state.bookName} ${state.chapter}:${item.verse.verse} — Notes & Refs") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (item.footnotes.isNotEmpty()) {
+                            Text("Footnotes", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            item.footnotes.forEach { fn ->
+                                Text("• ${fn.text}", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        if (item.crossRefs.isNotEmpty()) {
+                            Text("Cross-References", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
+                            item.crossRefs.forEach { xr ->
+                                Text("• ${xr.text}", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val ari = item.verse.ari
+                            activeVerseNotes = null
+                            navigator.push(CrossReferenceScreen(ari = ari))
+                        },
+                    ) { Text("All Cross-Refs") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { activeVerseNotes = null }) { Text("Close") }
+                },
+            )
         }
     }
 }
@@ -157,9 +267,12 @@ private fun ReaderTopBar(
     bookName: String,
     chapter: Int,
     moduleName: String,
+    showStrongs: Boolean,
     onBack: () -> Unit,
     onBookPicker: () -> Unit,
     onVersionPicker: () -> Unit,
+    onSplit: () -> Unit,
+    onToggleStrongs: () -> Unit,
     onAppearance: () -> Unit,
     onCommentary: () -> Unit,
 ) {
@@ -170,12 +283,12 @@ private fun ReaderTopBar(
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                TextButton(onClick = onBookPicker) {
+                TextButton(onClick = onBookPicker, contentPadding = PaddingValues(horizontal = 4.dp)) {
                     Text(
                         "$bookName $chapter",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
                     )
                 }
                 if (moduleName.isNotEmpty()) {
@@ -183,7 +296,7 @@ private fun ReaderTopBar(
                         onClick = onVersionPicker,
                         label = {
                             Text(
-                                moduleName.take(12),
+                                moduleName.take(8),
                                 style = MaterialTheme.typography.labelSmall,
                             )
                         },
@@ -192,8 +305,16 @@ private fun ReaderTopBar(
             }
         },
         actions = {
-            TextButton(onClick = onAppearance) { Text("Aa") }
-            TextButton(onClick = onCommentary) { Text("Cm") }
+            TextButton(onClick = onSplit, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Split") }
+            TextButton(onClick = onToggleStrongs, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                Text(
+                    "S#",
+                    fontWeight = if (showStrongs) FontWeight.Bold else FontWeight.Normal,
+                    color = if (showStrongs) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = onAppearance, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Aa") }
+            TextButton(onClick = onCommentary, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Cm") }
         },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -208,8 +329,10 @@ private fun ChapterContent(
     items: List<ReaderItem>,
     fontSize: Int,
     lineSpacing: Float,
-    engine: String,
+    showStrongs: Boolean,
     onVerseLongClick: (Int) -> Unit,
+    onStrongsClick: (String) -> Unit,
+    onNotesClick: (ReaderItem.VerseItemData) -> Unit,
 ) {
     val listState = rememberLazyListState()
 
@@ -230,8 +353,10 @@ private fun ChapterContent(
                     data = item,
                     fontSize = fontSize,
                     lineSpacing = lineSpacing,
-                    engine = engine,
+                    showStrongs = showStrongs,
                     onLongClick = { onVerseLongClick(item.verse.ari) },
+                    onStrongsClick = onStrongsClick,
+                    onNotesClick = { onNotesClick(item) },
                 )
             }
         }
@@ -262,21 +387,18 @@ fun EnhancedVerseItem(
     data: ReaderItem.VerseItemData,
     fontSize: Int,
     lineSpacing: Float,
-    engine: String,
+    showStrongs: Boolean = false,
     onLongClick: () -> Unit,
+    onStrongsClick: (String) -> Unit = {},
+    onNotesClick: () -> Unit = {},
 ) {
     val verse = data.verse
+    val fullVerseHighlight = data.highlights.lastOrNull { it.startOffset == null && it.endOffset == null }
+        ?: data.highlights.takeIf { it.isNotEmpty() }?.lastOrNull()?.takeIf { it.startOffset == null }
     val bgColor = when {
         data.isSelected -> MaterialTheme.colorScheme.secondaryContainer
-        data.highlightColor != null -> when (data.highlightColor) {
-            1 -> HighlightYellow
-            2 -> HighlightGreen
-            3 -> HighlightBlue
-            4 -> HighlightPink
-            5 -> HighlightOrange
-            6 -> HighlightPurple
-            else -> Color.Transparent
-        }
+        fullVerseHighlight != null -> highlightColorForIndex(fullVerseHighlight.color) ?: Color.Transparent
+        data.highlightColor != null && data.highlights.isEmpty() -> highlightColorForIndex(data.highlightColor) ?: Color.Transparent
         else -> Color.Transparent
     }
 
@@ -285,13 +407,13 @@ fun EnhancedVerseItem(
             .fillMaxWidth()
             .background(bgColor, RoundedCornerShape(4.dp))
             .combinedClickable(onClick = {}, onLongClick = onLongClick)
-            .padding(vertical = 2.dp, horizontal = 4.dp),
+            .padding(vertical = 3.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        // Indicators column
-        if (data.hasBookmark || data.hasNote) {
+        // Indicators column (bookmark, note, extra stacked highlight dots)
+        if (data.hasBookmark || data.hasNote || data.highlights.size > 1) {
             Column(
-                modifier = Modifier.padding(end = 4.dp, top = 2.dp),
+                modifier = Modifier.padding(end = 4.dp, top = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 if (data.hasBookmark) {
@@ -299,7 +421,7 @@ fun EnhancedVerseItem(
                         Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
+                            .background(MaterialTheme.colorScheme.primary),
                     )
                 }
                 if (data.hasNote) {
@@ -307,46 +429,162 @@ fun EnhancedVerseItem(
                         Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.tertiary)
+                            .background(MaterialTheme.colorScheme.tertiary),
                     )
+                }
+                if (data.highlights.size > 1) {
+                    data.highlights.mapNotNull { highlightColorForIndex(it.color) }.distinct().take(3).forEach { hlColor ->
+                        Box(
+                            Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(hlColor),
+                        )
+                    }
                 }
             }
         }
 
-        // Formatted text (#80)
-        Text(
-            text = formatVerseText(verse, engine),
-            style = MaterialTheme.typography.bodyLarge.copy(
-                fontSize = fontSize.sp,
-                lineHeight = (fontSize * lineSpacing).sp,
-            ),
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = formatVerseText(
+                    verse = verse,
+                    highlights = data.highlights,
+                    showStrongs = showStrongs,
+                    onStrongsClick = onStrongsClick,
+                ),
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = fontSize.sp,
+                    lineHeight = (fontSize * lineSpacing).sp,
+                ),
+            )
+
+            // Inline footnote & cross-reference chips
+            if (data.footnotes.isNotEmpty() || data.crossRefs.isNotEmpty()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 2.dp),
+                ) {
+                    if (data.footnotes.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                            modifier = Modifier.clickable(onClick = onNotesClick),
+                        ) {
+                            Text(
+                                text = "fn (${data.footnotes.size})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                    if (data.crossRefs.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f),
+                            modifier = Modifier.clickable(onClick = onNotesClick),
+                        ) {
+                            Text(
+                                text = "xr (${data.crossRefs.size})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
-// ── Formatted Verse Text (#80) ───────────────────────────
+// ── Formatted Verse Text (Rich OSIS + Partial Highlights + Strong's) ──
 
-/**
- * Formats SWORD verse text with verse number prefix.
- */
 @Composable
-fun formatVerseText(verse: Verse, engine: String): AnnotatedString {
+fun formatVerseText(
+    verse: Verse,
+    highlights: List<org.androidbible.domain.model.Marker> = emptyList(),
+    showStrongs: Boolean = false,
+    onStrongsClick: (String) -> Unit = {},
+): AnnotatedString {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val strongsColor = MaterialTheme.colorScheme.tertiary
+    val segments = remember(verse.text) { OsisTextFilter.parseRichSegments(verse.text) }
+    val partialHighlights = remember(highlights) {
+        highlights.filter { it.startOffset != null && it.endOffset != null && it.startOffset < it.endOffset }
+    }
+
     return buildAnnotatedString {
-        // Verse number
+        // Verse number prefix
         withStyle(
             SpanStyle(
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.primary,
-            )
+                color = primaryColor,
+            ),
         ) {
             append("${verse.verse} ")
         }
+        val bodyStart = length
 
-        // Plain text (already decoded/filtered by the reader layer)
-        val displayText = verse.textWithoutFormatting ?: verse.text
-        append(displayText)
+        if (segments.isEmpty()) {
+            append(verse.textWithoutFormatting ?: verse.text)
+        } else {
+            for (seg in segments) {
+                val style = SpanStyle(
+                    color = if (seg.isRedLetter) RedLetterColor else Color.Unspecified,
+                    fontStyle = if (seg.isItalic) FontStyle.Italic else FontStyle.Normal,
+                    fontWeight = if (seg.isDivineName) FontWeight.SemiBold else FontWeight.Normal,
+                    letterSpacing = if (seg.isDivineName) 0.5.sp else 0.sp,
+                )
+                val rendered = if (seg.isDivineName) seg.text.uppercase() else seg.text
+                if (seg.strongs.isNotEmpty()) {
+                    val primaryStrongs = seg.strongs.first()
+                    withLink(
+                        LinkAnnotation.Clickable(
+                            tag = "strongs",
+                            styles = TextLinkStyles(style = style),
+                            linkInteractionListener = { onStrongsClick(primaryStrongs) },
+                        ),
+                    ) {
+                        append(rendered)
+                    }
+                    if (showStrongs) {
+                        withLink(
+                            LinkAnnotation.Clickable(
+                                tag = "strongs_badge",
+                                styles = TextLinkStyles(
+                                    style = SpanStyle(
+                                        fontSize = 10.sp,
+                                        color = strongsColor,
+                                        fontWeight = FontWeight.Medium,
+                                    ),
+                                ),
+                                linkInteractionListener = { onStrongsClick(primaryStrongs) },
+                            ),
+                        ) {
+                            append("[$primaryStrongs] ")
+                        }
+                    }
+                } else {
+                    withStyle(style) {
+                        append(rendered)
+                    }
+                }
+            }
+        }
+
+        // Apply partial character-range highlights on top of body text
+        val bodyEnd = length
+        for (hl in partialHighlights) {
+            val hlColor = highlightColorForIndex(hl.color) ?: continue
+            val s = (bodyStart + (hl.startOffset ?: 0)).coerceIn(bodyStart, bodyEnd)
+            val e = (bodyStart + (hl.endOffset ?: 0)).coerceIn(s, bodyEnd)
+            if (e > s) {
+                addStyle(SpanStyle(background = hlColor), s, e)
+            }
+        }
     }
 }
 
@@ -376,74 +614,53 @@ private fun ChapterNavBar(
     }
 }
 
-// ── Verse Actions Bar (multi-select) ─────────────────────
+// ── Verse Actions Bar (multi-select, 8-color highlights, study actions) ──
 
 @Composable
 private fun VerseActionsBar(
     selectedCount: Int,
     onBookmark: () -> Unit,
     onHighlight: (Int) -> Unit,
-    onNote: (String) -> Unit,
+    onOpenNoteEditor: () -> Unit,
+    onCompare: () -> Unit,
+    onCrossRefs: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    var showNoteInput by remember { mutableStateOf(false) }
-    var noteText by remember { mutableStateOf("") }
-
-    BottomAppBar(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shadowElevation = 6.dp,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("$selectedCount selected", style = MaterialTheme.typography.labelMedium)
-                TextButton(onClick = onCancel) { Text("Cancel") }
-            }
-
-            if (showNoteInput) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedTextField(
-                        value = noteText,
-                        onValueChange = { noteText = it },
-                        modifier = Modifier.weight(1f),
-                        placeholder = { Text("Note...") },
-                        singleLine = true,
-                    )
-                    TextButton(
-                        onClick = { onNote(noteText); showNoteInput = false; noteText = "" },
-                        enabled = noteText.isNotBlank(),
-                    ) { Text("Save") }
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FilledTonalButton(onClick = onBookmark) { Text("Bookmark") }
-
-                    // Highlight color circles
-                    val highlightColors = listOf(
-                        1 to HighlightYellow,
-                        2 to HighlightGreen,
-                        3 to HighlightBlue,
-                        4 to HighlightPink,
-                    )
-                    highlightColors.forEach { (idx, color) ->
+                Text("$selectedCount selected", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    HighlightPalette.forEach { (idx, color) ->
                         Box(
                             Modifier
-                                .size(28.dp)
+                                .size(24.dp)
                                 .clip(CircleShape)
                                 .background(color)
                                 .clickable { onHighlight(idx) },
                         )
                     }
-
-                    Spacer(Modifier.weight(1f))
-                    OutlinedButton(onClick = { showNoteInput = true }) { Text("Note") }
                 }
+                TextButton(onClick = onCancel) { Text("Done") }
+            }
+
+            Spacer(Modifier.height(6.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalButton(onClick = onBookmark) { Text("Bookmark") }
+                OutlinedButton(onClick = onOpenNoteEditor) { Text("Note") }
+                OutlinedButton(onClick = onCompare) { Text("Compare") }
+                OutlinedButton(onClick = onCrossRefs) { Text("Cross-Refs") }
             }
         }
     }
@@ -460,30 +677,26 @@ fun TextAppearancePanel(
     onDismiss: () -> Unit,
 ) {
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(16.dp),
-        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp),
         shadowElevation = 8.dp,
-        color = MaterialTheme.colorScheme.surface,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("Text Appearance", style = MaterialTheme.typography.titleSmall)
                 TextButton(onClick = onDismiss) { Text("Done") }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
 
             // Font size
             Text("Font Size: ${fontSize}sp", style = MaterialTheme.typography.labelMedium)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { onFontSizeChange(fontSize - 1) }) { Text("A-") }
                 Slider(
                     value = fontSize.toFloat(),
@@ -497,7 +710,7 @@ fun TextAppearancePanel(
             Spacer(Modifier.height(8.dp))
 
             // Line spacing
-            Text("Line Spacing: ${"%.1f".format(lineSpacing)}", style = MaterialTheme.typography.labelMedium)
+            Text("Line Spacing: ${((lineSpacing * 10).toInt() / 10.0)}", style = MaterialTheme.typography.labelMedium)
             Slider(
                 value = lineSpacing,
                 onValueChange = onLineSpacingChange,
@@ -508,7 +721,7 @@ fun TextAppearancePanel(
     }
 }
 
-// ── Commentary + Dictionary Panel (#84) ──────────────────
+// ── Commentary + Dictionary Panel (DW.3) ─────────────────
 
 @Composable
 fun CommentaryPanel(
@@ -518,21 +731,31 @@ fun CommentaryPanel(
     onDismiss: () -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
+    val commentaryModules = state.commentaryModules
+    val dictionaryModules = state.dictionaryModules
 
-    // Get SWORD commentary modules
-    val commentaryModules = state.modules.filter {
-        it.engine == "sword" && it.key != state.moduleKey
+    var selectedComKey by remember(commentaryModules) {
+        mutableStateOf(commentaryModules.firstOrNull()?.first ?: "")
     }
-
-    var selectedComKey by remember { mutableStateOf("") }
-    var commentaryText by remember { mutableStateOf("") }
+    var selectedDictKey by remember(dictionaryModules) {
+        mutableStateOf(dictionaryModules.firstOrNull()?.first ?: "")
+    }
+    var commentaryEntries by remember { mutableStateOf<List<Pair<Int, String>>>(emptyList()) }
     var lookupTerm by remember { mutableStateOf("") }
     var lookupResult by remember { mutableStateOf("") }
+
+    LaunchedEffect(selectedComKey, bookId, chapter) {
+        commentaryEntries = if (selectedComKey.isNotBlank()) {
+            viewModel.readCommentaryChapter(selectedComKey, bookId, chapter)
+        } else {
+            emptyList()
+        }
+    }
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.4f),
+            .fillMaxHeight(0.45f),
         shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
         shadowElevation = 8.dp,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -541,6 +764,7 @@ fun CommentaryPanel(
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("Commentary & Dictionary", style = MaterialTheme.typography.titleSmall)
                 TextButton(onClick = onDismiss) { Text("Close") }
@@ -548,40 +772,72 @@ fun CommentaryPanel(
 
             if (commentaryModules.isEmpty()) {
                 Text(
-                    "No commentary modules installed",
+                    "No SWORD commentary modules installed",
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = 16.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 8.dp),
                 )
             } else {
-                // Commentary
-                LazyColumn(modifier = Modifier.weight(1f)) {
-                    item {
-                        Text(
-                            text = commentaryText.ifEmpty { "Select a commentary module above" },
-                            style = MaterialTheme.typography.bodyMedium,
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(vertical = 4.dp),
+                ) {
+                    items(commentaryModules, key = { it.first }) { (key, name) ->
+                        FilterChip(
+                            selected = key == selectedComKey,
+                            onClick = { selectedComKey = key },
+                            label = { Text(name.take(18)) },
                         )
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (commentaryEntries.isEmpty()) {
+                        item {
+                            Text(
+                                "No commentary entries for ${state.bookName} $chapter.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        items(commentaryEntries) { (verseNum, text) ->
+                            Column {
+                                Text(
+                                    text = if (verseNum == 0) "Chapter Introduction" else "Verse $verseNum",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(text = text, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                     }
                 }
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
-            // Dictionary lookup
+            // Dictionary lookup (uses actual SWORD dictionary modules)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = lookupTerm,
                     onValueChange = { lookupTerm = it },
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("Strong's / Dictionary...") },
+                    placeholder = { Text("Strong's / Dictionary term...") },
                     singleLine = true,
                 )
                 TextButton(
                     onClick = {
-                        if (lookupTerm.isNotBlank() && commentaryModules.isNotEmpty()) {
-                            lookupResult = viewModel.lookupDictionary(
-                                commentaryModules.first().key,
-                                lookupTerm,
-                            )
+                        if (lookupTerm.isNotBlank()) {
+                            lookupResult = if (selectedDictKey.isNotBlank()) {
+                                viewModel.lookupDictionary(selectedDictKey, lookupTerm)
+                            } else {
+                                viewModel.lookupStrongsAuto(lookupTerm)
+                            }
                         }
                     },
                 ) { Text("Lookup") }
@@ -591,7 +847,7 @@ fun CommentaryPanel(
                 Text(
                     text = lookupResult.take(500),
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 8.dp),
+                    modifier = Modifier.padding(top = 6.dp),
                 )
             }
         }

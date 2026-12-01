@@ -29,13 +29,31 @@ val Surface = Color(0xFFF8FAF0)
 val OnSurface = Color(0xFF1A1C19)
 val Error = Color(0xFFBA1A1A)
 
-// Highlight colors for verses
+// Unified 8-color highlight palette (matches backend/web HighlightColor enum)
 val HighlightYellow = Color(0xFFFFF9C4)
 val HighlightGreen = Color(0xFFC8E6C9)
 val HighlightBlue = Color(0xFFBBDEFB)
 val HighlightPink = Color(0xFFF8BBD0)
-val HighlightOrange = Color(0xFFFFE0B2)
 val HighlightPurple = Color(0xFFE1BEE7)
+val HighlightOrange = Color(0xFFFFE0B2)
+val HighlightRed = Color(0xFFFFCDD2)
+val HighlightTeal = Color(0xFFB2DFDB)
+
+val RedLetterColor = Color(0xFFB71C1C)
+
+val HighlightPalette: List<Pair<Int, Color>> = listOf(
+    1 to HighlightYellow,
+    2 to HighlightGreen,
+    3 to HighlightBlue,
+    4 to HighlightPink,
+    5 to HighlightPurple,
+    6 to HighlightOrange,
+    7 to HighlightRed,
+    8 to HighlightTeal,
+)
+
+fun highlightColorForIndex(index: Int?): Color? =
+    HighlightPalette.firstOrNull { it.first == index }?.second
 
 private val LightColorScheme = lightColorScheme(
     primary = Primary,

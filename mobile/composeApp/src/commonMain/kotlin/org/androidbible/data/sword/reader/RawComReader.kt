@@ -48,31 +48,41 @@ class RawComReader(
         return result
     }
 
+    private val is4Byte: Boolean = config.modDrv == SwordModuleConfig.ModDrv.RAW_COM4
+
     private fun readByIndex(testament: Int, linearIndex: Long): String {
         val prefix = if (testament == 0) "ot" else "nt"
         val dataDir = "$modulePath/${config.dataPath}"
         val vssPath = "$dataDir/$prefix.vss"
         val datPath = "$dataDir/$prefix"
 
+        val entrySize = if (is4Byte) 8 else 6
         val vssReader = BinaryFileReader(vssPath)
         try {
-            val vssOffset = linearIndex * 6
-            if (vssOffset + 6 > vssReader.fileSize()) return ""
+            val vssOffset = linearIndex * entrySize
+            if (vssOffset + entrySize > vssReader.fileSize()) return ""
 
-            val vssEntry = vssReader.readBytes(vssOffset, 6)
-            val start = ByteUtils.readInt32LE(vssEntry, 0)
-            val size = ByteUtils.readUInt16LE(vssEntry, 4)
+            val vssEntry = vssReader.readBytes(vssOffset, entrySize)
+            val start = ByteUtils.readUInt32LE(vssEntry, 0)
+            val size = if (is4Byte) {
+                ByteUtils.readUInt32LE(vssEntry, 4).toInt()
+            } else {
+                ByteUtils.readUInt16LE(vssEntry, 4)
+            }
 
-            if (start < 0 || size == 0) return ""
+            if (size <= 0) return ""
 
             val datReader = BinaryFileReader(datPath)
             try {
-                val data = datReader.readBytes(start.toLong(), size)
+                if (start + size > datReader.fileSize()) return ""
+                val data = datReader.readBytes(start, size)
                 val decrypted = CipherUtils.applyCipher(data, config)
-                return decrypted.decodeToString()
+                return decrypted.decodeToString().trimEnd('\u0000')
             } finally {
                 datReader.close()
             }
+        } catch (_: Exception) {
+            return ""
         } finally {
             vssReader.close()
         }

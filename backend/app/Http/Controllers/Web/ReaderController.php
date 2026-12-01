@@ -90,8 +90,8 @@ class ReaderController extends Controller
                     'number'      => $verseNum,
                     'text'        => $data['html'] ?? $data['raw'] ?? '',
                     'strongs'     => $data['strongs_data'] ?? null,
-                    'footnotes'   => null,
-                    'cross_refs'  => null,
+                    'footnotes'   => !empty($data['footnotes']) ? $data['footnotes'] : null,
+                    'cross_refs'  => !empty($data['cross_refs']) ? $data['cross_refs'] : null,
                 ])->values()->toArray();
             });
         }

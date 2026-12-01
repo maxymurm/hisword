@@ -14,6 +14,10 @@ data class Marker(
     val caption: String = "",
     val verseCount: Int = 1,
     val color: Int? = null,
+    @SerialName("start_offset")
+    val startOffset: Int? = null,
+    @SerialName("end_offset")
+    val endOffset: Int? = null,
     val createdAt: String? = null,
     val updatedAt: String? = null,
 ) {

@@ -7,6 +7,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.androidbible.data.sword.SwordManager
+import org.androidbible.data.sword.osis.OsisTextFilter
+import org.androidbible.domain.model.Label
 import org.androidbible.domain.model.Marker
 import org.androidbible.domain.model.Verse
 import org.androidbible.domain.repository.BibleReader
@@ -29,6 +32,9 @@ sealed class ReaderItem {
         val hasBookmark: Boolean = false,
         val hasNote: Boolean = false,
         val highlightColor: Int? = null,
+        val highlights: List<Marker> = emptyList(),
+        val footnotes: List<OsisTextFilter.OsisNote> = emptyList(),
+        val crossRefs: List<OsisTextFilter.OsisCrossRef> = emptyList(),
     ) : ReaderItem()
 }
 
@@ -45,10 +51,14 @@ data class ReaderState(
     val isLoading: Boolean = false,
     val showVerseActions: Boolean = false,
     val modules: List<ModuleInfo> = emptyList(),
+    val commentaryModules: List<Pair<String, String>> = emptyList(),
+    val dictionaryModules: List<Pair<String, String>> = emptyList(),
+    val labels: List<Label> = emptyList(),
     // Text appearance
     val fontSize: Int = 16,
     val fontFamily: String = "default",
     val lineSpacing: Float = 1.5f,
+    val showStrongs: Boolean = false,
 )
 
 /**
@@ -58,13 +68,14 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
     private val readerFactory: BibleReaderFactory by inject()
     private val versionRepo: BibleVersionRepository by inject()
     private val markerRepo: MarkerRepository by inject()
+    private val swordManager: SwordManager by inject()
     private val settings: Settings by inject()
 
     private val _state = MutableStateFlow(ReaderState())
     val state: StateFlow<ReaderState> = _state.asStateFlow()
 
     private var bookmarkCache = mapOf<Int, Marker>()
-    private var highlightCache = mapOf<Int, Int>()
+    private var highlightCache = mapOf<Int, List<Marker>>()
     private var noteCache = mapOf<Int, Marker>()
 
     init {
@@ -76,6 +87,16 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
     private fun loadModules() {
         screenModelScope.launch {
             versionRepo.refreshModules()
+            val commentaries = swordManager.getCommentaryModules()
+                .map { (k, c) -> k to c.description.ifBlank { c.moduleName } }
+                .sortedBy { it.second }
+            val dictionaries = swordManager.getDictionaryModules()
+                .map { (k, c) -> k to c.description.ifBlank { c.moduleName } }
+                .sortedBy { it.second }
+            _state.value = _state.value.copy(
+                commentaryModules = commentaries,
+                dictionaryModules = dictionaries,
+            )
             versionRepo.getInstalledModules().collect { modules ->
                 _state.value = _state.value.copy(modules = modules)
                 if (modules.isNotEmpty() && _state.value.moduleKey.isEmpty()) {
@@ -94,7 +115,7 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
         }
         screenModelScope.launch {
             markerRepo.getMarkers(Marker.KIND_HIGHLIGHT).collect { markers ->
-                highlightCache = markers.associate { it.ari to (it.color ?: 1) }
+                highlightCache = markers.groupBy { it.ari }
                 rebuildItems()
             }
         }
@@ -102,6 +123,11 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
             markerRepo.getMarkers(Marker.KIND_NOTE).collect { markers ->
                 noteCache = markers.associateBy { it.ari }
                 rebuildItems()
+            }
+        }
+        screenModelScope.launch {
+            markerRepo.getLabels().collect { labels ->
+                _state.value = _state.value.copy(labels = labels)
             }
         }
     }
@@ -273,17 +299,38 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
         settings.putFloat(KEY_LINE_SPACING, _state.value.lineSpacing)
     }
 
-    // ── Commentary / Dictionary (SWORD only) ─────────────
+    fun toggleShowStrongs() {
+        val next = !_state.value.showStrongs
+        _state.value = _state.value.copy(showStrongs = next)
+        settings.putBoolean(KEY_SHOW_STRONGS, next)
+    }
+
+    fun getNoteText(ari: Int): String = noteCache[ari]?.caption ?: ""
+
+    // ── Commentary / Dictionary (SWORD) ──────────────────
 
     fun readCommentary(moduleKey: String, bookId: Int, chapter: Int, verse: Int): String {
         val def = org.androidbible.data.repository.SwordBibleReader.bookDefForId(bookId) ?: return ""
-        val swordManager: org.androidbible.data.sword.SwordManager by inject()
         return swordManager.readCommentary(moduleKey, def.osisId, chapter, verse)
     }
 
+    fun readCommentaryChapter(moduleKey: String, bookId: Int, chapter: Int): List<Pair<Int, String>> {
+        val def = org.androidbible.data.repository.SwordBibleReader.bookDefForId(bookId) ?: return emptyList()
+        return swordManager.readCommentaryChapter(moduleKey, def.osisId, chapter)
+    }
+
     fun lookupDictionary(moduleKey: String, term: String): String {
-        val swordManager: org.androidbible.data.sword.SwordManager by inject()
         return swordManager.lookupDictionary(moduleKey, term)
+    }
+
+    fun lookupStrongsAuto(strongsNumber: String): String {
+        val isHebrew = strongsNumber.uppercase().startsWith("H")
+        val dicts = _state.value.dictionaryModules
+        val preferred = dicts.firstOrNull { (k, name) ->
+            val target = if (isHebrew) "hebrew" else "greek"
+            k.contains(target, ignoreCase = true) || name.contains(target, ignoreCase = true)
+        } ?: dicts.firstOrNull() ?: return ""
+        return swordManager.lookupDictionary(preferred.first, strongsNumber)
     }
 
     // ── Private ──────────────────────────────────────────
@@ -314,13 +361,18 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
                 items.add(ReaderItem.PericopeItem(pericopeTitle))
             }
 
+            val verseHighlights = highlightCache[verse.ari].orEmpty()
+            val fullHighlightColor = verseHighlights.lastOrNull()?.color
             items.add(
                 ReaderItem.VerseItemData(
                     verse = verse,
                     isSelected = verse.ari in selected,
                     hasBookmark = verse.ari in bookmarkCache,
                     hasNote = verse.ari in noteCache,
-                    highlightColor = highlightCache[verse.ari],
+                    highlightColor = fullHighlightColor,
+                    highlights = verseHighlights,
+                    footnotes = OsisTextFilter.extractFootnotes(verse.text),
+                    crossRefs = OsisTextFilter.extractCrossReferences(verse.text),
                 )
             )
         }
@@ -347,6 +399,7 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
             totalChapters = totalChapters,
             fontSize = settings.getInt(KEY_FONT_SIZE, 16),
             lineSpacing = settings.getFloat(KEY_LINE_SPACING, 1.5f),
+            showStrongs = settings.getBoolean(KEY_SHOW_STRONGS, false),
         )
     }
 
@@ -367,6 +420,7 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
         private const val KEY_CHAPTER = "reader_chapter"
         private const val KEY_FONT_SIZE = "reader_font_size"
         private const val KEY_LINE_SPACING = "reader_line_spacing"
+        private const val KEY_SHOW_STRONGS = "reader_show_strongs"
 
         /** Book name lookup using SwordVersification (1-based bookId). */
         fun getBookName(bookId: Int): String {

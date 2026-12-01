@@ -55,7 +55,7 @@ These are the highest-leverage fixes because several already-built features cann
     - Reading Plans: `GET /reading-plans/{id}/days`, `POST /reading-plans/{id}/progress` (backend uses `GET /reading-plans/{plan}`, `POST /{plan}/subscribe`, `PUT /{plan}/progress`).
     - Markers & Labels: `/api/v1/markers`, `/api/v1/labels`, `/api/v1/progress-marks` (backend has separate `/bookmarks`, `/highlights`, `/notes`, `/pins` + `/sync/markers`).
   - Decide canonical REST contract and update `ApiService.kt` + missing backend routes (`SocialAuthController`, `/auth/change-password`, `/auth/account`, `/labels`).
-- [ ] **P0.2 — Retire Legacy Duplicate Mobile Screens & Fix Navigation Graph**
+- [x] **P0.2 — Retire Legacy Duplicate Mobile Screens & Fix Navigation Graph** *(HomeScreen wired to `BibleReaderScreen`, `EngineSearchScreen`, `SplitReaderScreen`, `LabelManagerScreen`, live `bookmarkCount`, `"HisWord"` branding; `BibleReaderScreen` wired to `SplitReaderScreen`, `CompareScreen`, `CrossReferenceScreen`, `NoteEditorSheet`, `WordStudyScreen`)*
   - `HomeScreen.kt` currently pushes legacy DB-backed `BibleScreen()` and online `SearchScreen()` instead of SWORD-backed `BibleReaderScreen()` and `EngineSearchScreen()`.
   - Remove or merge legacy `BibleScreen.kt` / `BibleScreenModel.kt` and `SearchScreen.kt` into `BibleReaderScreen.kt` and `EngineSearchScreen.kt`.
   - Wire unreachable screens into `HomeScreen` / `BibleReaderScreen` / `VerseContextMenu`:
@@ -82,7 +82,7 @@ These are the highest-leverage fixes because several already-built features cann
 - [ ] **AN.2 — Multiple Highlights per Verse (Layered / Overlapping)**
   - **Web:** Change `Reader.tsx` highlight rendering from single-color verse background to supporting multiple highlights (full-verse + multiple partial ranges or multi-color indicators/badges).
   - **Mobile:** Change `BibleReaderViewModel.highlightCache` from `Map<Int, Int>` to `Map<Int, List<Marker>>` so multiple highlights (partial or stacked) on the same ARI are preserved and rendered without overwriting.
-- [ ] **AN.3 — Unified Color Palette Across Platforms**
+- [x] **AN.3 — Unified Color Palette Across Platforms** *(8-color `HighlightPalette` in `Theme.kt` & `BibleReaderScreen.kt` matching backend/web `HighlightColor` enum)*
   - Align Mobile highlight colors (currently 4 in `BibleReaderScreen`, 6 in `VerseContextMenu`) with Backend/Web's 8-color `HighlightColor` enum (`yellow`, `green`, `blue`, `pink`, `purple`, `orange`, `red`, `teal`).
 - [ ] **AN.4 — Smart Notes, Backlinks & Verse-Link Indexing**
   - Wire `NoteEditorSheet.kt` into `BibleReaderScreen` with Markdown preview & `[[Book Ch:V]]` verse-link autocomplete.
@@ -137,11 +137,11 @@ These are the highest-leverage fixes because several already-built features cann
 
 ### Priority 1 — Cross-References, Footnotes & Parallel Passages
 
-- [ ] **CF.1 — Inline OSIS Footnotes Rendering (Backend, Web, Mobile)**
+- [x] **CF.1 — Inline OSIS Footnotes Rendering (Backend, Web, Mobile)** *(`OsisFilter::extractFootnotes`, `SwordManager`, `Web/ReaderController`, `Reader.tsx` clickable popover, `OsisTextFilter.extractFootnotes`, `BibleReaderScreen` `[fn]` chips & dialog)*
   - **Backend:** Update `OsisFilter.php` & `SwordManager::readChapter()` to return structured `footnotes[]` array alongside HTML, and remove hardcoded `'footnotes' => null` in `Web/ReaderController.php:93`.
   - **Web:** Render clickable inline footnote markers (`[a]`, `[1]`) in `Reader.tsx` that open a clean popover with footnote text.
   - **Mobile:** Update `OsisTextFilter.kt` to preserve and extract `<note>` elements into structured `Footnote` spans instead of stripping them; render inline clickable footnote indicators with a bottom sheet in `BibleReaderScreen`.
-- [ ] **CF.2 — Inline OSIS Cross-References & TSK Integration**
+- [x] **CF.2 — Inline OSIS Cross-References & TSK Integration** *(`OsisFilter::extractCrossRefs`, `Web/ReaderController`, `Reader.tsx` clickable `[+]` popover with verse links, `OsisTextFilter.extractCrossReferences`, `BibleReaderScreen` `[xr]` chips + `CrossReferenceScreen` wiring)*
   - **Backend:** Return structured `cross_refs[]` from `OsisFilter.php` in `Web/ReaderController.php:94` (remove hardcoded `null`) and parse OSIS `<note type="crossReference">` + TSK SWORD module in `CrossReferenceController`.
   - **Web:** Add inline cross-reference popovers in `Reader.tsx` with verse preview on hover/tap and one-click jump.
   - **Mobile:** Wire `CrossReferenceScreen` into `BibleReaderScreen` / `VerseContextMenu`, add inline OSIS cross-ref indicators, and make tapped cross-ref targets navigate directly into `BibleReaderScreen(initialAri = targetAri)`.
@@ -167,7 +167,7 @@ These are the highest-leverage fixes because several already-built features cann
 
 ### Priority 2 — SWORD Engine Completeness & Module Management
 
-- [ ] **SW.1 — Complete Mobile KMP SWORD Drivers**
+- [x] **SW.1 — Complete Mobile KMP SWORD Drivers** *(Implemented `ZComReader.kt`, `RawTextReader.kt`, `RawCom4` support, `SwordModuleConfig` `Z_COM`/`Z_COM4`/`RAW_TEXT4`/`isDailyDevotional`, and full routing in `SwordManager.kt` + `BibleVersionRepositoryImpl.kt`)*
   - Add **`ZComReader.kt`** (compressed commentaries — required for most CrossWire commentaries like MHCC/MHC, Gill, Barnes, TSK, JFB; backend already has `ZComReader.php` as reference!).
   - Add **`RawTextReader.kt`** (uncompressed Bible modules; backend already has `RawTextReader.php`).
   - Add **`RawLDReader.kt`** (2-byte offset legacy dictionaries alongside existing `RawLD4Reader`).
@@ -200,12 +200,12 @@ These are the highest-leverage fixes because several already-built features cann
 
 ### Priority 2 — Dictionary Lookup, Strong's/Morphology, Commentaries & Word Study
 
-- [ ] **DW.1 — Inline Clickable Strong's & Morphology Tags in Mobile Reader**
+- [x] **DW.1 — Inline Clickable Strong's & Morphology Tags in Mobile Reader** *(`OsisTextFilter.parseRichSegments` for red-letter, italics, divine name, Strong's/morph + `LinkAnnotation.Clickable` in `BibleReaderScreen` opening inline Strong's lookup + `WordStudyScreen`)*
   - Update `OsisTextFilter.kt` to return rich structured `AnnotatedString` (with `LinkAnnotation` / string annotations for `strong:Hxxxx`/`Gxxxx`, morphology codes, red-letter `<q who="Jesus">`, italics `<transChange>`, divine name `<divineName>`).
   - When a user taps a Strong's-tagged word in `BibleReaderScreen`, open an inline bottom sheet with definition (Strong's Hebrew/Greek) + morphology parse (Robinson's) + "Open in Word Study" button.
 - [ ] **DW.2 — Dedicated Dictionary & Lexicon Browser (Mobile)**
   - Add a `DictionaryScreen` on Mobile to browse/search general SWORD dictionaries & encyclopedias (Easton's, Smith's, Nave's, Torrey's) using `SwordManager.getDictionaryKeys()` + `lookupDictionary()`.
-- [ ] **DW.3 — Commentary Panel Polish**
+- [x] **DW.3 — Commentary Panel Polish** *(Fixed `BibleReaderScreen` `CommentaryPanel` to use `SwordManager.getCommentaryModules()` & `getDictionaryModules()` with `FilterChip` selectors and auto-loaded chapter commentary)*
   - Wire Mobile `BibleReaderScreen` `CommentaryPanel` to filter actual `swordManager.getCommentaryModules()` (currently `BibleReaderScreen.kt:507` mistakenly filters `state.modules` which only contains Bible `Z_TEXT` modules!!).
   - Add verse-synced commentary scrolling (auto-update commentary when changing chapter or tapping a verse).
 - [ ] **DW.4 — Fast Word Study Concordance & Morphology Lookup**

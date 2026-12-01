@@ -24,12 +24,16 @@ import kotlinx.coroutines.launch
 import org.androidbible.data.remote.ApiService
 import org.androidbible.data.remote.VerseOfTheDay
 import org.androidbible.data.sync.SyncManager
+import org.androidbible.domain.model.Marker
 import org.androidbible.domain.repository.AuthRepository
-import org.androidbible.ui.screens.bible.BibleScreen
+import org.androidbible.domain.repository.MarkerRepository
+import org.androidbible.ui.screens.bible.BibleReaderScreen
+import org.androidbible.ui.screens.bible.SplitReaderScreen
 import org.androidbible.ui.screens.devotions.DevotionsScreen
 import org.androidbible.ui.screens.markers.BookmarksScreen
+import org.androidbible.ui.screens.markers.LabelManagerScreen
 import org.androidbible.ui.screens.readingplan.ReadingPlanScreen
-import org.androidbible.ui.screens.search.SearchScreen
+import org.androidbible.ui.screens.search.EngineSearchScreen
 import org.androidbible.ui.screens.settings.SettingsScreen
 import org.androidbible.ui.screens.songs.SongsScreen
 import org.androidbible.ui.screens.study.StudyPadScreen
@@ -50,7 +54,7 @@ class HomeScreen : Screen {
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("Android Bible") },
+                    title = { Text("HisWord") },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -69,7 +73,7 @@ class HomeScreen : Screen {
                         icon = { Text("\uD83D\uDCD6") },
                         label = { Text("Bible") },
                         selected = selectedTab == 1,
-                        onClick = { selectedTab = 1; navigator.push(BibleScreen()) },
+                        onClick = { selectedTab = 1; navigator.push(BibleReaderScreen()) },
                     )
                     NavigationBarItem(
                         icon = { Text("\uD83D\uDD16") },
@@ -81,7 +85,7 @@ class HomeScreen : Screen {
                         icon = { Text("\uD83D\uDD0D") },
                         label = { Text("Search") },
                         selected = selectedTab == 3,
-                        onClick = { selectedTab = 3; navigator.push(SearchScreen()) },
+                        onClick = { selectedTab = 3; navigator.push(EngineSearchScreen()) },
                     )
                     NavigationBarItem(
                         icon = { Text("\u2699") },
@@ -120,7 +124,7 @@ class HomeScreen : Screen {
                         title = "Continue\nReading",
                         subtitle = "Pick up where\nyou left off",
                         modifier = Modifier.weight(1f),
-                        onClick = { navigator.push(BibleScreen()) },
+                        onClick = { navigator.push(BibleReaderScreen()) },
                     )
                     QuickActionCard(
                         title = "Reading\nPlans",
@@ -175,6 +179,24 @@ class HomeScreen : Screen {
                         subtitle = "Strong's lookup",
                         modifier = Modifier.weight(1f),
                         onClick = { navigator.push(WordStudyScreen()) },
+                    )
+                    QuickActionCard(
+                        title = "Split\nReader",
+                        subtitle = "Parallel versions",
+                        modifier = Modifier.weight(1f),
+                        onClick = { navigator.push(SplitReaderScreen()) },
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    QuickActionCard(
+                        title = "Labels &\nTopics",
+                        subtitle = "Organize study",
+                        modifier = Modifier.weight(1f),
+                        onClick = { navigator.push(LabelManagerScreen()) },
                     )
                 }
 
@@ -309,6 +331,7 @@ class HomeScreenModel : ScreenModel, KoinComponent {
 
     private val api: ApiService by inject()
     private val authRepo: AuthRepository by inject()
+    private val markerRepo: MarkerRepository by inject()
     private val syncManager: SyncManager by inject()
 
     private val _state = MutableStateFlow(HomeState())
@@ -318,6 +341,15 @@ class HomeScreenModel : ScreenModel, KoinComponent {
         loadVerseOfTheDay()
         observeSync()
         observeAuth()
+        observeBookmarks()
+    }
+
+    private fun observeBookmarks() {
+        screenModelScope.launch {
+            markerRepo.getMarkers(Marker.KIND_BOOKMARK).collect { bookmarks ->
+                _state.value = _state.value.copy(bookmarkCount = bookmarks.size)
+            }
+        }
     }
 
     private fun loadVerseOfTheDay() {
