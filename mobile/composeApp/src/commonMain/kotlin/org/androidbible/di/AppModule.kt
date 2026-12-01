@@ -13,6 +13,7 @@ import org.androidbible.data.sync.SyncConflictResolver
 import org.androidbible.data.sync.SyncEngine
 import org.androidbible.data.sync.SyncManager
 import org.androidbible.domain.repository.*
+import org.androidbible.domain.usecase.MarkerExportService
 import org.koin.core.KoinApplication
 import org.koin.core.context.startKoin
 import org.koin.core.module.Module
@@ -62,7 +63,7 @@ val appModule = module {
     }
 
     // Repositories
-    single<AuthRepository> { AuthRepositoryImpl(get(), get(), get()) }
+    single<AuthRepository> { AuthRepositoryImpl(get(), get(), get(), get()) }
     single<BibleRepository> { BibleRepositoryImpl(get(), get()) }
     single<BibleVersionRepository> { BibleVersionRepositoryImpl(get()) }
     single<MarkerRepository> { MarkerRepositoryImpl(get(), get()) }
@@ -71,6 +72,9 @@ val appModule = module {
     single<DevotionalRepository> { DevotionalRepositoryImpl(get()) }
     single<SongRepository> { SongRepositoryImpl(get(), get()) }
     single<UserPreferenceRepository> { UserPreferenceRepositoryImpl(get(), get()) }
+
+    // Backup & Export Service
+    single { MarkerExportService(get()) }
 
     // Real-time & Delta Sync Pipeline (Reverb + SyncEngine + SyncManager facade)
     single { ReverbClient(client = get(), wsUrl = ApiConfig.WS_URL) }

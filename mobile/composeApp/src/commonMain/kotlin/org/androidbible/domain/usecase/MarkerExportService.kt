@@ -15,6 +15,21 @@ class MarkerExportService(private val markerRepo: MarkerRepository) {
     private val json = Json {
         prettyPrint = true
         encodeDefaults = true
+        ignoreUnknownKeys = true
+    }
+
+    /**
+     * Import markers from a JSON backup (compatible with [exportAsJson]).
+     * Returns the count of markers imported.
+     */
+    suspend fun importFromJson(jsonText: String): Int {
+        val imported = json.decodeFromString<List<Marker>>(jsonText.trim())
+        var count = 0
+        for (marker in imported) {
+            markerRepo.createMarker(marker.copy(id = 0))
+            count++
+        }
+        return count
     }
 
     /**
@@ -69,8 +84,10 @@ class MarkerExportService(private val markerRepo: MarkerRepository) {
                             2 -> "green"
                             3 -> "blue"
                             4 -> "pink"
-                            5 -> "orange"
-                            6 -> "purple"
+                            5 -> "purple"
+                            6 -> "orange"
+                            7 -> "red"
+                            8 -> "teal"
                             else -> "default"
                         }
                         appendLine(" ($colorName)")

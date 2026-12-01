@@ -4,6 +4,7 @@ import com.russhwolf.settings.Settings
 import com.russhwolf.settings.set
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.androidbible.data.auth.TokenStorage
 import org.androidbible.data.local.AndroidBibleDatabase
 import org.androidbible.data.remote.ApiService
 import org.androidbible.domain.model.*
@@ -13,10 +14,11 @@ class AuthRepositoryImpl(
     private val api: ApiService,
     private val db: AndroidBibleDatabase,
     private val settings: Settings,
+    private val tokenStorage: TokenStorage? = null,
 ) : AuthRepository {
 
     private val _currentUser = MutableStateFlow<User?>(null)
-    private val _isLoggedIn = MutableStateFlow(settings.getStringOrNull(KEY_TOKEN) != null)
+    private val _isLoggedIn = MutableStateFlow(readStoredToken() != null)
 
     override suspend fun login(request: LoginRequest): AuthToken {
         val response = api.login(request)
@@ -84,13 +86,30 @@ class AuthRepositoryImpl(
 
     override fun getCurrentUser(): Flow<User?> = _currentUser
 
-    override fun getToken(): String? = settings.getStringOrNull(KEY_TOKEN)
+    override fun getToken(): String? = readStoredToken()
+
+    private fun readStoredToken(): String? {
+        tokenStorage?.getAccessToken()?.let { return it }
+        // One-time migration from legacy unencrypted Settings key if present
+        val legacy = settings.getStringOrNull(KEY_TOKEN)
+        if (legacy != null && tokenStorage != null) {
+            tokenStorage.setAccessToken(legacy)
+            settings.remove(KEY_TOKEN)
+        }
+        return legacy
+    }
 
     private fun saveToken(token: String) {
-        settings[KEY_TOKEN] = token
+        if (tokenStorage != null) {
+            tokenStorage.setAccessToken(token)
+            settings.remove(KEY_TOKEN)
+        } else {
+            settings[KEY_TOKEN] = token
+        }
     }
 
     private fun clearToken() {
+        tokenStorage?.clearAll()
         settings.remove(KEY_TOKEN)
     }
 

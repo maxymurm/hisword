@@ -1,28 +1,24 @@
 package org.androidbible.util
 
+import platform.UIKit.UIActivityViewController
+import platform.UIKit.UIApplication
+import platform.UIKit.UIPasteboard
+
 /**
- * iOS share/clipboard implementation.
- *
- * Uses UIActivityViewController for sharing and UIPasteboard for clipboard.
- *
- * Registration in PlatformModule:
- *   single { PlatformShareManager() }
+ * iOS native share sheet (UIActivityViewController) and clipboard (UIPasteboard).
  */
 actual class PlatformShareManager {
 
     actual fun shareText(text: String, title: String) {
-        // Implementation:
-        //   val activityVC = UIActivityViewController(
-        //       activityItems = listOf(text),
-        //       applicationActivities = null,
-        //   )
-        //   val rootVC = UIApplication.sharedApplication
-        //       .keyWindow?.rootViewController
-        //   rootVC?.presentViewController(activityVC, animated = true, completion = null)
+        val activityVC = UIActivityViewController(
+            activityItems = listOf(text),
+            applicationActivities = null,
+        )
+        val rootVC = UIApplication.sharedApplication.keyWindow?.rootViewController
+        rootVC?.presentViewController(activityVC, animated = true, completion = null)
     }
 
     actual fun copyToClipboard(text: String) {
-        // Implementation:
-        //   UIPasteboard.generalPasteboard.string = text
+        UIPasteboard.generalPasteboard.string = text
     }
 }

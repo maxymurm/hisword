@@ -17,10 +17,13 @@ import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import com.russhwolf.settings.Settings
+import com.russhwolf.settings.set
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.androidbible.data.sword.SwordManager
 import org.androidbible.domain.repository.BibleVersionRepository
 import org.androidbible.domain.repository.ModuleInfo
 import org.koin.core.component.KoinComponent
@@ -36,6 +39,8 @@ class VersionsScreen(
         val navigator = LocalNavigator.currentOrThrow
         val screenModel = rememberScreenModel { VersionsScreenModel() }
         val state by screenModel.state.collectAsState()
+        var unlockTarget by remember { mutableStateOf<ModuleInfo?>(null) }
+        var cipherKeyInput by remember { mutableStateOf("") }
 
         LaunchedEffect(Unit) { screenModel.loadModules() }
 
@@ -75,13 +80,24 @@ class VersionsScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(state.modules, key = { it.key }) { module ->
+                            val isLocked = module.key in state.lockedKeys
                             ModuleCard(
                                 module = module,
+                                isLocked = isLocked,
+                                onUnlockClick = {
+                                    cipherKeyInput = ""
+                                    unlockTarget = module
+                                },
                                 onClick = {
-                                    screenModel.selectModule(module)
-                                    onModuleSelected?.let { callback ->
-                                        callback(module)
-                                        navigator.pop()
+                                    if (isLocked) {
+                                        cipherKeyInput = ""
+                                        unlockTarget = module
+                                    } else {
+                                        screenModel.selectModule(module)
+                                        onModuleSelected?.let { callback ->
+                                            callback(module)
+                                            navigator.pop()
+                                        }
                                     }
                                 },
                             )
@@ -90,11 +106,55 @@ class VersionsScreen(
                 }
             }
         }
+
+        val lockedModule = unlockTarget
+        if (lockedModule != null) {
+            AlertDialog(
+                onDismissRequest = { unlockTarget = null },
+                title = { Text("Unlock ${lockedModule.name}") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "This SWORD module is encrypted. Enter its CipherKey to unlock offline reading.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        OutlinedTextField(
+                            value = cipherKeyInput,
+                            onValueChange = { cipherKeyInput = it },
+                            label = { Text("CipherKey") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = cipherKeyInput.isNotBlank(),
+                        onClick = {
+                            screenModel.unlockModule(lockedModule.key, cipherKeyInput.trim())
+                            unlockTarget = null
+                        },
+                    ) {
+                        Text("Unlock")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { unlockTarget = null }) {
+                        Text("Cancel")
+                    }
+                },
+            )
+        }
     }
 }
 
 @Composable
-private fun ModuleCard(module: ModuleInfo, onClick: () -> Unit) {
+private fun ModuleCard(
+    module: ModuleInfo,
+    isLocked: Boolean = false,
+    onUnlockClick: () -> Unit = {},
+    onClick: () -> Unit,
+) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
@@ -132,7 +192,13 @@ private fun ModuleCard(module: ModuleInfo, onClick: () -> Unit) {
                 }
             }
             Spacer(Modifier.width(12.dp))
-            EngineBadge(engine = module.engine)
+            if (isLocked) {
+                OutlinedButton(onClick = onUnlockClick) {
+                    Text("\uD83D\uDD12 Unlock")
+                }
+            } else {
+                EngineBadge(engine = module.engine)
+            }
         }
     }
 }
@@ -159,12 +225,15 @@ private fun EngineBadge(engine: String) {
 
 data class VersionsUiState(
     val modules: List<ModuleInfo> = emptyList(),
+    val lockedKeys: Set<String> = emptySet(),
     val isLoading: Boolean = false,
     val selectedModule: ModuleInfo? = null,
 )
 
 class VersionsScreenModel : ScreenModel, KoinComponent {
     private val repo: BibleVersionRepository by inject()
+    private val swordManager: SwordManager by inject()
+    private val settings: Settings by inject()
 
     private val _state = MutableStateFlow(VersionsUiState())
     val state: StateFlow<VersionsUiState> = _state.asStateFlow()
@@ -174,9 +243,24 @@ class VersionsScreenModel : ScreenModel, KoinComponent {
             _state.value = _state.value.copy(isLoading = true)
             repo.refreshModules()
             repo.getInstalledModules().collect { modules ->
-                _state.value = _state.value.copy(modules = modules, isLoading = false)
+                // Restore any saved cipher keys
+                modules.forEach { mod ->
+                    val savedKey = settings.getStringOrNull("cipher_key_${mod.key.lowercase()}")
+                    if (!savedKey.isNullOrBlank() && swordManager.isModuleLocked(mod.key)) {
+                        swordManager.setCipherKey(mod.key, savedKey)
+                    }
+                }
+                val locked = modules.filter { swordManager.isModuleLocked(it.key) }.map { it.key }.toSet()
+                _state.value = _state.value.copy(modules = modules, lockedKeys = locked, isLoading = false)
             }
         }
+    }
+
+    fun unlockModule(moduleKey: String, cipherKey: String) {
+        swordManager.setCipherKey(moduleKey, cipherKey)
+        settings["cipher_key_${moduleKey.lowercase()}"] = cipherKey
+        val updatedLocked = _state.value.lockedKeys - moduleKey
+        _state.value = _state.value.copy(lockedKeys = updatedLocked)
     }
 
     fun selectModule(module: ModuleInfo) {

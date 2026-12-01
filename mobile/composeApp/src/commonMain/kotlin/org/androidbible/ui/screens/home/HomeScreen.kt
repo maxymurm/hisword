@@ -29,6 +29,7 @@ import org.androidbible.domain.repository.AuthRepository
 import org.androidbible.domain.repository.MarkerRepository
 import org.androidbible.ui.screens.bible.BibleReaderScreen
 import org.androidbible.ui.screens.bible.SplitReaderScreen
+import org.androidbible.ui.screens.bookmarks.PinsScreen
 import org.androidbible.ui.screens.devotions.DevotionsScreen
 import org.androidbible.ui.screens.markers.BookmarksScreen
 import org.androidbible.ui.screens.markers.LabelManagerScreen
@@ -218,7 +219,12 @@ class HomeScreen : Screen {
                         modifier = Modifier.weight(1f),
                         onClick = { navigator.push(GenBookScreen()) },
                     )
-                    Spacer(Modifier.weight(1f))
+                    QuickActionCard(
+                        title = "Pins &\nProgress",
+                        subtitle = "5 quick-jump pins",
+                        modifier = Modifier.weight(1f),
+                        onClick = { navigator.push(PinsScreen()) },
+                    )
                 }
 
                 // Sync status

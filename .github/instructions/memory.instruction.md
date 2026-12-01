@@ -15,10 +15,10 @@ projectName: 'HisWord'
 
 **Architecture:** SWORD-only across Backend, Web, and Mobile (YES1/YES2/Bintex reader support retired on 2026-11-30)
 **Current Branch:** main
-**Master Tracker:** `docs/PROJECT_TRACKER.md` (Sprints 1–3 complete; Sprint 4 & Decision TODOs tracked there)
+**Master Tracker:** `docs/PROJECT_TRACKER.md` (Sprints 1–4A complete; Sprint 4B & Decision TODOs tracked there)
 **Next Priorities:**
 1. Review `docs/PROJECT_TRACKER.md` Section 4 (`Needs Your Advice — Decision TODOs`) with the user (`EX.2` Songs strategy, `SW.5` starter SWORD bundle, `PL.5` Desktop target, `PL.7` package namespace, production credentials).
-2. Sprint 4: Mobile CrossWire module downloader (`SW.3`), multi-versification port (`SW.2`), encrypted `TokenStorage` (`SY.2`), StudyPad SQLDelight + backlinks (`AN.4`), Bookmark Folders & Pins UI (`AN.6`).
+2. Sprint 4B: Mobile CrossWire module downloader (`SW.3`), StudyPad SQLDelight + backlinks (`AN.4`), Parallel Passages / Gospel Harmony (`CF.3`), Strong's concordance index (`DW.4`), Mobile Audio/TTS (`EX.3`).
 3. Sprint 5: Push `main` to run full GitHub Actions CI, iOS Xcode/TestFlight, Android release APK, and Forge deploy (`PL.1`–`PL.6`).
 
 ---

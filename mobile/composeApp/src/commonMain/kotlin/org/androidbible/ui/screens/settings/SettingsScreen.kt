@@ -22,7 +22,9 @@ import org.androidbible.data.sync.SyncManager
 import org.androidbible.data.sync.SyncState
 import org.androidbible.domain.repository.AuthRepository
 import org.androidbible.domain.repository.UserPreferenceRepository
+import org.androidbible.domain.usecase.MarkerExportService
 import org.androidbible.ui.screens.auth.LoginScreen
+import org.androidbible.util.PlatformShareManager
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -35,6 +37,9 @@ class SettingsScreen : Screen {
         val screenModel = rememberScreenModel { SettingsScreenModel() }
         val state by screenModel.state.collectAsState()
         var showLicensesDialog by remember { mutableStateOf(false) }
+        var showImportDialog by remember { mutableStateOf(false) }
+        var importJsonText by remember { mutableStateOf("") }
+        var backupStatusMessage by remember { mutableStateOf<String?>(null) }
 
         Scaffold(
             topBar = {
@@ -218,6 +223,48 @@ class SettingsScreen : Screen {
 
                 item {
                     ListItem(
+                        headlineContent = { Text("Export Backup (JSON)") },
+                        supportingContent = { Text("Share bookmarks, highlights & notes as JSON") },
+                        modifier = Modifier.clickable {
+                            screenModel.exportBackupJson { msg -> backupStatusMessage = msg }
+                        },
+                    )
+                }
+
+                item {
+                    ListItem(
+                        headlineContent = { Text("Export Notes & Highlights (Text)") },
+                        supportingContent = { Text("Share human-readable study summary") },
+                        modifier = Modifier.clickable {
+                            screenModel.exportBackupText { msg -> backupStatusMessage = msg }
+                        },
+                    )
+                }
+
+                item {
+                    ListItem(
+                        headlineContent = { Text("Import Backup (JSON)") },
+                        supportingContent = { Text("Restore markers from exported JSON backup") },
+                        modifier = Modifier.clickable {
+                            importJsonText = ""
+                            showImportDialog = true
+                        },
+                    )
+                }
+
+                if (backupStatusMessage != null) {
+                    item {
+                        Text(
+                            text = backupStatusMessage!!,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+
+                item {
+                    ListItem(
                         headlineContent = { Text("Clear Cache") },
                         supportingContent = { Text("Free up storage space") },
                         modifier = Modifier.clickable { screenModel.clearCache() },
@@ -299,6 +346,47 @@ class SettingsScreen : Screen {
             )
         }
 
+        if (showImportDialog) {
+            AlertDialog(
+                onDismissRequest = { showImportDialog = false },
+                title = { Text("Import JSON Backup") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Paste your exported HisWord markers JSON array below:",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        OutlinedTextField(
+                            value = importJsonText,
+                            onValueChange = { importJsonText = it },
+                            label = { Text("JSON Backup") },
+                            minLines = 4,
+                            maxLines = 8,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = importJsonText.isNotBlank(),
+                        onClick = {
+                            screenModel.importBackupJson(importJsonText) { msg ->
+                                backupStatusMessage = msg
+                                showImportDialog = false
+                            }
+                        },
+                    ) {
+                        Text("Import")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showImportDialog = false }) {
+                        Text("Cancel")
+                    }
+                },
+            )
+        }
+
         if (showLicensesDialog) {
             AlertDialog(
                 onDismissRequest = { showLicensesDialog = false },
@@ -352,6 +440,8 @@ class SettingsScreenModel : ScreenModel, KoinComponent {
     private val authRepo: AuthRepository by inject()
     private val syncManager: SyncManager by inject()
     private val prefRepo: UserPreferenceRepository by inject()
+    private val exportService: MarkerExportService by inject()
+    private val shareManager: PlatformShareManager by inject()
 
     private val _state = MutableStateFlow(SettingsState())
     val state: StateFlow<SettingsState> = _state.asStateFlow()
@@ -426,6 +516,41 @@ class SettingsScreenModel : ScreenModel, KoinComponent {
 
     fun clearCache() {
         // Clear local cache / offline data as needed
+    }
+
+    fun exportBackupJson(onResult: (String) -> Unit) {
+        screenModelScope.launch {
+            try {
+                val payload = exportService.exportAsJson()
+                shareManager.shareText(payload, "HisWord Backup (JSON)")
+                onResult("Exported JSON backup (${payload.length} bytes).")
+            } catch (e: Exception) {
+                onResult("Export failed: ${e.message}")
+            }
+        }
+    }
+
+    fun exportBackupText(onResult: (String) -> Unit) {
+        screenModelScope.launch {
+            try {
+                val payload = exportService.exportAsPlainText()
+                shareManager.shareText(payload, "HisWord Study Export")
+                onResult("Exported study summary.")
+            } catch (e: Exception) {
+                onResult("Export failed: ${e.message}")
+            }
+        }
+    }
+
+    fun importBackupJson(jsonText: String, onResult: (String) -> Unit) {
+        screenModelScope.launch {
+            try {
+                val count = exportService.importFromJson(jsonText)
+                onResult("Imported $count markers successfully.")
+            } catch (e: Exception) {
+                onResult("Import failed: ${e.message}")
+            }
+        }
     }
 
     fun showDeleteConfirmation() {

@@ -7,9 +7,12 @@ import com.russhwolf.settings.Settings
 import com.russhwolf.settings.SharedPreferencesSettings
 import org.androidbible.data.auth.AppleSignInManager
 import org.androidbible.data.auth.GoogleSignInManager
+import org.androidbible.data.auth.SecureTokenStorage
+import org.androidbible.data.auth.TokenStorage
 import org.androidbible.data.local.AndroidBibleDatabase
 import org.androidbible.data.sword.SwordModuleInitializer
 import org.androidbible.data.sync.BackgroundSyncScheduler
+import org.androidbible.util.PlatformShareManager
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
@@ -27,8 +30,10 @@ actual val platformModule = module {
         SharedPreferencesSettings(prefs)
     }
 
+    single<TokenStorage> { SecureTokenStorage(androidContext()) }
     single { SwordModuleInitializer(androidContext()) }
     single { BackgroundSyncScheduler(androidContext()) }
     single { GoogleSignInManager(androidContext()) }
     single { AppleSignInManager() }
+    single { PlatformShareManager(androidContext()) }
 }

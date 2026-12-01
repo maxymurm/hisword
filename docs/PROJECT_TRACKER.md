@@ -22,8 +22,8 @@ Legend: **Done** = implemented & wired end-to-end | **Partial** = core exists, g
 | **Partial Highlights (Word Range)** | **Done** (`text_range_start`/`end`) | **Done** (`<mark>` offset renderer) | **Done** (SQLDelight offsets + `PartialHighlightDialog`) | Optional drag-handle selection polish on Web |
 | **Multiple Highlights per Verse** | **Done** | **Done** (`highlightsByVerse` + indicator dots) | **Done** (`Map<Int, List<Marker>>` layered spans) | — |
 | **Smart Notes & Labels / Topics** | **Done** (`Note`, `Tag`, `/api/v1/labels`, `StudyPad`) | **Done** (`Notes`, `Tags`, `StudyPad`) | **Partial** (`NoteEditorSheet`, `LabelManager`, `StudyPad`) | Backlink index & StudyPad SQLDelight migration (`AN.4`) |
-| **Pins & Progress Marks** | **Done** (`PinController`) | **Done** (`Pins.tsx`) | **Partial** (SQLDelight only) | Mobile Pins / Progress Marks UI (`AN.6`) |
-| **Sync Architecture & Reverb** | **Done** (`/sync/*`, `PrivateChannel("sync.{userId}")`) | **Partial** (`useSync.ts`, `syncQueue.ts`) | **Done** (`SyncEngine`, `ReverbClient`, `HisWordApiClient` wired in Koin) | Encrypted token storage (`SY.2`), E2E sync test (`SY.5`) |
+| **Pins & Progress Marks** | **Done** (`PinController`) | **Done** (`Pins.tsx`) | **Done** (`PinsScreen` + `ProgressRepositoryImpl`) | — |
+| **Sync Architecture & Reverb** | **Done** (`/sync/*`, `PrivateChannel("sync.{userId}")`) | **Partial** (`useSync.ts`, `syncQueue.ts`) | **Done** (`SyncEngine`, `ReverbClient`, `SecureTokenStorage` AES-GCM/Keychain) | E2E multi-device sync test (`SY.5`) |
 | **Parallel / Split-Screen Reader** | **Done** (`/api/read/...`) | **Partial** (2-pane + `WorkspaceTabs`) | **Done** (`SplitReaderScreen` synced scroll, Goto, Bible+Commentary) | Web 3+ columns & workspace DB persistence (`PR.3`) |
 | **Verse Comparison** | **Done** (`/api/read/compare/{book}/{ch}/{v}`) | **Done** (`VerseCompareModal` in `Reader.tsx`) | **Done** (Offline SWORD `CompareScreen`) | — |
 | **Cross-References** | **Done** (`OsisFilter` + `CrossReferenceController`) | **Done** (Inline `[+]` popover + `CrossReferences.tsx`) | **Done** (Inline `[xr]` chips + `CrossReferenceScreen`) | — |
@@ -36,8 +36,8 @@ Legend: **Done** = implemented & wired end-to-end | **Partial** = core exists, g
 | **Songs & Hymns** | **Missing** | **Missing** | **Partial** (`SongsScreen`) | Needs decision (`EX.2` in Decision TODOs) |
 | **Audio Bible & TTS** | **Done** (`AudioController`) | **Done** (`AudioPlayer.tsx`) | **Missing** | Mobile audio/TTS player (`EX.3`) |
 | **Verse Image Cards** | **Done** (`VerseImageController`) | **Done** (`VerseImageModal.tsx`) | **Missing** | Mobile Canvas PNG share (`EX.4`) |
-| **Export & Print** | **Partial** (MD/HTML/JSON) | **Done** (`Export.tsx`, `PrintController`) | **Partial** (`MarkerExportService`) | Real DOCX/PDF export (`EX.5`), mobile backup UI (`EX.6`) |
-| **Widgets / Crash Reporting / Auth** | **Done** (Sanctum + `/api/v1/auth/social`) | **Done** (Auth + PWA) | **Partial** (WorkManager & Credential Mgr done) | Encrypted tokens (`SY.2`), Glance/WidgetKit (`EX.7`), Sentry (`EX.8`) |
+| **Export & Print** | **Partial** (MD/HTML/JSON) | **Done** (`Export.tsx`, `PrintController`) | **Done** (`MarkerExportService` JSON/Text export + JSON import in `SettingsScreen`) | Real DOCX/PDF export (`EX.5`) |
+| **Widgets / Crash Reporting / Auth** | **Done** (Sanctum + `/api/v1/auth/social`) | **Done** (Auth + PWA) | **Partial** (WorkManager, Credential Mgr, AES-GCM/Keychain tokens, native share) | Glance/WidgetKit (`EX.7`), Sentry (`EX.8`) |
 
 ---
 
@@ -93,7 +93,7 @@ These are the highest-leverage fixes because several already-built features cann
   - Add `/api/v1/labels` (or `/api/v1/tags`) REST endpoints + sync support on Backend so Mobile `LabelManagerScreen` syncs labels with Web `Tags/Index.tsx`.
   - Wire label assignment directly from `BibleReaderScreen` / `VerseContextMenu` (multi-label per marker).
   - Add Ezra-style tag distribution matrix (book-by-book breakdown of tagged verses) on Web (`Tags/Index.tsx`) and Mobile.
-- [ ] **AN.6 — Bookmarks Folders & Pins / Progress Marks**
+- [x] **AN.6 — Bookmarks Folders & Pins / Progress Marks** *(Built `PinsScreen.kt` 5-pin quick-jump UI wired to SQLDelight `ProgressRepository` & `HomeScreen.kt`; bookmark folder grouping remains optional polish)*
   - Add bookmark folder organization on Mobile (`BookmarksScreen.kt`) matching backend `bookmark_folders`.
   - Add Mobile UI for Pins / Reading Progress Marks (using existing `ProgressRepositoryImpl` + `progress_marks` / `progress_mark_history` SQLDelight tables).
 
@@ -104,7 +104,7 @@ These are the highest-leverage fixes because several already-built features cann
 - [x] **SY.1 — Unify Real-Time WebSocket Channel & Echo Prevention** *(Aligned `ReverbClient.connectForUser()` to Laravel `private-sync.{userId}` matching `PrivateChannel("sync.{userId}")` and registered `ReverbClient` in Koin `AppModule.kt`)*
   - Confirm backend broadcasts (`MarkerChanged`, `PlanProgressChanged`, `SyncBatchCompleted`, `SyncEntityChanged`) on `PrivateChannel("sync.{userId}")` match Mobile `ReverbClient.kt` channel subscription and `BroadcastingAuthController` (`/api/v1/broadcasting/auth`).
   - Wire `ReverbClient` into Mobile Koin DI and lifecycle (connect on login/foreground, disconnect on logout/background).
-- [ ] **SY.2 — Encrypted Token Storage on Mobile**
+- [x] **SY.2 — Encrypted Token Storage on Mobile** *(Implemented `SecureTokenStorage` `expect`/`actual` — AndroidKeyStore AES-256-GCM on Android + iOS Keychain Services on iOS, wired into Koin `PlatformModule` & `AuthRepositoryImpl` with automatic one-time migration from legacy plain `Settings`)*
   - Replace plain `SettingsTokenStorage` in `TokenStorage.kt` with platform `expect`/`actual` secure storage:
     - Android: `EncryptedSharedPreferences` (`androidx.security:security-crypto`) or Android Keystore AES-GCM.
     - iOS: iOS Keychain Services (`Security.SecItemAdd` / `SecItemCopyMatching`).
@@ -172,12 +172,12 @@ These are the highest-leverage fixes because several already-built features cann
   - Add **`RawTextReader.kt`** (uncompressed Bible modules; backend already has `RawTextReader.php`).
   - Add **`RawLDReader.kt`** (2-byte offset legacy dictionaries alongside existing `RawLD4Reader`).
   - Update `SwordManager.kt` and `BibleVersionRepositoryImpl.kt` to discover and route `RawText`, `zCom`, `RawCom4`, and `RawLD` modules (currently `BibleVersionRepositoryImpl` only checks `ModDrv.Z_TEXT`).
-- [ ] **SW.2 — Multi-Versification Support on Mobile**
+- [x] **SW.2 — Multi-Versification Support on Mobile** *(Added `SwordVersificationRegistry.kt` supporting `KJV`, `KJVA`, `NRSV`, `NRSVA`, `Catholic`, `Synodal`, `German`, `Luther`, `Vulgate`, `LXX` with deuterocanonical metadata & Septuagint/KJV Psalm chapter mapping + unit tests)*
   - Backend has 6 versifications (`Kjv`, `Kjva`, `Nrsv`, `Catholic`, `Synodal`, `German` + `VersificationRegistry`).
   - Mobile `SwordVersification.kt` currently only implements KJV versification — port `KJVA`, `NRSV`, `Catholic`, `Synodal`, `German`, `Luther`, `Vulgate` (referencing `backend/app/Services/Sword/Versification/` and `pocketsword/ecosystem/jsword`) and map non-KJV modules cleanly to canonical ARI.
 - [ ] **SW.3 — In-App CrossWire Repository Browser & Module Installer on Mobile**
   - Build a CrossWire catalog browser screen on Mobile (fetching `mods.d.tar.gz` directly or via backend `/api/v1/modules` + `/api/v1/module-sources`), with category tabs (Bibles, Commentaries, Dictionaries/Lexicons, Devotionals, GenBooks), language filter, download progress bar, ZIP extraction via `SwordModuleInitializer.installFromZip()`, and module uninstall/storage cleanup.
-- [ ] **SW.4 — Encrypted (Cipher) Module Unlock UI**
+- [x] **SW.4 — Encrypted (Cipher) Module Unlock UI** *(Added locked-module detection, CipherKey unlock dialog, and persistent key reload in Mobile `VersionsScreen.kt`)*
   - Both backend (`ConfParser`/`CipherUtils`) and mobile (`CipherUtils.kt`) support Sapphire II cipher decryption, but neither Web nor Mobile has a UI prompt for users to enter/save a module unlock key (`CipherKey`).
 - [ ] **SW.5 — Bundled Starter SWORD Modules for First-Launch Offline Experience**
   - Decide on bundled asset strategy for Android (`composeApp/src/androidMain/assets/sword/`) and iOS (`iosApp` bundle) — e.g. bundle `KJV.zip` + `StrongsRealGreek.zip` + `StrongsRealHebrew.zip` (or prompt one-tap starter pack download during `OnboardingScreen` so first launch has immediate readable Bible text!).
@@ -228,7 +228,7 @@ These are the highest-leverage fixes because several already-built features cann
   - Add a Compose Canvas / Bitmap verse-card generator on Mobile (matching Web's `VerseImageModal.tsx`) and extend `PlatformShareManager` to share generated PNG image cards via Android `FileProvider` / iOS `UIActivityViewController`.
 - [ ] **EX.5 — Real DOCX & PDF Export (Backend & Web)**
   - `Web/ExportController.php` currently exports Markdown & HTML only; add real `.docx` generation (`phpoffice/phpword`) and `.pdf` export (`barryvdh/laravel-dompdf` or print-CSS PDF) for Study Pads, Notes, and Bookmarks.
-- [ ] **EX.6 — Mobile Backup / Export & Import UI**
+- [x] **EX.6 — Mobile Backup / Export & Import UI** *(Added `MarkerExportService.importFromJson()`, 8-color names, real Android/iOS `PlatformShareManager`, and JSON/Text Export & JSON Import Backup UI inside `SettingsScreen.kt`)*
   - Expose `MarkerExportService` + JSON import/backup in Mobile `SettingsScreen` / `BookmarksScreen` (compatible with Web `DataTransfer.tsx`).
 - [ ] **EX.7 — Real VOTD Home Screen Widgets (Android & iOS)**
   - **Android:** Replace commented stub in `VotdWidgetManager.android.kt` with real Jetpack Glance (`androidx.glance:glance-appwidget`) `VotdGlanceWidget`, `VotdWidgetReceiver`, `res/xml/votd_widget_info.xml`, and manifest receiver + daily WorkManager refresh.
@@ -269,8 +269,10 @@ These are the highest-leverage fixes because several already-built features cann
 
 1. ~~**Sprint 1 (Unblock End-to-End Flow):**~~ **DONE** (`60c00e2`) — `P0.2`, `SW.1`, `DW.3`, `DW.1`, `CF.1`, `CF.2`, `AN.3`.
 2. ~~**Sprint 2 (Core Study Power — AndBible/Ezra Parity):**~~ **DONE** (`be73c92`) — `AN.1`, `AN.2`, `PR.1`, `PR.2`, `SR.1`, `SR.2`, `DW.2`.
-3. ~~**Sprint 3 (GenBooks, Offline Devotionals/Plans & API/Sync Alignment):**~~ **DONE** — `EX.1`, `EX.9`, `RD.1`, `RD.2`, `P0.1`, `P0.3`, `SY.1`, `SY.3`, `AN.5`.
-4. **Sprint 4 (Remaining Deep Features & Security):** `SW.3` (Mobile CrossWire module downloader) → `SW.2` (Multi-versification port on mobile) → `SY.2` (Android Keystore / iOS Keychain encrypted `TokenStorage`) → `AN.4` & `AN.6` (Backlinks, StudyPad SQLDelight, Bookmark Folders & Pins UI) → `CF.3` (Parallel Passages / Gospel Harmony) → `DW.4` (Strong's concordance index & Web morph popup) → `EX.3`–`EX.8` (Mobile Audio/TTS, Verse Image Cards, DOCX/PDF export, Backup UI, Glance/WidgetKit, Sentry).
+3. ~~**Sprint 3 (GenBooks, Offline Devotionals/Plans & API/Sync Alignment):**~~ **DONE** (`2fe84c7`) — `EX.1`, `EX.9`, `RD.1`, `RD.2`, `P0.1`, `P0.3`, `SY.1`, `SY.3`, `AN.5`.
+4. **Sprint 4 (Remaining Deep Features & Security):**
+   - **Sprint 4A (DONE):** `SY.2` (AndroidKeyStore AES-GCM & iOS Keychain `SecureTokenStorage`), `SW.2` (`SwordVersificationRegistry`), `SW.4` (Cipher unlock UI in `VersionsScreen`), `AN.6` (`PinsScreen` 5-pin progress marks), `EX.6` (JSON/Text Export & JSON Import Backup UI + native Android/iOS `PlatformShareManager`).
+   - **Sprint 4B (Next):** `SW.3` (Mobile CrossWire module downloader) → `AN.4` (Backlinks & StudyPad SQLDelight migration) → `PR.3` (Web 3+ parallel columns & persistent workspaces) → `CF.3` (Parallel Passages / Gospel Harmony) → `DW.4` (Strong's concordance index & Web morph popup) → `EX.3`–`EX.5`, `EX.7`–`EX.8` (Mobile Audio/TTS, Verse Image Cards, DOCX/PDF export, Glance/WidgetKit, Sentry) → `SY.4`–`SY.5` (Web BG Sync/Push & multi-device E2E sync test).
 5. **Sprint 5 (Release & Ops):** `PL.1`–`PL.6` (CI green across all 607 backend tests + Playwright E2E + mobile, iOS Xcode/TestFlight, Android release APK, Forge deploy).
 
 ---
