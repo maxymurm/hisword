@@ -28,10 +28,18 @@ class ReverbClient(
     private val json = Json { ignoreUnknownKeys = true }
 
     /**
+     * Connect to Reverb and subscribe to the authenticated user's canonical
+     * Laravel private sync channel (`PrivateChannel("sync.{userId}")`).
+     */
+    fun connectForUser(userId: String) {
+        connect(channels = listOf("private-sync.$userId"))
+    }
+
+    /**
      * Connect to Reverb and subscribe to channels.
      * Automatically reconnects with exponential backoff.
      */
-    fun connect(channels: List<String> = listOf("private-user.sync")) {
+    fun connect(channels: List<String> = listOf("private-sync.0")) {
         wsJob?.cancel()
         wsJob = scope.launch {
             var backoff = 1000L

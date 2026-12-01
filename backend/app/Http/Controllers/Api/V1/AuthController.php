@@ -123,6 +123,42 @@ class AuthController extends BaseApiController
     }
 
     /**
+     * Change the authenticated user's password.
+     */
+    public function changePassword(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password'         => ['required', 'confirmed', Rules\Password::defaults()],
+        ]);
+
+        $user = $request->user();
+        if (! Hash::check($validated['current_password'], $user->password)) {
+            throw ValidationException::withMessages([
+                'current_password' => ['The current password is incorrect.'],
+            ]);
+        }
+
+        $user->forceFill([
+            'password' => Hash::make($validated['password']),
+        ])->save();
+
+        return $this->success(null, 'Password changed successfully');
+    }
+
+    /**
+     * Delete the authenticated user's account and revoke all tokens.
+     */
+    public function deleteAccount(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $user->tokens()->delete();
+        $user->delete();
+
+        return $this->success(null, 'Account deleted');
+    }
+
+    /**
      * Send a password reset link.
      */
     public function forgotPassword(Request $request): JsonResponse

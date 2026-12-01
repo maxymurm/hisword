@@ -18,6 +18,7 @@ Route::prefix('v1')->group(function () {
     Route::prefix('auth')->middleware('throttle:10,1')->group(function () {
         Route::post('/register', [\App\Http\Controllers\Api\V1\AuthController::class, 'register']);
         Route::post('/login', [\App\Http\Controllers\Api\V1\AuthController::class, 'login']);
+        Route::post('/social', [\App\Http\Controllers\Api\V1\SocialAuthController::class, 'authenticate']);
         Route::post('/forgot-password', [\App\Http\Controllers\Api\V1\AuthController::class, 'forgotPassword']);
         Route::post('/reset-password', [\App\Http\Controllers\Api\V1\AuthController::class, 'resetPassword']);
     });
@@ -29,6 +30,10 @@ Route::prefix('v1')->group(function () {
         Route::prefix('auth')->group(function () {
             Route::get('/user', [\App\Http\Controllers\Api\V1\AuthController::class, 'user']);
             Route::put('/user', [\App\Http\Controllers\Api\V1\AuthController::class, 'updateUser']);
+            Route::get('/profile', [\App\Http\Controllers\Api\V1\AuthController::class, 'user']);
+            Route::put('/profile', [\App\Http\Controllers\Api\V1\AuthController::class, 'updateUser']);
+            Route::post('/change-password', [\App\Http\Controllers\Api\V1\AuthController::class, 'changePassword']);
+            Route::delete('/account', [\App\Http\Controllers\Api\V1\AuthController::class, 'deleteAccount']);
             Route::post('/logout', [\App\Http\Controllers\Api\V1\AuthController::class, 'logout']);
             Route::post('/logout-all', [\App\Http\Controllers\Api\V1\AuthController::class, 'logoutAll']);
         });
@@ -63,12 +68,18 @@ Route::prefix('v1')->group(function () {
         Route::get('dictionaries/{module}/entry/{key}', [\App\Http\Controllers\Api\V1\DictionaryController::class, 'entry']);
         Route::get('dictionaries/{module}/entries', [\App\Http\Controllers\Api\V1\DictionaryController::class, 'entries']);
 
+        // General Books (SWORD GenBooks)
+        Route::get('genbooks', [\App\Http\Controllers\Api\V1\GenBookController::class, 'index']);
+        Route::get('genbooks/{module}/tree', [\App\Http\Controllers\Api\V1\GenBookController::class, 'tree']);
+        Route::get('genbooks/{module}/entry', [\App\Http\Controllers\Api\V1\GenBookController::class, 'entry']);
+
         // User Content (CRUD)
         Route::apiResource('bookmarks', \App\Http\Controllers\Api\V1\BookmarkController::class);
         Route::apiResource('bookmark-folders', \App\Http\Controllers\Api\V1\BookmarkFolderController::class);
         Route::apiResource('highlights', \App\Http\Controllers\Api\V1\HighlightController::class);
         Route::apiResource('notes', \App\Http\Controllers\Api\V1\NoteController::class);
         Route::apiResource('pins', \App\Http\Controllers\Api\V1\PinController::class);
+        Route::apiResource('labels', \App\Http\Controllers\Api\V1\LabelController::class);
 
         // History
         Route::get('history', [\App\Http\Controllers\Api\V1\HistoryController::class, 'index']);

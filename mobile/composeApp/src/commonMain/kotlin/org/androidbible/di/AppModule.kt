@@ -3,10 +3,14 @@ package org.androidbible.di
 import com.russhwolf.settings.Settings
 import org.androidbible.data.local.AndroidBibleDatabase
 import org.androidbible.data.remote.ApiService
+import org.androidbible.data.remote.HisWordApiClient
 import org.androidbible.data.remote.HttpClientFactory
 import org.androidbible.data.repository.*
 import org.androidbible.data.sword.SwordManager
 import org.androidbible.data.sword.SwordModuleInitializer
+import org.androidbible.data.sync.ReverbClient
+import org.androidbible.data.sync.SyncConflictResolver
+import org.androidbible.data.sync.SyncEngine
 import org.androidbible.data.sync.SyncManager
 import org.androidbible.domain.repository.*
 import org.koin.core.KoinApplication
@@ -32,8 +36,9 @@ val appModule = module {
         )
     }
 
-    // API Service
+    // API Service & Resilient Client
     single { ApiService(get()) }
+    single { HisWordApiClient(api = get()) }
 
     // Bible Engine Readers
     // SWORD engine: loads modules from platform-specific sword directory
@@ -67,7 +72,10 @@ val appModule = module {
     single<SongRepository> { SongRepositoryImpl(get(), get()) }
     single<UserPreferenceRepository> { UserPreferenceRepositoryImpl(get(), get()) }
 
-    // Sync Manager
+    // Real-time & Delta Sync Pipeline (Reverb + SyncEngine + SyncManager facade)
+    single { ReverbClient(client = get(), wsUrl = ApiConfig.WS_URL) }
+    single { SyncConflictResolver() }
+    single { SyncEngine(db = get(), api = get(), reverb = get(), conflictResolver = get()) }
     single { SyncManager(get(), get(), get()) }
 }
 

@@ -1,7 +1,5 @@
 package org.androidbible.ui.screens.study
 
-import androidx.compose.foundation.text.ClickableText
-
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -334,14 +332,23 @@ fun RenderInlineMarkdown(text: String, onVerseClick: (Int) -> Unit) {
                 if (end != -1) {
                     val ref = text.substring(i + 2, end)
                     val ari = parseVerseReference(ref)
-                    pushStringAnnotation("verse", ari.toString())
-                    withStyle(SpanStyle(
-                        color = androidx.compose.ui.graphics.Color(0xFF1E88E5),
-                        textDecoration = TextDecoration.Underline,
-                    )) {
+                    val linkStyle = TextLinkStyles(
+                        style = SpanStyle(
+                            color = androidx.compose.ui.graphics.Color(0xFF1E88E5),
+                            textDecoration = TextDecoration.Underline,
+                        ),
+                    )
+                    withLink(
+                        LinkAnnotation.Clickable(
+                            tag = "verse",
+                            styles = linkStyle,
+                            linkInteractionListener = {
+                                if (ari != 0) onVerseClick(ari)
+                            },
+                        ),
+                    ) {
                         append(ref)
                     }
-                    pop()
                     i = end + 2
                     continue
                 }
@@ -373,15 +380,9 @@ fun RenderInlineMarkdown(text: String, onVerseClick: (Int) -> Unit) {
         }
     }
 
-    ClickableText(
+    Text(
         text = annotated,
         style = MaterialTheme.typography.bodyLarge,
-        onClick = { offset ->
-            annotated.getStringAnnotations("verse", offset, offset).firstOrNull()?.let {
-                val ari = it.item.toIntOrNull() ?: 0
-                if (ari != 0) onVerseClick(ari)
-            }
-        },
     )
 }
 

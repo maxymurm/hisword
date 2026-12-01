@@ -37,6 +37,7 @@ import org.androidbible.ui.screens.search.EngineSearchScreen
 import org.androidbible.ui.screens.settings.SettingsScreen
 import org.androidbible.ui.screens.songs.SongsScreen
 import org.androidbible.ui.screens.study.DictionaryScreen
+import org.androidbible.ui.screens.study.GenBookScreen
 import org.androidbible.ui.screens.study.StudyPadScreen
 import org.androidbible.ui.screens.study.WordStudyScreen
 import org.koin.core.component.KoinComponent
@@ -205,6 +206,19 @@ class HomeScreen : Screen {
                         modifier = Modifier.weight(1f),
                         onClick = { navigator.push(DictionaryScreen()) },
                     )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    QuickActionCard(
+                        title = "General\nBooks",
+                        subtitle = "SWORD classics & books",
+                        modifier = Modifier.weight(1f),
+                        onClick = { navigator.push(GenBookScreen()) },
+                    )
+                    Spacer(Modifier.weight(1f))
                 }
 
                 // Sync status

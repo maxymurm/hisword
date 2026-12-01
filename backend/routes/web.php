@@ -24,6 +24,7 @@ use App\Http\Controllers\Web\CrossReferenceController as WebCrossRefController;
 use App\Http\Controllers\Web\HistoryController;
 use App\Http\Controllers\Web\VerseOfDayController;
 use App\Http\Controllers\Web\DevotionalController;
+use App\Http\Controllers\Web\GenBookController;
 use App\Http\Controllers\Web\DataTransferController;
 use App\Http\Controllers\Web\AdminController;
 use Illuminate\Support\Facades\Route;
@@ -124,6 +125,10 @@ Route::get('/verse-of-day', [VerseOfDayController::class, 'show'])->name('verse-
 // ── Devotionals ─────────────────────────────────────────────────
 Route::get('/devotionals', [DevotionalController::class, 'index'])->name('devotionals');
 Route::get('/devotionals/{module}', [DevotionalController::class, 'show'])->name('devotionals.show');
+
+// ── General Books (SWORD GenBooks) ──────────────────────────────
+Route::get('/books', [GenBookController::class, 'index'])->name('books');
+Route::get('/books/{module}', [GenBookController::class, 'show'])->name('books.show');
 
 // ── Deep Links & Universal Links ────────────────────────────────
 Route::get('/.well-known/assetlinks.json', [DeepLinkController::class, 'assetLinks']);

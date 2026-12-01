@@ -82,6 +82,7 @@ function AppLayoutInner({ title, children }: PropsWithChildren<LayoutProps>) {
                                     <NavLink href="/bookmarks" active={route().current('bookmarks')}>{t('nav.bookmarks')}</NavLink>
                                     <NavLink href="/notes" active={route().current('notes')}>{t('nav.notes')}</NavLink>
                                     <NavLink href="/plans" active={route().current('plans')}>{t('nav.plans')}</NavLink>
+                                    <NavLink href="/books" active={route().current('books') || route().current('books.show')}>Books</NavLink>
                                 </nav>
                             </div>
 

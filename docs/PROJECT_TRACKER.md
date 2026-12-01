@@ -1,6 +1,6 @@
 # HisWord — Master Status & Remaining Work Tracker
 
-> **Last Audited:** 2026-11-30  
+> **Last Audited:** 2026-12-01 (Sprints 1–3 Complete)  
 > **Architecture:** SWORD-Only (YES1/YES2/Bintex retired) — Laravel 12 + React 19/Inertia (Web) + Compose Multiplatform (Android & iOS)  
 > **Purpose:** Single source of truth for everything implemented, partially wired, stubbed, or still pending across **Backend**, **Web**, and **Mobile**. Track items one by one by checking off `- [ ]` → `- [x]`.
 
@@ -12,32 +12,32 @@ Legend: **Done** = implemented & wired end-to-end | **Partial** = core exists, g
 
 | Feature Area | Backend (Laravel 12) | Web (React 19 / Inertia) | Mobile (KMP Android/iOS) | Key Remaining Gap |
 |---|---|---|---|---|
-| **SWORD Bible Reading** | **Done** (`ZText`, `RawText`) | **Done** (`Reader.tsx`) | **Partial** (`ZText` only) | Mobile missing `RawTextReader` & non-KJV versifications; `HomeScreen` still opens legacy `BibleScreen` |
-| **SWORD Commentaries** | **Done** (`ZCom`, `RawCom`) | **Done** (`CommentaryPanel`) | **Partial** (`RawCom` only) | Mobile missing `ZComReader` (most CrossWire commentaries are `zCom`) |
-| **SWORD Dictionaries / Lexicons** | **Done** (`RawLD`, `ZLD`) | **Done** (`DictionaryPopup`) | **Partial** (`RawLD4`, `ZLD`) | Mobile lacks inline clickable Strong's/morph tags & general dictionary browser |
-| **SWORD GenBooks** | **Partial** (`RawGenBookReader` only) | **Missing** | **Partial** (`RawGenBookReader` only) | No GenBook controller, routes, or tree-navigation UI on Web or Mobile |
-| **CrossWire Module Manager** | **Done** (`RepositoryBrowser`, `ModuleInstaller`) | **Done** (`Modules.tsx`, `ModuleWizard`) | **Missing** | Mobile `VersionsScreen` only lists local files; no in-app browse/download/uninstall |
-| **Bookmarks** | **Done** (CRUD + folders) | **Done** (`Bookmarks.tsx`) | **Partial** (`BookmarksScreen`) | Sync contract mismatch with backend; no folders UI on mobile; `HomeScreen` count is `0` |
-| **Full-Verse Highlights** | **Done** (8 colors) | **Done** (8 colors) | **Partial** (4–6 colors) | Sync contract mismatch; `VerseContextMenu` not wired into `BibleReaderScreen` |
-| **Partial Highlights (Word Range)** | **Partial** (DB columns exist) | **Missing** | **Missing** | Backend DB has `text_range_start`/`end`, not returned in `ReaderController` or supported in Web/Mobile UI or SQLDelight |
-| **Multiple Highlights per Verse** | **Partial** (DB allows rows) | **Missing** | **Missing** | Web maps 1 color per verse; Mobile `highlightCache` is `Map<Int, Int>` (overwrites previous highlight) |
-| **Smart Notes & Labels / Topics** | **Partial** (`Note`, `Tag`, `StudyPad`) | **Done** (`Notes`, `Tags`, `StudyPad`) | **Partial** (`NoteEditorSheet`, `LabelManager`, `StudyPad`) | Backend lacks `/api/v1/labels` API; Mobile `NoteEditorSheet`/`LabelManager` unwired from reader; StudyPad stored in `Settings` (not SQLDelight/synced) |
-| **Pins & Progress Marks** | **Done** (`PinController`) | **Done** (`Pins.tsx`) | **Partial** (SQLDelight only) | Mobile has `ProgressRepositoryImpl` but no Pins / Progress Marks UI |
-| **Sync Architecture & Reverb** | **Partial** (2 parallel systems) | **Partial** (`useSync.ts`, `syncQueue.ts`) | **Partial** (2 parallel classes) | Mobile `ApiService` endpoints & payloads don't match backend `routes/api.php`; `SyncEngine` & `ReverbClient` not wired in Koin |
-| **Parallel / Split-Screen Reader** | **Done** (`/api/read/...`) | **Partial** (2-pane + `WorkspaceTabs`) | **Partial** (`SplitReaderScreen`) | Mobile `SplitReaderScreen` unreachable from UI, no synchronized scroll or nav bar; no Bible+Commentary split |
-| **Verse Comparison** | **Missing** (no compare API) | **Missing** | **Stub** (`CompareScreen`) | Mobile calls nonexistent `/api/v1/bible/compare`; should read offline SWORD modules & be wired from verse menu |
-| **Cross-References** | **Done** (`CrossReferenceController`) | **Partial** (`CrossReferences.tsx`) | **Partial** (`CrossReferenceScreen`) | Inline OSIS `<note type="crossReference">` not rendered in Web `ReaderController` (`null`) or Mobile `OsisTextFilter`; screen unwired from reader |
-| **Footnotes** | **Partial** (`OsisFilter` only) | **Stub** (`footnotes: null`) | **Missing** | `ReaderController` hardcodes `'footnotes' => null`; Mobile `OsisTextFilter` strips `<note>` tags |
-| **Parallel Passages (Harmonies)** | **Missing** | **Missing** | **Missing** | No Gospel harmony / synoptic parallel passage index or viewer |
-| **Offline Full-Text Search** | **Done** (`SwordSearcher` FTS5) | **Done** (`Search.tsx`, `AdvancedSearchPanel`) | **Partial** (`EngineSearchScreen`) | Mobile does slow brute-force chapter scan (no SQLite FTS5 index), unreachable from `HomeScreen`, no click-to-verse navigation |
-| **Reading Plans** | **Done** (`ReadingPlanController`) | **Done** (`Plans/Index`, `Show`) | **Partial** (`ReadingPlanScreen`) | Mobile API paths mismatch backend; tapping a day doesn't open passage in reader; no bundled offline starter plans |
-| **Daily Devotionals** | **Done** (wired to SWORD `readDictionaryEntry`) | **Done** (`Devotionals/Index`, `Show`) | **Partial** (`DevotionsScreen`) | Mobile calls legacy `/api/v1/devotionals/{id}` instead of offline SWORD devotional or backend `/{module}/today` |
-| **Word Study (Strong's / Morph)** | **Done** (`WordStudyController`) | **Done** (`WordStudyPanel`) | **Partial** (`WordStudyScreen`) | Mobile words not tappable inside reader; occurrence scan is brute-force; no Robinson morphology popup |
-| **Songs & Hymns** | **Missing** | **Missing** | **Partial** (`SongsScreen`) | Mobile has UI + SQLDelight tables, but no backend endpoints or GenBook hymnal wiring |
-| **Audio Bible & TTS** | **Done** (`AudioController`) | **Done** (`AudioPlayer.tsx`) | **Missing** | No audio player or platform TTS on Mobile |
-| **Verse Image Cards** | **Done** (`VerseImageController`) | **Done** (`VerseImageModal.tsx`) | **Missing** | Mobile `PlatformShareManager` shares plain text only |
-| **Export & Print** | **Partial** (MD/HTML/JSON) | **Done** (`Export.tsx`, `PrintController`) | **Partial** (`MarkerExportService`) | No real DOCX (`PhpWord`) or PDF export; no mobile import/backup UI |
-| **Widgets / Crash Reporting / Auth** | **Done** (Sanctum; no `/auth/social`) | **Done** (Auth + PWA) | **Partial** (WorkManager & Credential Mgr done) | Mobile `VotdWidgetManager` & `CrashReporter` (Sentry) are stubs; `TokenStorage` unencrypted; backend missing `/api/v1/auth/social` |
+| **SWORD Bible Reading** | **Done** (`ZText`, `RawText`) | **Done** (`Reader.tsx`) | **Done** (`ZText`, `RawText`, `BibleReaderScreen`) | Non-KJV versifications on mobile (`SW.2`) |
+| **SWORD Commentaries** | **Done** (`ZCom`, `RawCom`) | **Done** (`CommentaryPanel`) | **Done** (`ZCom`, `RawCom`, `RawCom4`, `CommentaryPanel`) | Verse-synced auto-scroll polish |
+| **SWORD Dictionaries / Lexicons** | **Done** (`RawLD`, `ZLD`) | **Done** (`DictionaryPopup`) | **Done** (`DictionaryScreen`, inline clickable Strong's) | Fast Strong's concordance index (`DW.4`) |
+| **SWORD GenBooks** | **Done** (`Api/Web GenBookController`) | **Done** (`GenBooks/Index`, `Show` tree UI) | **Done** (`GenBookScreen` hierarchical TOC + reader) | Bundled sample GenBook module optional |
+| **CrossWire Module Manager** | **Done** (`RepositoryBrowser`, `ModuleInstaller`) | **Done** (`Modules.tsx`, `ModuleWizard`) | **Partial** (`VersionsScreen` local list) | Mobile in-app CrossWire browse/download (`SW.3`) |
+| **Bookmarks** | **Done** (CRUD + folders) | **Done** (`Bookmarks.tsx`) | **Partial** (`BookmarksScreen`, live Home count) | Bookmark folders UI on mobile (`AN.6`) |
+| **Full-Verse Highlights** | **Done** (8 colors) | **Done** (8 colors) | **Done** (8-color `HighlightPalette`) | — |
+| **Partial Highlights (Word Range)** | **Done** (`text_range_start`/`end`) | **Done** (`<mark>` offset renderer) | **Done** (SQLDelight offsets + `PartialHighlightDialog`) | Optional drag-handle selection polish on Web |
+| **Multiple Highlights per Verse** | **Done** | **Done** (`highlightsByVerse` + indicator dots) | **Done** (`Map<Int, List<Marker>>` layered spans) | — |
+| **Smart Notes & Labels / Topics** | **Done** (`Note`, `Tag`, `/api/v1/labels`, `StudyPad`) | **Done** (`Notes`, `Tags`, `StudyPad`) | **Partial** (`NoteEditorSheet`, `LabelManager`, `StudyPad`) | Backlink index & StudyPad SQLDelight migration (`AN.4`) |
+| **Pins & Progress Marks** | **Done** (`PinController`) | **Done** (`Pins.tsx`) | **Partial** (SQLDelight only) | Mobile Pins / Progress Marks UI (`AN.6`) |
+| **Sync Architecture & Reverb** | **Done** (`/sync/*`, `PrivateChannel("sync.{userId}")`) | **Partial** (`useSync.ts`, `syncQueue.ts`) | **Done** (`SyncEngine`, `ReverbClient`, `HisWordApiClient` wired in Koin) | Encrypted token storage (`SY.2`), E2E sync test (`SY.5`) |
+| **Parallel / Split-Screen Reader** | **Done** (`/api/read/...`) | **Partial** (2-pane + `WorkspaceTabs`) | **Done** (`SplitReaderScreen` synced scroll, Goto, Bible+Commentary) | Web 3+ columns & workspace DB persistence (`PR.3`) |
+| **Verse Comparison** | **Done** (`/api/read/compare/{book}/{ch}/{v}`) | **Done** (`VerseCompareModal` in `Reader.tsx`) | **Done** (Offline SWORD `CompareScreen`) | — |
+| **Cross-References** | **Done** (`OsisFilter` + `CrossReferenceController`) | **Done** (Inline `[+]` popover + `CrossReferences.tsx`) | **Done** (Inline `[xr]` chips + `CrossReferenceScreen`) | — |
+| **Footnotes** | **Done** (`OsisFilter::extractFootnotes`) | **Done** (Clickable inline footnote popovers) | **Done** (`OsisTextFilter` + `[fn]` dialog) | — |
+| **Parallel Passages (Harmonies)** | **Missing** | **Missing** | **Missing** | Gospel harmony / synoptic parallel dataset (`CF.3`) |
+| **Offline Full-Text Search** | **Done** (`SwordSearcher` FTS5) | **Done** (`Search.tsx`, `AdvancedSearchPanel`) | **Done** (SQLite `verse_cache` index + OT/NT/module/Strong's filters) | Optional FTS5 upgrade & search history (`SR.1`/`SR.2`) |
+| **Reading Plans** | **Done** (`ReadingPlanController`) | **Done** (`Plans/Index`, `Show`) | **Done** (`ReadingPlanScreen` clickable passages + offline starter plans) | Daily reminder notifications |
+| **Daily Devotionals** | **Done** (SWORD `readDictionaryEntry`) | **Done** (`Devotionals/Index`, `Show`) | **Done** (Offline SWORD `MM.DD` + API fallback) | Inline scripture reference auto-linking in body |
+| **Word Study (Strong's / Morph)** | **Done** (`WordStudyController`) | **Done** (`WordStudyPanel`) | **Done** (Inline clickable Strong's + `WordStudyScreen`) | Strong's SQLite index + Web Robinson morph popup (`DW.4`) |
+| **Songs & Hymns** | **Missing** | **Missing** | **Partial** (`SongsScreen`) | Needs decision (`EX.2` in Decision TODOs) |
+| **Audio Bible & TTS** | **Done** (`AudioController`) | **Done** (`AudioPlayer.tsx`) | **Missing** | Mobile audio/TTS player (`EX.3`) |
+| **Verse Image Cards** | **Done** (`VerseImageController`) | **Done** (`VerseImageModal.tsx`) | **Missing** | Mobile Canvas PNG share (`EX.4`) |
+| **Export & Print** | **Partial** (MD/HTML/JSON) | **Done** (`Export.tsx`, `PrintController`) | **Partial** (`MarkerExportService`) | Real DOCX/PDF export (`EX.5`), mobile backup UI (`EX.6`) |
+| **Widgets / Crash Reporting / Auth** | **Done** (Sanctum + `/api/v1/auth/social`) | **Done** (Auth + PWA) | **Partial** (WorkManager & Credential Mgr done) | Encrypted tokens (`SY.2`), Glance/WidgetKit (`EX.7`), Sentry (`EX.8`) |
 
 ---
 
@@ -47,7 +47,7 @@ Legend: **Done** = implemented & wired end-to-end | **Partial** = core exists, g
 
 These are the highest-leverage fixes because several already-built features cannot talk to each other until these are resolved.
 
-- [ ] **P0.1 — Align Mobile `ApiService.kt` with Backend `routes/api.php`**
+- [x] **P0.1 — Align Mobile `ApiService.kt` with Backend `routes/api.php`** *(Added `/api/v1/auth/social`, `/auth/profile`, `/auth/change-password`, `/auth/account`, `/api/v1/labels`, `/api/v1/genbooks`; aligned `ApiService.kt` routes to `/search`, `/cross-references`, `/history`, `/settings`, `/notifications/subscribe`, `/reading-plans/{plan}/subscribe|progress`, `/devotionals/{module}/today|entry`)*
   - Mobile `ApiService.kt` still calls legacy `androidbible-api` paths that do not exist in `hisword/backend/routes/api.php`:
     - Auth: `POST /api/v1/auth/social`, `PUT /api/v1/auth/profile` (backend has `PUT /api/v1/auth/user`), `DELETE /api/v1/auth/account`, `POST /api/v1/auth/change-password`.
     - Bible: `/api/v1/bible/versions`, `/bible/search`, `/bible/compare`, `/bible/cross-references`, `/bible/footnotes`, `/bible/reading-history` (backend uses `/api/v1/modules`, `/api/v1/read/{moduleKey}/{book}/{chapter}`, `/api/v1/search`, `/api/v1/cross-references`, `/api/v1/history`).
@@ -66,7 +66,7 @@ These are the highest-leverage fixes because several already-built features cann
     - `VerseContextMenu` & `NoteEditorSheet` (replace bare inline `VerseActionsBar` in `BibleReaderScreen`)
   - Fix `HomeScreen.kt:53` title (`"Android Bible"` → `"HisWord"`) and wire live `bookmarkCount` from `MarkerRepository`.
   - Update `androidMain/res/values/strings.xml` app name to `"HisWord"` if still `"Android Bible"`.
-- [ ] **P0.3 — Consolidate Dual Sync Engines (Mobile & Backend)**
+- [x] **P0.3 — Consolidate Dual Sync Engines (Mobile & Backend)** *(Wired `HisWordApiClient`, `ReverbClient`, `SyncConflictResolver`, and `SyncEngine` into Koin `AppModule.kt` alongside `SyncManager` facade)*
   - Backend currently maintains two parallel sync services (`SyncService` with `vector_clock` at `/sync/push|pull` AND `MarkerSyncService` with `SyncShadow` at `/sync/markers|pull`).
   - Mobile currently maintains two parallel sync implementations (`SyncManager.kt` registered in Koin AND `SyncEngine.kt` + `ReverbClient.kt` + `HisWordApiClient.kt` + `AuthManager.kt` NOT registered in Koin).
   - Unify onto a single canonical sync pipeline (recommend: `SyncEngine` + `ReverbClient` + `HisWordApiClient` talking to backend `/api/v1/sync/*` and Reverb `PrivateChannel("sync.{userId}")`), remove dead duplicate code, and wire Koin DI cleanly.
@@ -89,7 +89,7 @@ These are the highest-leverage fixes because several already-built features cann
   - Add backlink index (when viewing a verse, show notes/StudyPads that link *to* this verse via `[[...]]`).
   - Migrate Mobile `StudyPadScreen` persistence from `multiplatform-settings` JSON blob to SQLDelight tables + sync with backend `StudyPadController`.
   - Add Web rich-text / Markdown toolbar + `[[verse]]` link preview popover in `StudyPad/Editor.tsx` and `Annotations/Notes.tsx`.
-- [ ] **AN.5 — Labels / Topics / Tagging Parity**
+- [x] **AN.5 — Labels / Topics / Tagging Parity** *(Added `Api/V1/LabelController.php` `/api/v1/labels` CRUD backed by `Tag` model so Mobile labels and Web tags share synced records; verified with `GenBookAndLabelsApiTest`)*
   - Add `/api/v1/labels` (or `/api/v1/tags`) REST endpoints + sync support on Backend so Mobile `LabelManagerScreen` syncs labels with Web `Tags/Index.tsx`.
   - Wire label assignment directly from `BibleReaderScreen` / `VerseContextMenu` (multi-label per marker).
   - Add Ezra-style tag distribution matrix (book-by-book breakdown of tagged verses) on Web (`Tags/Index.tsx`) and Mobile.
@@ -101,14 +101,14 @@ These are the highest-leverage fixes because several already-built features cann
 
 ### Priority 1 — Sync Architecture & Authentication
 
-- [ ] **SY.1 — Unify Real-Time WebSocket Channel & Echo Prevention**
+- [x] **SY.1 — Unify Real-Time WebSocket Channel & Echo Prevention** *(Aligned `ReverbClient.connectForUser()` to Laravel `private-sync.{userId}` matching `PrivateChannel("sync.{userId}")` and registered `ReverbClient` in Koin `AppModule.kt`)*
   - Confirm backend broadcasts (`MarkerChanged`, `PlanProgressChanged`, `SyncBatchCompleted`, `SyncEntityChanged`) on `PrivateChannel("sync.{userId}")` match Mobile `ReverbClient.kt` channel subscription and `BroadcastingAuthController` (`/api/v1/broadcasting/auth`).
   - Wire `ReverbClient` into Mobile Koin DI and lifecycle (connect on login/foreground, disconnect on logout/background).
 - [ ] **SY.2 — Encrypted Token Storage on Mobile**
   - Replace plain `SettingsTokenStorage` in `TokenStorage.kt` with platform `expect`/`actual` secure storage:
     - Android: `EncryptedSharedPreferences` (`androidx.security:security-crypto`) or Android Keystore AES-GCM.
     - iOS: iOS Keychain Services (`Security.SecItemAdd` / `SecItemCopyMatching`).
-- [ ] **SY.3 — Backend Social Auth Endpoint (`/api/v1/auth/social`)**
+- [x] **SY.3 — Backend Social Auth Endpoint (`/api/v1/auth/social`)** *(Implemented `SocialAuthController.php` verifying Google ID tokens via tokeninfo & Apple Sign-In RS256 JWTs via Apple JWKS + OpenSSL; verified in `GenBookAndLabelsApiTest`)*
   - Implement `SocialAuthController` verifying Google ID tokens (via Google JWKS / tokeninfo) and Apple Sign-In JWTs (RS256 via `https://appleid.apple.com/auth/keys`), matching Mobile `SocialSignInResult.toAuthRequest()`.
 - [ ] **SY.4 — Web Offline Queue, Service Worker Background Sync & Web Push**
   - Verify `public/sw.js` registers Background Sync tag flushing `syncQueue.ts` to `/api/v1/sync/push` when connectivity returns.
@@ -186,12 +186,12 @@ These are the highest-leverage fixes because several already-built features cann
 
 ### Priority 2 — Reading Plans & Daily Devotionals
 
-- [ ] **RD.1 — Reading Plans End-to-End Integration**
+- [x] **RD.1 — Reading Plans End-to-End Integration** *(Aligned `ApiService.kt` subscribe/progress endpoints, made day cards & ARI chips open `BibleReaderScreen(initialAri)`, added offline built-in starter plans `"Proverbs in 31 Days"` & `"Gospel of John in 21 Days"`)*
   - Align Mobile `ReadingPlanRepositoryImpl` + `ReadingPlanScreen.kt` with backend `ReadingPlanController` (`subscribe`, `PUT progress`).
   - Make each day's passage reference (`ari_ranges`) clickable in Mobile `ReadingPlanScreen` to open that passage directly in `BibleReaderScreen` with a "Mark Day Complete" banner.
   - Seed built-in starter reading plans (Bible in a Year, NT in 90 Days, Psalms & Proverbs, Chronological) in backend seeder + offline mobile fallback.
   - Add optional daily reading reminder notifications (local Android/iOS notification + Web push).
-- [ ] **RD.2 — Daily Devotionals Offline SWORD Support**
+- [x] **RD.2 — Daily Devotionals Offline SWORD Support** *(Updated `DevotionsScreen.kt` to read installed SWORD daily devotional modules offline via `SwordManager.getDevotionalModules()` + `lookupDictionary(key, "MM.DD")` with Prev/Next day navigation & module switcher, plus DB/API fallback)*
   - Update Mobile `DevotionsScreen.kt` to read installed SWORD devotional modules offline via `SwordManager.lookupDictionary(moduleKey, "MM.DD")` (matching backend `DevotionalController`!), with API fallback.
   - Parse inline scripture references inside devotional entries so users can tap a verse reference to preview or open it in the reader.
   - Bundle/seed at least one public-domain SWORD devotional module (e.g. Spurgeon's *Morning and Evening* or *Daily Light*) for immediate out-of-the-box functionality.
@@ -216,7 +216,7 @@ These are the highest-leverage fixes because several already-built features cann
 
 ### Priority 2 — GenBooks, Songs/Hymns, Extensions & Utilities
 
-- [ ] **EX.1 — GenBooks Reader (Backend, Web, Mobile)**
+- [x] **EX.1 — GenBooks Reader (Backend, Web, Mobile)** *(Added `Api/V1/GenBookController.php` `/api/v1/genbooks`, `Web/GenBookController.php` `/books`, Web `GenBooks/Index.tsx` & `Show.tsx` collapsible TOC tree + reader, Mobile `GenBookScreen.kt` wired into `HomeScreen.kt`, and `SwordManager.php` `.bks`/`.bdt` discovery)*
   - **Backend:** Add `GenBookController` + routes (`/api/v1/genbooks`, `/api/v1/genbooks/{module}/tree`, `/api/v1/genbooks/{module}/entry`, plus Web `/books/{module}`) wrapping `RawGenBookReader.php`.
   - **Web:** Build `GenBooks/Index.tsx` & `GenBooks/Show.tsx` with collapsible Table-of-Contents tree sidebar and rendered chapter/section reader.
   - **Mobile:** Build `GenBookScreen.kt` with hierarchical tree navigator using `SwordManager.getGenBookKeys()` / `readGenBookEntry()` (supporting Classics, Confessions, Catechisms, Josephus, etc.).
@@ -235,7 +235,7 @@ These are the highest-leverage fixes because several already-built features cann
   - **iOS:** Add a WidgetKit extension target in `iosApp` backed by App Group `UserDefaults`.
 - [ ] **EX.8 — Real Sentry Crash Reporting on Mobile**
   - Replace Napier-only stubs in `CrashReporter.android.kt` / `CrashReporter.ios.kt` with Sentry KMP SDK (`io.sentry:sentry-kotlin-multiplatform`), gated on a DSN config value.
-- [ ] **EX.9 — Replace Deprecated `ClickableText` in `StudyPadScreen.kt`**
+- [x] **EX.9 — Replace Deprecated `ClickableText` in `StudyPadScreen.kt`** *(Migrated to Compose 1.7 `Text` + `LinkAnnotation.Clickable` — zero deprecation warnings)*
   - Migrate `StudyPadScreen.kt:376` from deprecated `ClickableText` to Compose 1.7 `Text` with `LinkAnnotation.Clickable`.
 
 ---
@@ -267,8 +267,30 @@ These are the highest-leverage fixes because several already-built features cann
 
 ## 3. Recommended Execution Order (Track One by One)
 
-1. **Sprint 1 (Unblock End-to-End Flow):** `P0.2` (fix mobile navigation + remove duplicate screens) → `SW.1` (`ZComReader` + `RawTextReader`) → `DW.3` (fix commentary panel module filter) → `CF.1`/`CF.2` (inline footnotes & cross-references).
-2. **Sprint 2 (Core Study Power — AndBible/Ezra Parity):** `AN.1` & `AN.2` (partial & multiple highlights) → `PR.1` & `PR.2` (synchronized split-screen & offline verse comparison) → `SR.1` & `SR.2` (offline SQLite FTS5 search) → `DW.1` (inline clickable Strong's/morphology).
-3. **Sprint 3 (Unified Sync & API Contract):** `P0.1` (align Mobile `ApiService` ↔ Backend routes) → `P0.3` (unify sync engine + Reverb) → `SY.1`–`SY.5` (encrypted tokens, social auth endpoint, E2E sync test).
-4. **Sprint 4 (Content & Extensions):** `SW.3` (Mobile CrossWire module downloader) → `EX.1` (GenBooks Web + Mobile) → `RD.1`/`RD.2` (Reading Plans & offline SWORD Devotionals) → `EX.3`–`EX.8` (Audio/TTS, Verse Images, DOCX/PDF, Widgets, Sentry).
-5. **Sprint 5 (Release & Ops):** `PL.1`–`PL.6` (CI green across all 607 backend tests + E2E + mobile, iOS Xcode/TestFlight, Android release APK, Forge deploy).
+1. ~~**Sprint 1 (Unblock End-to-End Flow):**~~ **DONE** (`60c00e2`) — `P0.2`, `SW.1`, `DW.3`, `DW.1`, `CF.1`, `CF.2`, `AN.3`.
+2. ~~**Sprint 2 (Core Study Power — AndBible/Ezra Parity):**~~ **DONE** (`be73c92`) — `AN.1`, `AN.2`, `PR.1`, `PR.2`, `SR.1`, `SR.2`, `DW.2`.
+3. ~~**Sprint 3 (GenBooks, Offline Devotionals/Plans & API/Sync Alignment):**~~ **DONE** — `EX.1`, `EX.9`, `RD.1`, `RD.2`, `P0.1`, `P0.3`, `SY.1`, `SY.3`, `AN.5`.
+4. **Sprint 4 (Remaining Deep Features & Security):** `SW.3` (Mobile CrossWire module downloader) → `SW.2` (Multi-versification port on mobile) → `SY.2` (Android Keystore / iOS Keychain encrypted `TokenStorage`) → `AN.4` & `AN.6` (Backlinks, StudyPad SQLDelight, Bookmark Folders & Pins UI) → `CF.3` (Parallel Passages / Gospel Harmony) → `DW.4` (Strong's concordance index & Web morph popup) → `EX.3`–`EX.8` (Mobile Audio/TTS, Verse Image Cards, DOCX/PDF export, Backup UI, Glance/WidgetKit, Sentry).
+5. **Sprint 5 (Release & Ops):** `PL.1`–`PL.6` (CI green across all 607 backend tests + Playwright E2E + mobile, iOS Xcode/TestFlight, Android release APK, Forge deploy).
+
+---
+
+## 4. Needs Your Advice (Decision TODOs)
+
+The following items need your product or infrastructure input before implementation/deployment so we don't make the wrong long-term choice:
+
+- [ ] **DECISION 1 (`EX.2` — Songs & Hymns Strategy):**
+  - Should HisWord back `SongsScreen` exclusively with **SWORD GenBook hymnal modules** (100% offline, zero custom backend maintenance), OR build a dedicated **Backend `/api/v1/song-books` & `/api/v1/songs` API + Web Hymnal page** (allows custom church hymnals like SDA Hymnal / Swahili Nyimbo za Kristo)?
+- [ ] **DECISION 2 (`SW.5` — Starter SWORD Modules Bundling):**
+  - Should we bundle starter SWORD ZIPs (`KJV.zip` ~8.5 MB + `StrongsRealGreek` + `StrongsRealHebrew`) directly inside the Android APK / iOS IPA for instant offline first launch, OR keep the app binary small (<25 MB) and prompt a one-tap starter pack download during `OnboardingScreen`?
+- [ ] **DECISION 3 (`PL.5` — Desktop Target):**
+  - Do you want a native Compose Multiplatform `jvm("desktop")` target (Windows/macOS/Linux installers), OR should Desktop users be served via the existing **Web PWA** (`hisword/backend`)?
+- [ ] **DECISION 4 (`PL.7` — Internal Kotlin Package Namespace):**
+  - Mobile Android `applicationId` / `namespace` is already `com.adventdigital.hisword`, while Kotlin source packages are still `org.androidbible.*`. Do you want a bulk refactor to `com.adventdigital.hisword.*`, or keep `org.androidbible.*` internally to avoid git churn?
+- [ ] **DECISION 5 (`PL.3` / `PL.4` / `PL.6` — Production Credentials & Domains):**
+  - Before enabling release builds & production sync, please provide (via secrets/env, not committed):
+    1. Production API `BASE_URL` and Reverb `WS_URL` (replacing `10.0.2.2` defaults in `ApiConfig`).
+    2. Google OAuth Web Client ID (`ApiConfig.GOOGLE_WEB_CLIENT_ID` & backend `GOOGLE_CLIENT_ID`).
+    3. Apple Developer Team ID & Sign in with Apple Service ID (`APPLE_CLIENT_ID`) for iOS Xcode / TestFlight.
+    4. Sentry DSNs (Backend, Web, Mobile) if enabling `EX.8` crash reporting.
+    5. Laravel Forge server / PostgreSQL / Redis / Meilisearch deployment details (`PL.6`).

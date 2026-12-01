@@ -1,5 +1,7 @@
 package org.androidbible.ui.screens.devotions
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -7,9 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -17,10 +17,21 @@ import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.Clock
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
+import org.androidbible.data.sword.SwordManager
+import org.androidbible.data.sword.SwordModuleConfig
 import org.androidbible.domain.model.Devotional
 import org.androidbible.domain.repository.DevotionalRepository
 import org.androidbible.ui.screens.bible.BibleReaderScreen
@@ -40,52 +51,74 @@ class DevotionsScreen : Screen {
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("Daily Devotion") },
+                    title = {
+                        Text(state.activeSwordModule?.description?.ifBlank { state.activeSwordModule?.moduleName } ?: "Daily Devotion")
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = { navigator.pop() }) {
+                            Text("\u2190", style = MaterialTheme.typography.titleLarge)
+                        }
+                    },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                     ),
                 )
             },
         ) { padding ->
-            if (state.isLoading) {
-                Box(
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator()
+            Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+                // Offline SWORD devotional module switcher
+                if (state.swordModules.size > 1) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        state.swordModules.forEach { mod ->
+                            FilterChip(
+                                selected = state.activeSwordModule?.moduleName == mod.moduleName,
+                                onClick = { screenModel.selectSwordModule(mod) },
+                                label = { Text(mod.moduleName) },
+                            )
+                        }
+                    }
                 }
-            } else if (state.selectedDevotional != null) {
-                DevotionalDetailView(
-                    devotional = state.selectedDevotional!!,
-                    onNavigateToVerse = { ari ->
-                        navigator.push(BibleReaderScreen(initialAri = ari))
-                    },
-                    onBack = { screenModel.clearSelection() },
-                    modifier = Modifier.padding(padding),
-                )
-            } else if (state.todayDevotional != null) {
-                DevotionalDetailView(
-                    devotional = state.todayDevotional!!,
-                    onNavigateToVerse = { ari ->
-                        navigator.push(BibleReaderScreen(initialAri = ari))
-                    },
-                    onBack = null,
-                    showDateNav = true,
-                    onPrevious = { screenModel.previousDay() },
-                    onNext = { screenModel.nextDay() },
-                    modifier = Modifier.padding(padding),
-                )
-            } else {
-                // No devotionals available — show list if we have archived ones
-                if (state.allDevotionals.isNotEmpty()) {
+
+                if (state.isLoading) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                } else if (state.selectedDevotional != null) {
+                    DevotionalDetailView(
+                        devotional = state.selectedDevotional!!,
+                        onNavigateToVerse = { ari ->
+                            navigator.push(BibleReaderScreen(initialAri = ari))
+                        },
+                        onBack = { screenModel.clearSelection() },
+                    )
+                } else if (state.todayDevotional != null) {
+                    DevotionalDetailView(
+                        devotional = state.todayDevotional!!,
+                        onNavigateToVerse = { ari ->
+                            navigator.push(BibleReaderScreen(initialAri = ari))
+                        },
+                        onBack = null,
+                        showDateNav = true,
+                        onPrevious = { screenModel.previousDay() },
+                        onNext = { screenModel.nextDay() },
+                    )
+                } else if (state.allDevotionals.isNotEmpty()) {
                     DevotionalListView(
                         devotionals = state.allDevotionals,
                         onSelect = { screenModel.select(it) },
-                        modifier = Modifier.padding(padding),
                     )
                 } else {
                     Box(
-                        modifier = Modifier.fillMaxSize().padding(padding),
+                        modifier = Modifier.fillMaxSize().padding(24.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -95,7 +128,7 @@ class DevotionsScreen : Screen {
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                "Devotionals will appear when synced from the server",
+                                "Install a SWORD Daily Devotional module (e.g. Spurgeon's Morning & Evening) or sync from the server.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -127,7 +160,6 @@ fun DevotionalDetailView(
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
     ) {
-        // Date navigation bar
         if (showDateNav) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -162,7 +194,6 @@ fun DevotionalDetailView(
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        // Title
         Text(
             text = devotional.title,
             style = MaterialTheme.typography.headlineSmall,
@@ -170,7 +201,6 @@ fun DevotionalDetailView(
         )
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Author and date
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             devotional.author?.let {
                 Text(
@@ -186,7 +216,6 @@ fun DevotionalDetailView(
             )
         }
 
-        // Scripture reference chip
         devotional.ariReference?.let { ari ->
             if (ari != 0) {
                 Spacer(modifier = Modifier.height(12.dp))
@@ -201,7 +230,6 @@ fun DevotionalDetailView(
         HorizontalDivider()
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Body
         Text(
             text = devotional.body,
             style = MaterialTheme.typography.bodyLarge.copy(
@@ -217,7 +245,7 @@ fun DevotionalListView(
     onSelect: (Devotional) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxSize()) {
+    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Text(
             "All Devotionals",
             style = MaterialTheme.typography.titleMedium,
@@ -233,7 +261,10 @@ fun DevotionalListView(
                         devo.author?.let { Text("by $it") }
                     }
                 },
-                modifier = Modifier.padding(horizontal = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSelect(devo) }
+                    .padding(horizontal = 8.dp),
                 colors = ListItemDefaults.colors(),
             )
             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
@@ -242,6 +273,9 @@ fun DevotionalListView(
 }
 
 data class DevotionsState(
+    val swordModules: List<SwordModuleConfig> = emptyList(),
+    val activeSwordModule: SwordModuleConfig? = null,
+    val activeDate: LocalDate = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date,
     val todayDevotional: Devotional? = null,
     val selectedDevotional: Devotional? = null,
     val allDevotionals: List<Devotional> = emptyList(),
@@ -252,23 +286,80 @@ data class DevotionsState(
 class DevotionsScreenModel : ScreenModel, KoinComponent {
 
     private val devotionalRepo: DevotionalRepository by inject()
+    private val swordManager: SwordManager by inject()
 
     private val _state = MutableStateFlow(DevotionsState())
     val state: StateFlow<DevotionsState> = _state.asStateFlow()
 
     init {
+        loadOfflineAndSynced()
+    }
+
+    private fun loadOfflineAndSynced() {
         _state.value = _state.value.copy(isLoading = true)
         screenModelScope.launch {
+            // 1. Check installed offline SWORD daily devotional modules first
+            val swordMods = withContext(Dispatchers.Default) {
+                swordManager.loadModules()
+                swordManager.getDevotionalModules().values.toList()
+            }
+            if (swordMods.isNotEmpty()) {
+                val chosen = swordMods.first()
+                _state.value = _state.value.copy(
+                    swordModules = swordMods,
+                    activeSwordModule = chosen,
+                )
+                loadSwordEntry(chosen, _state.value.activeDate)
+            }
+
+            // 2. Also observe synced DB devotionals as fallback
             devotionalRepo.getDevotionals().collect { devotionals ->
                 val sorted = devotionals.sortedByDescending { it.publishDate }
-                val today = sorted.firstOrNull() // Most recent as "today"
+                val hasSwordEntry = _state.value.activeSwordModule != null && _state.value.todayDevotional != null
                 _state.value = _state.value.copy(
                     allDevotionals = sorted,
-                    todayDevotional = today,
+                    todayDevotional = if (hasSwordEntry) _state.value.todayDevotional else sorted.firstOrNull(),
                     currentDateIndex = 0,
                     isLoading = false,
                 )
             }
+        }
+    }
+
+    fun selectSwordModule(module: SwordModuleConfig) {
+        _state.value = _state.value.copy(activeSwordModule = module)
+        screenModelScope.launch {
+            loadSwordEntry(module, _state.value.activeDate)
+        }
+    }
+
+    private suspend fun loadSwordEntry(module: SwordModuleConfig, date: LocalDate) {
+        val mm = date.monthNumber.toString().padStart(2, '0')
+        val dd = date.dayOfMonth.toString().padStart(2, '0')
+        val key = "$mm.$dd"
+
+        val body = withContext(Dispatchers.Default) {
+            swordManager.lookupDictionary(module.moduleName, key).ifBlank {
+                swordManager.lookupDictionary(module.moduleName, "$mm/$dd")
+            }
+        }
+
+        if (body.isNotBlank()) {
+            _state.value = _state.value.copy(
+                activeDate = date,
+                todayDevotional = Devotional(
+                    title = module.description.ifBlank { module.moduleName },
+                    body = body,
+                    publishDate = "$mm.$dd (${date.month.name.lowercase().replaceFirstChar { it.uppercase() }} ${date.dayOfMonth})",
+                    author = module.moduleName,
+                ),
+                isLoading = false,
+            )
+        } else {
+            _state.value = _state.value.copy(
+                activeDate = date,
+                isLoading = false,
+            )
         }
     }
 
@@ -282,6 +373,12 @@ class DevotionsScreenModel : ScreenModel, KoinComponent {
 
     fun previousDay() {
         val s = _state.value
+        val swordMod = s.activeSwordModule
+        if (swordMod != null) {
+            val prevDate = s.activeDate.minus(DatePeriod(days = 1))
+            screenModelScope.launch { loadSwordEntry(swordMod, prevDate) }
+            return
+        }
         val newIndex = s.currentDateIndex + 1
         if (newIndex < s.allDevotionals.size) {
             _state.value = s.copy(
@@ -293,6 +390,12 @@ class DevotionsScreenModel : ScreenModel, KoinComponent {
 
     fun nextDay() {
         val s = _state.value
+        val swordMod = s.activeSwordModule
+        if (swordMod != null) {
+            val nextDate = s.activeDate.plus(DatePeriod(days = 1))
+            screenModelScope.launch { loadSwordEntry(swordMod, nextDate) }
+            return
+        }
         val newIndex = s.currentDateIndex - 1
         if (newIndex >= 0) {
             _state.value = s.copy(
@@ -310,7 +413,17 @@ class DevotionsScreenModel : ScreenModel, KoinComponent {
             } catch (_: Exception) {
                 // Ignore sync errors
             }
-            _state.value = _state.value.copy(isLoading = false)
+            val swordMods = withContext(Dispatchers.Default) {
+                swordManager.loadModules()
+                swordManager.getDevotionalModules().values.toList()
+            }
+            if (swordMods.isNotEmpty()) {
+                val active = _state.value.activeSwordModule ?: swordMods.first()
+                _state.value = _state.value.copy(swordModules = swordMods, activeSwordModule = active)
+                loadSwordEntry(active, _state.value.activeDate)
+            } else {
+                _state.value = _state.value.copy(isLoading = false)
+            }
         }
     }
 }

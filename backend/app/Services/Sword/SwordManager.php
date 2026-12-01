@@ -215,10 +215,13 @@ class SwordManager
     {
         $indicators = ['ot.bzv', 'nt.bzv', 'ot.bzz', 'nt.bzz', 'ot.vss', 'nt.vss', 'ot', 'nt', 'dict.idx', 'dict.zdx'];
 
-        // Also search for module-key-named files (e.g. strongsrealhebrew.idx)
+        // Also search for module-key-named files (e.g. strongsrealhebrew.idx, genbook.bks)
         if ($moduleKey) {
-            $indicators[] = strtolower($moduleKey) . '.idx';
-            $indicators[] = strtolower($moduleKey) . '.dat';
+            $lower = strtolower($moduleKey);
+            $indicators[] = $lower . '.idx';
+            $indicators[] = $lower . '.dat';
+            $indicators[] = $lower . '.bks';
+            $indicators[] = $lower . '.bdt';
         }
 
         foreach ($indicators as $file) {

@@ -36,6 +36,8 @@ Thumbs.db
 .vscode/
 .idea/
 
-Resources/
+/Resources/
+!/backend/resources/
+!mobile/**/resources/
 storage/app/private/sword-modules/
 storage/app/sword-search/

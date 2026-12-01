@@ -54,10 +54,14 @@ class ReadingPlanScreen : Screen {
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                     ),
                     navigationIcon = {
-                        if (state.selectedPlan != null) {
-                            TextButton(onClick = { screenModel.goBack() }) {
-                                Text("<")
+                        IconButton(onClick = {
+                            if (state.selectedPlan != null) {
+                                screenModel.goBack()
+                            } else {
+                                navigator.pop()
                             }
+                        }) {
+                            Text("\u2190", style = MaterialTheme.typography.titleLarge)
                         }
                     },
                     actions = {
@@ -223,7 +227,11 @@ fun PlanDetailContent(
             val ariRanges = parseAriRanges(day.ariRanges)
 
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = ariRanges.isNotEmpty()) {
+                        ariRanges.firstOrNull()?.let { onNavigateToReading(it) }
+                    },
                 colors = if (isCompleted)
                     CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -319,10 +327,11 @@ class ReadingPlanScreenModel : ScreenModel, KoinComponent {
     init {
         _state.value = _state.value.copy(isLoading = true)
         screenModelScope.launch {
-            planRepo.getReadingPlans().collect { plans ->
+            planRepo.getReadingPlans().collect { dbPlans ->
+                val plans = dbPlans.ifEmpty { builtInStarterPlans() }
                 _state.value = _state.value.copy(plans = plans, isLoading = false)
-                // Load progress counts for all plans
-                plans.forEach { plan ->
+                // Load progress counts for DB plans
+                dbPlans.forEach { plan ->
                     launch {
                         planRepo.getProgress(plan.id).collect { progress ->
                             val current = _state.value.planProgress.toMutableMap()
@@ -336,6 +345,16 @@ class ReadingPlanScreenModel : ScreenModel, KoinComponent {
     }
 
     fun selectPlan(plan: ReadingPlan) {
+        if (plan.id < 0L) {
+            val offlineDays = builtInStarterDays(plan.id)
+            _state.value = _state.value.copy(
+                selectedPlan = plan,
+                days = offlineDays,
+                progress = offlineProgress[plan.id].orEmpty(),
+                isLoading = false,
+            )
+            return
+        }
         _state.value = _state.value.copy(selectedPlan = plan, isLoading = true)
         screenModelScope.launch {
             planRepo.getDays(plan.id).collect { days ->
@@ -359,8 +378,63 @@ class ReadingPlanScreenModel : ScreenModel, KoinComponent {
 
     fun markDayComplete(dayId: Long) {
         val plan = _state.value.selectedPlan ?: return
+        if (plan.id < 0L) {
+            val list = offlineProgress.getOrPut(plan.id) { mutableListOf() }
+            if (list.none { it.readingPlanDayId == dayId }) {
+                list.add(ReadingPlanProgress(userId = 0, readingPlanId = plan.id, readingPlanDayId = dayId))
+            }
+            val counts = _state.value.planProgress.toMutableMap()
+            counts[plan.id] = list.size
+            _state.value = _state.value.copy(progress = list.toList(), planProgress = counts)
+            return
+        }
         screenModelScope.launch {
             planRepo.markDayComplete(plan.id, dayId)
+        }
+    }
+
+    companion object {
+        private val offlineProgress = mutableMapOf<Long, MutableList<ReadingPlanProgress>>()
+
+        private fun builtInStarterPlans(): List<ReadingPlan> = listOf(
+            ReadingPlan(
+                id = -1L,
+                title = "Proverbs in 31 Days",
+                description = "Read one chapter of Proverbs each day of the month (offline starter plan).",
+                totalDays = 31,
+            ),
+            ReadingPlan(
+                id = -2L,
+                title = "Gospel of John in 21 Days",
+                description = "Walk through the Gospel of John chapter by chapter (offline starter plan).",
+                totalDays = 21,
+            ),
+        )
+
+        private fun builtInStarterDays(planId: Long): List<ReadingPlanDay> = when (planId) {
+            -1L -> (1..31).map { day ->
+                val ari = Ari.encode(20, day, 1) // Proverbs = book 20
+                ReadingPlanDay(
+                    id = -1000L - day,
+                    readingPlanId = -1L,
+                    dayNumber = day,
+                    title = "Proverbs $day",
+                    description = "Wisdom for Day $day",
+                    ariRanges = "[$ari]",
+                )
+            }
+            -2L -> (1..21).map { day ->
+                val ari = Ari.encode(43, day, 1) // John = book 43
+                ReadingPlanDay(
+                    id = -2000L - day,
+                    readingPlanId = -2L,
+                    dayNumber = day,
+                    title = "John $day",
+                    description = "Gospel of John — Chapter $day",
+                    ariRanges = "[$ari]",
+                )
+            }
+            else -> emptyList()
         }
     }
 }

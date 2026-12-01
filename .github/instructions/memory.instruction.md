@@ -1,7 +1,7 @@
 ---
 applyTo: '**'
-lastUpdated: '2026-11-30'
-chatSession: 'session-002'
+lastUpdated: '2026-12-01'
+chatSession: 'session-003'
 projectName: 'HisWord'
 ---
 
@@ -15,10 +15,11 @@ projectName: 'HisWord'
 
 **Architecture:** SWORD-only across Backend, Web, and Mobile (YES1/YES2/Bintex reader support retired on 2026-11-30)
 **Current Branch:** main
+**Master Tracker:** `docs/PROJECT_TRACKER.md` (Sprints 1–3 complete; Sprint 4 & Decision TODOs tracked there)
 **Next Priorities:**
-1. Configure `ApiConfig.GOOGLE_WEB_CLIENT_ID` (and `google-services.json` / `GIDSignIn` Swift package for iOS) when ready for production OAuth sign-in.
-2. Add `BGTaskSchedulerPermittedIdentifiers` (`com.adventdigital.hisword.sync.refresh`) to `iosApp/Info.plist` when building on macOS/Xcode.
-3. Smoke-test the Android debug APK (`:composeApp:assembleDebug`) on an emulator/device and push `main` to run the full GitHub Actions CI pipeline.
+1. Review `docs/PROJECT_TRACKER.md` Section 4 (`Needs Your Advice — Decision TODOs`) with the user (`EX.2` Songs strategy, `SW.5` starter SWORD bundle, `PL.5` Desktop target, `PL.7` package namespace, production credentials).
+2. Sprint 4: Mobile CrossWire module downloader (`SW.3`), multi-versification port (`SW.2`), encrypted `TokenStorage` (`SY.2`), StudyPad SQLDelight + backlinks (`AN.4`), Bookmark Folders & Pins UI (`AN.6`).
+3. Sprint 5: Push `main` to run full GitHub Actions CI, iOS Xcode/TestFlight, Android release APK, and Forge deploy (`PL.1`–`PL.6`).
 
 ---
 
@@ -75,9 +76,10 @@ All sibling folders in the workspace are **reference/inspiration only**:
 - Filters: `OsisFilter`, `GbfFilter`, `ThmlFilter`, `TeiFilter`, `PlainFilter`
 
 ### Kotlin Mobile (`mobile/composeApp/src/commonMain/kotlin/org/androidbible/`)
-- `data/sword/` — `SwordManager`, `SwordModuleConfig`, `SwordVersification`, `SwordModuleInitializer`, readers (`ZTextReader`, `RawComReader`, `RawLD4Reader`, `ZLDReader`, `RawGenBookReader`), filters (`OsisTextFilter`, `GbfTextFilter`, `ThmlTextFilter`, `TeiTextFilter`)
-- `data/repository/SwordBibleReader.kt` — Implements `BibleReader`
+- `data/sword/` — `SwordManager`, `SwordModuleConfig`, `SwordVersification`, `SwordModuleInitializer`, readers (`ZTextReader`, `RawTextReader`, `ZComReader`, `RawComReader`, `RawLD4Reader`, `ZLDReader`, `RawGenBookReader`), filters (`OsisTextFilter` with rich segments/footnotes/cross-refs/Strong's, `GbfTextFilter`, `ThmlTextFilter`, `TeiTextFilter`)
+- `data/repository/SwordBibleReader.kt` — Implements `BibleReader` with SQLite `verse_cache` offline search index + binary fallback
 - `domain/repository/BibleReader.kt` — `BibleReader` interface & `BibleReaderFactory`
+- `di/AppModule.kt` — Koin DI wiring `HisWordApiClient`, `ReverbClient` (`private-sync.{userId}`), `SyncConflictResolver`, `SyncEngine`, `SyncManager`
 
 ---
 

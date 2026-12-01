@@ -96,7 +96,7 @@ class ApiService(private val client: HttpClient) {
     }
 
     suspend fun search(versionId: Long, query: String): List<Verse> {
-        return client.get("api/v1/bible/search") {
+        return client.get("api/v1/search") {
             parameter("version_id", versionId)
             parameter("q", query)
         }.body<ListResponse<Verse>>().data
@@ -105,14 +105,14 @@ class ApiService(private val client: HttpClient) {
     // ========== Cross References & Footnotes ==========
 
     suspend fun getCrossReferences(versionId: Long, ari: Int): List<CrossReference> {
-        return client.get("api/v1/bible/cross-references") {
+        return client.get("api/v1/cross-references") {
             parameter("version_id", versionId)
             parameter("ari", ari)
         }.body<ListResponse<CrossReference>>().data
     }
 
     suspend fun getFootnotes(versionId: Long, ari: Int): List<Footnote> {
-        return client.get("api/v1/bible/footnotes") {
+        return client.get("api/v1/cross-references") {
             parameter("version_id", versionId)
             parameter("ari", ari)
         }.body<ListResponse<Footnote>>().data
@@ -130,7 +130,7 @@ class ApiService(private val client: HttpClient) {
     // ========== Reading History ==========
 
     suspend fun getReadingHistory(): List<ReadingHistoryEntry> {
-        return client.get("api/v1/bible/reading-history").body<ListResponse<ReadingHistoryEntry>>().data
+        return client.get("api/v1/history").body<ListResponse<ReadingHistoryEntry>>().data
     }
 
     // ========== Verse of the Day ==========
@@ -245,9 +245,13 @@ class ApiService(private val client: HttpClient) {
     }
 
     suspend fun markDayComplete(planId: Long, dayId: Long) {
-        client.post("api/v1/reading-plans/$planId/progress") {
-            setBody(mapOf("reading_plan_day_id" to dayId))
+        client.put("api/v1/reading-plans/$planId/progress") {
+            setBody(mapOf("reading_plan_day_id" to dayId, "day_number" to dayId))
         }
+    }
+
+    suspend fun subscribeReadingPlan(planId: Long) {
+        client.post("api/v1/reading-plans/$planId/subscribe")
     }
 
     // ========== Devotionals ==========
@@ -258,6 +262,14 @@ class ApiService(private val client: HttpClient) {
 
     suspend fun getDevotional(id: Long): Devotional {
         return client.get("api/v1/devotionals/$id").body<DataResponse<Devotional>>().data
+    }
+
+    suspend fun getTodayDevotional(moduleKey: String): String {
+        return client.get("api/v1/devotionals/$moduleKey/today").body()
+    }
+
+    suspend fun getDevotionalForDate(moduleKey: String, mmdd: String): String {
+        return client.get("api/v1/devotionals/$moduleKey/entry/$mmdd").body()
     }
 
     // ========== Songs ==========
@@ -297,7 +309,7 @@ class ApiService(private val client: HttpClient) {
     }
 
     suspend fun registerDevice(token: String, platform: String): MessageResponse {
-        return client.post("api/v1/push/register") {
+        return client.post("api/v1/notifications/subscribe") {
             setBody(mapOf("token" to token, "platform" to platform))
         }.body()
     }
@@ -305,17 +317,19 @@ class ApiService(private val client: HttpClient) {
     // ========== User Preferences ==========
 
     suspend fun getPreferences(): List<UserPreference> {
-        return client.get("api/v1/preferences").body<ListResponse<UserPreference>>().data
+        return client.get("api/v1/settings").body<ListResponse<UserPreference>>().data
     }
 
     suspend fun setPreference(key: String, value: String): UserPreference {
-        return client.post("api/v1/preferences") {
+        return client.put("api/v1/settings") {
             setBody(mapOf("key" to key, "value" to value))
         }.body<DataResponse<UserPreference>>().data
     }
 
     suspend fun deletePreference(key: String) {
-        client.delete("api/v1/preferences/$key")
+        client.post("api/v1/settings/reset") {
+            setBody(mapOf("key" to key))
+        }
     }
 }
 
