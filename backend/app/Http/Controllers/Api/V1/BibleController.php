@@ -40,12 +40,55 @@ class BibleController extends BaseApiController
 
         $verses = $this->readerFactory->readChapter($module, $book, $chapter);
 
+        $pericopes = [];
+        foreach ($verses as $vNum => $entry) {
+            if (is_array($entry) && !empty($entry['raw']) && preg_match_all('/<title\b[^>]*>(.*?)<\/title>/is', $entry['raw'], $matches)) {
+                foreach ($matches[1] as $titleHtml) {
+                    $clean = trim(strip_tags($titleHtml));
+                    if ($clean !== '') {
+                        $pericopes[] = ['verse' => (int) $vNum, 'title' => $clean];
+                    }
+                }
+            }
+        }
+
         return $this->success([
             'module' => $moduleKey,
             'book' => $book,
             'chapter' => $chapter,
             'verse_count' => count($verses),
             'verses' => $verses,
+            'pericopes' => $pericopes,
+            'navigation' => [
+                'prev_chapter' => $chapter > 1 ? $chapter - 1 : null,
+                'next_chapter' => $chapter + 1,
+            ],
+        ]);
+    }
+
+    /**
+     * Lookup a verse by canonical ARI (AB.3): GET /api/v1/verses/ari/{ari}?version=KJV
+     */
+    public function showByAri(Request $request, int $ari): JsonResponse
+    {
+        $decoded = \App\Support\AriHelper::decode($ari);
+        $moduleKey = (string) ($request->query('version') ?? $request->query('module') ?? 'KJV');
+        $module = Module::where('key', $moduleKey)->where('is_installed', true)->first()
+            ?? Module::where('type', \App\Enums\ModuleType::Bible)->where('is_installed', true)->firstOrFail();
+
+        $verseNum = max(1, $decoded['verse']);
+        $data = $this->readerFactory->readVerse($module, $decoded['osis'], $decoded['chapter'], $verseNum);
+
+        return $this->success([
+            'ari' => $ari,
+            'module' => $module->key,
+            'book_id' => $decoded['book_id'],
+            'book_osis_id' => $decoded['osis'],
+            'book_name' => $decoded['name'],
+            'chapter' => $decoded['chapter'],
+            'verse' => $verseNum,
+            'reference' => "{$decoded['name']} {$decoded['chapter']}:{$verseNum}",
+            'text' => $data,
         ]);
     }
 

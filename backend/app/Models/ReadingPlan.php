@@ -15,10 +15,16 @@ class ReadingPlan extends Model
 
     protected $fillable = [
         'name',
+        'slug',
+        'language',
+        'category',
+        'thumbnail',
         'description',
         'duration_days',
         'plan_data',
         'is_system',
+        'is_active',
+        'sort_order',
     ];
 
     protected function casts(): array
@@ -27,6 +33,8 @@ class ReadingPlan extends Model
             'duration_days' => 'integer',
             'plan_data' => 'array',
             'is_system' => 'boolean',
+            'is_active' => 'boolean',
+            'sort_order' => 'integer',
             'created_at' => 'datetime',
         ];
     }

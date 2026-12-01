@@ -27,14 +27,34 @@ interface Props {
 
 export default function PlanShow({ plan }: Props) {
     const [showCompleted, setShowCompleted] = useState(true);
-    const progress = plan.duration > 0 ? (plan.daysCompleted / plan.duration) * 100 : 0;
+    const [readings, setReadings] = useState<Reading[]>(plan.readings);
+    const [startDate, setStartDate] = useState<string>(plan.startDate ?? new Date().toISOString().slice(0, 10));
+
+    const completedCount = readings.filter(r => r.completed).length;
+    const progress = plan.duration > 0 ? (completedCount / plan.duration) * 100 : 0;
 
     const visibleReadings = showCompleted
-        ? plan.readings
-        : plan.readings.filter(r => !r.completed);
+        ? readings
+        : readings.filter(r => !r.completed);
 
     // Find next unread day
-    const nextDay = plan.readings.find(r => !r.completed);
+    const nextDay = readings.find(r => !r.completed);
+
+    function toggleDay(dayNum: number) {
+        setReadings(prev => prev.map(r => (r.day === dayNum ? { ...r, completed: !r.completed } : r)));
+    }
+
+    function handleCatchMeUp() {
+        const firstUnread = readings.find(r => !r.completed)?.day ?? 1;
+        const d = new Date();
+        d.setDate(d.getDate() - (firstUnread - 1));
+        setStartDate(d.toISOString().slice(0, 10));
+    }
+
+    function handleRestart() {
+        setReadings(prev => prev.map(r => ({ ...r, completed: false })));
+        setStartDate(new Date().toISOString().slice(0, 10));
+    }
 
     return (
         <AppLayout title={plan.title}>
@@ -59,11 +79,11 @@ export default function PlanShow({ plan }: Props) {
                 <div className="mb-8 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-6 shadow-sm">
                     <div className="grid grid-cols-3 gap-4 text-center mb-4">
                         <div>
-                            <div className="text-2xl font-bold text-gray-900 dark:text-white">{plan.daysCompleted}</div>
+                            <div className="text-2xl font-bold text-gray-900 dark:text-white">{completedCount}</div>
                             <div className="text-xs text-gray-500 dark:text-gray-400">Days Done</div>
                         </div>
                         <div>
-                            <div className="text-2xl font-bold text-gray-900 dark:text-white">{plan.duration - plan.daysCompleted}</div>
+                            <div className="text-2xl font-bold text-gray-900 dark:text-white">{Math.max(0, plan.duration - completedCount)}</div>
                             <div className="text-xs text-gray-500 dark:text-gray-400">Days Left</div>
                         </div>
                         <div>
@@ -77,11 +97,31 @@ export default function PlanShow({ plan }: Props) {
                             style={{ width: `${progress}%` }}
                         />
                     </div>
-                    {plan.startDate && (
-                        <p className="mt-2 text-xs text-gray-400 dark:text-gray-500">
-                            Started {plan.startDate}
-                        </p>
-                    )}
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500 dark:text-gray-400">
+                        <label className="flex items-center gap-2">
+                            <span>Start Date:</span>
+                            <input
+                                type="date"
+                                value={startDate}
+                                onChange={(e) => setStartDate(e.target.value)}
+                                className="rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 py-1 text-xs text-gray-900 dark:text-white"
+                            />
+                        </label>
+                        <div className="flex items-center gap-2">
+                            <button
+                                onClick={handleCatchMeUp}
+                                className="px-2.5 py-1 rounded bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 font-medium hover:bg-indigo-200"
+                            >
+                                Catch Me Up
+                            </button>
+                            <button
+                                onClick={handleRestart}
+                                className="px-2.5 py-1 rounded bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 font-medium hover:bg-gray-200"
+                            >
+                                Restart Plan
+                            </button>
+                        </div>
+                    </div>
                 </div>
 
                 {/* Next reading highlight */}

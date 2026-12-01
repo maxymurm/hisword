@@ -50,7 +50,8 @@ fun NoteEditorSheet(
     var title by remember { mutableStateOf(parsedInitial.first) }
     var isPublic by remember { mutableStateOf(false) }
     var bodyValue by remember { mutableStateOf(TextFieldValue(parsedInitial.second)) }
-    var showPreview by remember { mutableStateOf(false) }
+    val tapToEditEnabled = com.adventdigital.hisword.ui.theme.ReaderPreferencesStore.prefs.value.tapToEditNote
+    var showPreview by remember { mutableStateOf(initialText.isNotBlank() && tapToEditEnabled) }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -161,6 +162,11 @@ fun NoteEditorSheet(
             Spacer(Modifier.height(8.dp))
 
             if (showPreview) {
+                val fullMd = composeFinalMarkdown()
+                val detectedRefs = remember(fullMd) {
+                    com.adventdigital.hisword.util.PassageReferenceParser.extractInlineReferences(fullMd)
+                }
+                val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
                 Surface(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     shape = MaterialTheme.shapes.medium,
@@ -168,11 +174,33 @@ fun NoteEditorSheet(
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
-                            text = renderMarkdown(composeFinalMarkdown()),
+                            text = renderMarkdown(fullMd),
                             style = MaterialTheme.typography.bodyLarge,
                         )
+                        if (detectedRefs.isNotEmpty()) {
+                            HorizontalDivider()
+                            Text("Detected Scripture References (tap to read)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                detectedRefs.distinctBy { it.ref.startAri }.forEach { item ->
+                                    AssistChip(
+                                        onClick = {
+                                            onDismiss()
+                                            navigator?.push(BibleReaderScreen(initialAri = item.ref.startAri))
+                                        },
+                                        label = { Text(item.ref.displayText) },
+                                    )
+                                }
+                            }
+                        }
+                        if (tapToEditEnabled) {
+                            OutlinedButton(onClick = { showPreview = false }) { Text("Tap to Edit Note") }
+                        }
                     }
                 }
             } else {

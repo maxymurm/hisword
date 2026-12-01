@@ -1,7 +1,10 @@
 package com.adventdigital.hisword.ui.screens.markers
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -12,6 +15,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -19,19 +27,26 @@ import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 import com.adventdigital.hisword.data.repository.BookmarkFolder
 import com.adventdigital.hisword.data.repository.BookmarkFolderRepository
+import com.adventdigital.hisword.data.repository.SwordBibleReader
+import com.adventdigital.hisword.data.sword.SwordManager
+import com.adventdigital.hisword.data.sword.osis.OsisTextFilter
 import com.adventdigital.hisword.domain.model.Label
 import com.adventdigital.hisword.domain.model.Marker
 import com.adventdigital.hisword.domain.repository.MarkerRepository
 import com.adventdigital.hisword.ui.screens.bible.BibleReaderScreen
 import com.adventdigital.hisword.ui.screens.bible.BibleReaderViewModel
-import com.adventdigital.hisword.ui.theme.*
+import com.adventdigital.hisword.ui.theme.HighlightPalette
+import com.adventdigital.hisword.ui.theme.highlightColorForIndex
 import com.adventdigital.hisword.util.Ari
+import com.russhwolf.settings.Settings
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -44,12 +59,15 @@ class BookmarksScreen : Screen {
         val navigator = LocalNavigator.currentOrThrow
         val screenModel = rememberScreenModel { BookmarksScreenModel() }
         val state by screenModel.state.collectAsState()
+        val clipboardManager = LocalClipboardManager.current
 
         var selectedTab by remember { mutableStateOf(0) }
         var showCreateLabelDialog by remember { mutableStateOf(false) }
         var showCreateFolderDialog by remember { mutableStateOf(false) }
         var showEditMarkerDialog by remember { mutableStateOf<Marker?>(null) }
         var showSortMenu by remember { mutableStateOf(false) }
+        var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+
         val folderRepo: BookmarkFolderRepository = koinInject()
         var folders by remember { mutableStateOf(folderRepo.getAllFolders()) }
         var selectedFolderId by remember { mutableStateOf<Long?>(null) }
@@ -57,74 +75,92 @@ class BookmarksScreen : Screen {
             selectedFolderId?.let { folderRepo.getMarkerIdsInFolder(it) }
         }
 
+        val displayedMarkers = remember(state.markers, folderMarkerIds) {
+            if (folderMarkerIds != null) state.markers.filter { it.id in folderMarkerIds } else state.markers
+        }
+
         Scaffold(
             topBar = {
-                TopAppBar(
-                    title = { Text("Bookmarks & Notes") },
-                    navigationIcon = {
-                        TextButton(onClick = { navigator.pop() }) {
-                            Text("\u2190")
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    ),
-                    actions = {
-                        Box {
-                            IconButton(onClick = { showSortMenu = true }) {
-                                Text("\u2195", style = MaterialTheme.typography.titleLarge)
+                if (selectedIds.isNotEmpty()) {
+                    TopAppBar(
+                        title = { Text("${selectedIds.size} selected") },
+                        navigationIcon = {
+                            TextButton(onClick = { selectedIds = emptySet() }) { Text("Cancel") }
+                        },
+                        actions = {
+                            TextButton(onClick = { selectedIds = displayedMarkers.map { it.id }.toSet() }) {
+                                Text("All")
                             }
-                            DropdownMenu(
-                                expanded = showSortMenu,
-                                onDismissRequest = { showSortMenu = false },
-                            ) {
-                                SortOrder.entries.forEach { order ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                when (order) {
-                                                    SortOrder.NEWEST -> "Newest First"
-                                                    SortOrder.OLDEST -> "Oldest First"
-                                                    SortOrder.BOOK_ORDER -> "Book Order"
-                                                }
-                                            )
-                                        },
-                                        onClick = {
-                                            screenModel.setSortOrder(order)
-                                            showSortMenu = false
-                                        },
-                                        trailingIcon = {
-                                            if (state.sortOrder == order) Text("\u2713")
-                                        },
-                                    )
+                            TextButton(onClick = {
+                                val text = screenModel.formatBatchCopy(displayedMarkers.filter { it.id in selectedIds })
+                                clipboardManager.setText(AnnotatedString(text))
+                                selectedIds = emptySet()
+                            }) { Text("Copy") }
+                            TextButton(onClick = {
+                                screenModel.deleteMarkers(selectedIds.toList())
+                                selectedIds = emptySet()
+                            }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        ),
+                    )
+                } else {
+                    TopAppBar(
+                        title = { Text("Bookmarks & Notes") },
+                        navigationIcon = {
+                            TextButton(onClick = { navigator.pop() }) { Text("\u2190") }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        ),
+                        actions = {
+                            TextButton(onClick = { navigator.push(LabelManagerScreen()) }) { Text("Labels") }
+                            Box {
+                                IconButton(onClick = { showSortMenu = true }) {
+                                    Text("\u2195", style = MaterialTheme.typography.titleLarge)
+                                }
+                                DropdownMenu(
+                                    expanded = showSortMenu,
+                                    onDismissRequest = { showSortMenu = false },
+                                ) {
+                                    SortOrder.entries.forEach { order ->
+                                        DropdownMenuItem(
+                                            text = { Text(order.label) },
+                                            onClick = {
+                                                screenModel.setSortOrder(order)
+                                                showSortMenu = false
+                                            },
+                                            trailingIcon = {
+                                                if (state.sortOrder == order) Text("\u2713")
+                                            },
+                                        )
+                                    }
                                 }
                             }
-                        }
-                        IconButton(onClick = { showCreateLabelDialog = true }) {
-                            Text("+", style = MaterialTheme.typography.titleLarge)
-                        }
-                    },
-                )
-            }
+                            IconButton(onClick = { showCreateLabelDialog = true }) {
+                                Text("+", style = MaterialTheme.typography.titleLarge)
+                            }
+                        },
+                    )
+                }
+            },
         ) { padding ->
             Column(modifier = Modifier.padding(padding)) {
-                // Search bar
                 OutlinedTextField(
                     value = state.searchQuery,
                     onValueChange = { screenModel.setSearchQuery(it) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    placeholder = { Text("Search notes...") },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    placeholder = { Text("Search captions or verse text...") },
                     singleLine = true,
                 )
 
-                // Tabs for Bookmarks, Notes, Highlights
                 TabRow(selectedTabIndex = selectedTab) {
                     Tab(
                         selected = selectedTab == 0,
                         onClick = {
                             selectedTab = 0
+                            selectedIds = emptySet()
                             screenModel.filterByKind(Marker.KIND_BOOKMARK)
                         },
                         text = { Text("Bookmarks") },
@@ -133,6 +169,7 @@ class BookmarksScreen : Screen {
                         selected = selectedTab == 1,
                         onClick = {
                             selectedTab = 1
+                            selectedIds = emptySet()
                             screenModel.filterByKind(Marker.KIND_NOTE)
                         },
                         text = { Text("Notes") },
@@ -141,13 +178,14 @@ class BookmarksScreen : Screen {
                         selected = selectedTab == 2,
                         onClick = {
                             selectedTab = 2
+                            selectedIds = emptySet()
                             screenModel.filterByKind(Marker.KIND_HIGHLIGHT)
                         },
                         text = { Text("Highlights") },
                     )
                 }
 
-                // Bookmark Folders row on Bookmarks tab (PS.10)
+                // Bookmark Folders row on Bookmarks tab
                 if (selectedTab == 0) {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
@@ -178,13 +216,9 @@ class BookmarksScreen : Screen {
 
                 // Highlight 8-color filter chips on Highlights tab
                 if (selectedTab == 2) {
-                    val colorNames = mapOf(
-                        1 to "Yellow", 2 to "Green", 3 to "Blue", 4 to "Pink",
-                        5 to "Purple", 6 to "Orange", 7 to "Red", 8 to "Teal",
-                    )
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         item {
                             FilterChip(
@@ -193,38 +227,38 @@ class BookmarksScreen : Screen {
                                 label = { Text("All Colors") },
                             )
                         }
-                        items(HighlightPalette) { (colorIdx, colorValue) ->
+                        items(HighlightPalette) { (idx, color) ->
                             FilterChip(
-                                selected = state.selectedColor == colorIdx,
-                                onClick = { screenModel.filterByColor(colorIdx) },
-                                leadingIcon = {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(12.dp)
-                                            .clip(CircleShape)
-                                            .background(colorValue),
-                                    )
-                                },
-                                label = { Text(colorNames[colorIdx] ?: "Color $colorIdx") },
+                                selected = state.selectedColor == idx,
+                                onClick = { screenModel.filterByColor(if (state.selectedColor == idx) null else idx) },
+                                leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(color)) },
+                                label = { Text("#$idx") },
                             )
                         }
                     }
                 }
 
-                // Label filter chips
+                // Labels filter row (All / Unlabeled / each Label)
                 if (state.labels.isNotEmpty()) {
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         item {
                             FilterChip(
                                 selected = state.selectedLabelId == null,
                                 onClick = { screenModel.filterByLabel(null) },
-                                label = { Text("All") },
+                                label = { Text("All Labels") },
                             )
                         }
-                        items(state.labels) { label ->
+                        item {
+                            FilterChip(
+                                selected = state.selectedLabelId == UNLABELED_FILTER_ID,
+                                onClick = { screenModel.filterByLabel(UNLABELED_FILTER_ID) },
+                                label = { Text("Unlabeled") },
+                            )
+                        }
+                        items(state.labels, key = { it.id }) { label ->
                             FilterChip(
                                 selected = state.selectedLabelId == label.id,
                                 onClick = { screenModel.filterByLabel(label.id) },
@@ -235,281 +269,306 @@ class BookmarksScreen : Screen {
                 }
 
                 if (state.isLoading) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
                     }
-                } else if (state.markers.isEmpty()) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = when (selectedTab) {
-                                    0 -> "No bookmarks yet"
-                                    1 -> "No notes yet"
-                                    2 -> "No highlights yet"
-                                    else -> "No items yet"
-                                },
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "Long-press a verse to add one",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                } else if (displayedMarkers.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("No items yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
-                    val visibleMarkers = if (folderMarkerIds != null && selectedTab == 0) {
-                        state.markers.filter { it.id in folderMarkerIds }
-                    } else {
-                        state.markers
-                    }
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(visibleMarkers, key = { it.id }) { marker ->
+                        items(displayedMarkers, key = { it.id }) { marker ->
+                            val isSelected = marker.id in selectedIds
                             MarkerCard(
                                 marker = marker,
-                                onNavigate = { navigator.push(BibleReaderScreen(initialAri = it.ari)) },
-                                onDelete = { screenModel.deleteMarker(it) },
-                                onEdit = { showEditMarkerDialog = it },
+                                snippet = state.verseSnippets[marker.ari].orEmpty(),
+                                attachedLabels = state.markerLabels[marker.id].orEmpty(),
+                                isSelected = isSelected,
+                                onClick = {
+                                    if (selectedIds.isNotEmpty()) {
+                                        selectedIds = if (isSelected) selectedIds - marker.id else selectedIds + marker.id
+                                    } else {
+                                        navigator.push(BibleReaderScreen(initialAri = marker.ari))
+                                    }
+                                },
+                                onLongClick = {
+                                    selectedIds = if (isSelected) selectedIds - marker.id else selectedIds + marker.id
+                                },
+                                onEdit = { showEditMarkerDialog = marker },
+                                onDelete = { screenModel.deleteMarker(marker.id) },
                             )
                         }
                     }
                 }
             }
-
-            if (showCreateFolderDialog) {
-                var folderName by remember { mutableStateOf("") }
-                var folderColor by remember { mutableStateOf("#4F46E5") }
-                AlertDialog(
-                    onDismissRequest = { showCreateFolderDialog = false },
-                    title = { Text("New Bookmark Folder") },
-                    text = {
-                        OutlinedTextField(
-                            value = folderName,
-                            onValueChange = { folderName = it },
-                            label = { Text("Folder Name") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    },
-                    confirmButton = {
-                        Button(
-                            enabled = folderName.isNotBlank(),
-                            onClick = {
-                                folderRepo.createFolder(folderName, folderColor, selectedFolderId)
-                                folders = folderRepo.getAllFolders()
-                                showCreateFolderDialog = false
-                            },
-                        ) { Text("Create") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showCreateFolderDialog = false }) { Text("Cancel") }
-                    },
-                )
-            }
-
-            // Create Label Dialog
-            if (showCreateLabelDialog) {
-                CreateLabelDialog(
-                    onDismiss = { showCreateLabelDialog = false },
-                    onCreate = { title ->
-                        screenModel.createLabel(title)
-                        showCreateLabelDialog = false
-                    },
-                )
-            }
-
-            // Edit Marker Dialog
-            showEditMarkerDialog?.let { marker ->
-                EditMarkerDialog(
-                    marker = marker,
-                    labels = state.labels,
-                    onDismiss = { showEditMarkerDialog = null },
-                    onSave = { caption ->
-                        screenModel.updateMarkerCaption(marker.id, caption)
-                        showEditMarkerDialog = null
-                    },
-                    onAttachLabel = { labelId ->
-                        screenModel.attachLabel(marker.id, labelId)
-                    },
-                )
-            }
         }
+
+        if (showCreateLabelDialog) {
+            var labelName by remember { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = { showCreateLabelDialog = false },
+                title = { Text("Create Label") },
+                text = {
+                    OutlinedTextField(
+                        value = labelName,
+                        onValueChange = { labelName = it },
+                        label = { Text("Label name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (labelName.isNotBlank()) screenModel.createLabel(labelName.trim())
+                            showCreateLabelDialog = false
+                        },
+                    ) { Text("Create") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showCreateLabelDialog = false }) { Text("Cancel") }
+                },
+            )
+        }
+
+        if (showCreateFolderDialog) {
+            var folderName by remember { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = { showCreateFolderDialog = false },
+                title = { Text("New Bookmark Folder") },
+                text = {
+                    OutlinedTextField(
+                        value = folderName,
+                        onValueChange = { folderName = it },
+                        label = { Text("Folder name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (folderName.isNotBlank()) {
+                                folderRepo.createFolder(folderName.trim())
+                                folders = folderRepo.getAllFolders()
+                            }
+                            showCreateFolderDialog = false
+                        },
+                    ) { Text("Create") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showCreateFolderDialog = false }) { Text("Cancel") }
+                },
+            )
+        }
+
+        showEditMarkerDialog?.let { marker ->
+            val attached = state.markerLabels[marker.id].orEmpty()
+            EditMarkerDialog(
+                marker = marker,
+                allLabels = state.labels,
+                attachedLabels = attached,
+                folders = folders,
+                folderRepo = folderRepo,
+                onDismiss = { showEditMarkerDialog = null },
+                onSave = { caption, newColor ->
+                    screenModel.updateMarker(marker.copy(caption = caption, color = newColor))
+                    showEditMarkerDialog = null
+                },
+                onAttachLabel = { labelId -> screenModel.attachLabel(marker.id, labelId) },
+                onDetachLabel = { labelId -> screenModel.detachLabel(marker.id, labelId) },
+                onFolderChanged = { folders = folderRepo.getAllFolders() },
+            )
+        }
+    }
+
+    companion object {
+        const val UNLABELED_FILTER_ID = -1L
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun MarkerCard(
+private fun MarkerCard(
     marker: Marker,
-    onNavigate: (Marker) -> Unit = {},
-    onDelete: (Long) -> Unit = {},
-    onEdit: (Marker) -> Unit = {},
+    snippet: String,
+    attachedLabels: List<Label>,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
 ) {
-    val (book, chapter, verse) = Ari.decode(marker.ari)
-    val bookName = BibleReaderViewModel.getBookName(book)
-    val kindLabel = when (marker.kind) {
-        Marker.KIND_BOOKMARK -> "Bookmark"
-        Marker.KIND_NOTE -> "Note"
-        Marker.KIND_HIGHLIGHT -> "Highlight"
-        else -> "Unknown"
+    val bookId = Ari.decodeBook(marker.ari)
+    val chapter = Ari.decodeChapter(marker.ari)
+    val verse = Ari.decodeVerse(marker.ari)
+    val bookName = BibleReaderViewModel.getBookName(bookId)
+    val refText = if (marker.verseCount > 1) {
+        "$bookName $chapter:$verse-${verse + marker.verseCount - 1}"
+    } else {
+        "$bookName $chapter:$verse"
     }
-
-    val highlightColor = highlightColorForIndex(marker.color)
-
-    var showMenu by remember { mutableStateOf(false) }
+    var menuExpanded by remember { mutableStateOf(false) }
 
     Card(
-        modifier = Modifier.fillMaxWidth().clickable { onNavigate(marker) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
     ) {
-        Row(modifier = Modifier.padding(16.dp)) {
-            // Color indicator for highlights
-            if (highlightColor != null) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            if (marker.isHighlight) {
                 Box(
-                    modifier = Modifier
-                        .size(8.dp, 48.dp)
+                    Modifier
+                        .padding(top = 4.dp, end = 10.dp)
+                        .size(16.dp)
                         .clip(CircleShape)
-                        .background(highlightColor)
+                        .background(highlightColorForIndex(marker.color) ?: Color.Yellow),
                 )
-                Spacer(modifier = Modifier.width(12.dp))
             }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(refText, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                if (marker.caption.isNotBlank() && marker.caption != refText) {
+                    Text(marker.caption, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
+                if (snippet.isNotBlank()) {
                     Text(
-                        text = "$bookName $chapter:$verse",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = kindLabel,
-                        style = MaterialTheme.typography.labelSmall,
+                        text = snippet,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (marker.caption.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = marker.caption,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 3,
-                    )
+                if (attachedLabels.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(attachedLabels, key = { it.id }) { lbl ->
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = labelColorFromIndex(lbl.backgroundColor).copy(alpha = 0.25f),
+                            ) {
+                                Text(
+                                    lbl.title,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
                 }
-                if (marker.createdAt != null) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = marker.createdAt.take(10),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                val dateStr = (marker.updatedAt ?: marker.createdAt)?.take(10).orEmpty()
+                if (dateStr.isNotEmpty()) {
+                    Text(dateStr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-
             Box {
-                IconButton(onClick = { showMenu = true }) {
-                    Text("...")
-                }
-                DropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Edit") },
-                        onClick = {
-                            showMenu = false
-                            onEdit(marker)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Delete") },
-                        onClick = {
-                            showMenu = false
-                            onDelete(marker.id)
-                        },
-                    )
+                IconButton(onClick = { menuExpanded = true }) { Text("\u22EE") }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenuItem(text = { Text("Edit") }, onClick = { menuExpanded = false; onEdit() })
+                    DropdownMenuItem(text = { Text("Delete", color = MaterialTheme.colorScheme.error) }, onClick = { menuExpanded = false; onDelete() })
                 }
             }
         }
     }
-}
-
-@Composable
-fun CreateLabelDialog(
-    onDismiss: () -> Unit,
-    onCreate: (String) -> Unit,
-) {
-    var title by remember { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Create Label") },
-        text = {
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text("Label Name") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = { onCreate(title) },
-                enabled = title.isNotBlank(),
-            ) {
-                Text("Create")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
 }
 
 @Composable
 fun EditMarkerDialog(
     marker: Marker,
-    labels: List<Label>,
+    allLabels: List<Label>,
+    attachedLabels: List<Label>,
+    folders: List<BookmarkFolder>,
+    folderRepo: BookmarkFolderRepository,
     onDismiss: () -> Unit,
-    onSave: (String) -> Unit,
+    onSave: (String, Int?) -> Unit,
     onAttachLabel: (Long) -> Unit,
+    onDetachLabel: (Long) -> Unit,
+    onFolderChanged: () -> Unit,
 ) {
     var caption by remember { mutableStateOf(marker.caption) }
+    var selectedColor by remember { mutableStateOf(marker.color) }
+    val attachedIds = remember(attachedLabels) { attachedLabels.map { it.id }.toSet() }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit ${if (marker.isNote) "Note" else "Marker"}") },
+        title = {
+            Text(
+                when {
+                    marker.isHighlight -> "Edit Highlight"
+                    marker.isNote -> "Edit Note"
+                    else -> "Edit Bookmark"
+                },
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = caption,
-                    onValueChange = { caption = it },
-                    label = { Text(if (marker.isNote) "Note text" else "Caption") },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = if (marker.isNote) 3 else 1,
-                )
+                if (marker.isHighlight) {
+                    Text("Highlight Color", style = MaterialTheme.typography.labelMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HighlightPalette.forEach { (idx, color) ->
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(color)
+                                    .border(
+                                        width = if (selectedColor == idx) 3.dp else 1.dp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        shape = CircleShape,
+                                    )
+                                    .clickable { selectedColor = idx },
+                            )
+                        }
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = caption,
+                        onValueChange = { caption = it },
+                        label = { Text(if (marker.isNote) "Note text" else "Caption") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = if (marker.isNote) 3 else 1,
+                    )
+                }
 
-                if (labels.isNotEmpty()) {
-                    Text("Labels", style = MaterialTheme.typography.labelMedium)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(labels) { label ->
-                            AssistChip(
-                                onClick = { onAttachLabel(label.id) },
-                                label = { Text(label.title) },
+                if (marker.isBookmark && folders.isNotEmpty()) {
+                    Text("Folder", style = MaterialTheme.typography.labelMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(folders, key = { it.id }) { folder ->
+                            val inFolder = marker.id in folderRepo.getMarkerIdsInFolder(folder.id)
+                            FilterChip(
+                                selected = inFolder,
+                                onClick = {
+                                    if (inFolder) folderRepo.detachMarker(folder.id, marker.id)
+                                    else folderRepo.attachMarker(folder.id, marker.id)
+                                    onFolderChanged()
+                                },
+                                label = { Text(folder.name) },
+                            )
+                        }
+                    }
+                }
+
+                if (allLabels.isNotEmpty()) {
+                    Text("Labels (tap to attach/detach)", style = MaterialTheme.typography.labelMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(allLabels, key = { it.id }) { label ->
+                            val isAttached = label.id in attachedIds
+                            FilterChip(
+                                selected = isAttached,
+                                onClick = {
+                                    if (isAttached) onDetachLabel(label.id) else onAttachLabel(label.id)
+                                },
+                                label = { Text(if (isAttached) "${label.title} \u00D7" else label.title) },
                             )
                         }
                     }
@@ -517,7 +576,7 @@ fun EditMarkerDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onSave(caption) }) { Text("Save") }
+            Button(onClick = { onSave(caption, selectedColor) }) { Text("Save") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
@@ -525,29 +584,48 @@ fun EditMarkerDialog(
     )
 }
 
+enum class SortOrder(val label: String) {
+    NEWEST("Newest Created"),
+    MODIFIED("Recently Modified"),
+    OLDEST("Oldest First"),
+    BOOK_ORDER("Book Order (ARI)"),
+    CAPTION_AZ("Caption A–Z"),
+    COLOR("Highlight Color"),
+}
+
 data class BookmarksState(
     val markers: List<Marker> = emptyList(),
     val labels: List<Label> = emptyList(),
+    val markerLabels: Map<Long, List<Label>> = emptyMap(),
+    val verseSnippets: Map<Int, String> = emptyMap(),
     val isLoading: Boolean = false,
-    val currentKind: Int? = null,
+    val currentKind: Int? = Marker.KIND_BOOKMARK,
     val selectedLabelId: Long? = null,
     val selectedColor: Int? = null,
     val searchQuery: String = "",
     val sortOrder: SortOrder = SortOrder.NEWEST,
 )
 
-enum class SortOrder { NEWEST, OLDEST, BOOK_ORDER }
-
 class BookmarksScreenModel : ScreenModel, KoinComponent {
 
     private val markerRepo: MarkerRepository by inject()
+    private val swordManager: SwordManager by inject()
+    private val settings: Settings by inject()
 
-    private val _state = MutableStateFlow(BookmarksState())
+    private val _state = MutableStateFlow(
+        BookmarksState(
+            sortOrder = SortOrder.entries.firstOrNull {
+                it.name == settings.getString("marker_list_sort_order", SortOrder.NEWEST.name)
+            } ?: SortOrder.NEWEST,
+        ),
+    )
     val state: StateFlow<BookmarksState> = _state.asStateFlow()
 
+    private var markersJob: Job? = null
+
     init {
-        loadMarkers(null)
         loadLabels()
+        reloadMarkers()
     }
 
     private fun loadLabels() {
@@ -563,92 +641,139 @@ class BookmarksScreenModel : ScreenModel, KoinComponent {
             currentKind = kind,
             selectedColor = if (kind == Marker.KIND_HIGHLIGHT) _state.value.selectedColor else null,
         )
-        loadMarkers(kind)
+        reloadMarkers()
     }
 
     fun filterByColor(color: Int?) {
         _state.value = _state.value.copy(selectedColor = color)
-        loadMarkers(_state.value.currentKind)
+        reloadMarkers()
     }
 
     fun filterByLabel(labelId: Long?) {
         _state.value = _state.value.copy(selectedLabelId = labelId)
-        if (labelId != null) {
-            screenModelScope.launch {
-                markerRepo.getMarkersForLabel(labelId).collect { markers ->
-                    val kind = _state.value.currentKind
-                    val filtered = if (kind != null) markers.filter { it.kind == kind } else markers
-                    _state.value = _state.value.copy(markers = applySorting(filtered), isLoading = false)
-                }
-            }
-        } else {
-            loadMarkers(_state.value.currentKind)
-        }
+        reloadMarkers()
     }
 
     fun setSearchQuery(query: String) {
         _state.value = _state.value.copy(searchQuery = query)
-        if (query.isBlank()) {
-            loadMarkers(_state.value.currentKind)
-        } else {
-            screenModelScope.launch {
-                markerRepo.searchMarkers(query).collect { markers ->
-                    val kind = _state.value.currentKind
-                    val filtered = if (kind != null) markers.filter { it.kind == kind } else markers
-                    _state.value = _state.value.copy(markers = applySorting(filtered), isLoading = false)
-                }
-            }
-        }
+        reloadMarkers()
     }
 
     fun setSortOrder(order: SortOrder) {
+        settings.putString("marker_list_sort_order", order.name)
         _state.value = _state.value.copy(
             sortOrder = order,
             markers = applySorting(_state.value.markers, order),
         )
     }
 
-    private fun applySorting(markers: List<Marker>, order: SortOrder? = null): List<Marker> {
-        return when (order ?: _state.value.sortOrder) {
-            SortOrder.NEWEST -> markers.sortedByDescending { it.createdAt ?: "" }
-            SortOrder.OLDEST -> markers.sortedBy { it.createdAt ?: "" }
-            SortOrder.BOOK_ORDER -> markers.sortedBy { it.ari }
-        }
-    }
+    private fun reloadMarkers() {
+        markersJob?.cancel()
+        val s = _state.value
+        _state.value = s.copy(isLoading = true)
+        markersJob = screenModelScope.launch {
+            val sourceFlow = if (s.selectedLabelId != null && s.selectedLabelId > 0) {
+                markerRepo.getMarkersForLabel(s.selectedLabelId)
+            } else {
+                markerRepo.getMarkers(s.currentKind)
+            }
 
-    private fun loadMarkers(kind: Int?) {
-        _state.value = _state.value.copy(isLoading = true)
-        screenModelScope.launch {
-            markerRepo.getMarkers(kind).collect { markers ->
-                val color = _state.value.selectedColor
-                val filtered = if (color != null) markers.filter { it.color == color } else markers
-                _state.value = _state.value.copy(markers = applySorting(filtered), isLoading = false)
+            sourceFlow.collect { raw ->
+                val kindFiltered = if (s.currentKind != null) raw.filter { it.kind == s.currentKind } else raw
+                val colorFiltered = if (s.selectedColor != null) kindFiltered.filter { it.color == s.selectedColor } else kindFiltered
+
+                val labelsMap = mutableMapOf<Long, List<Label>>()
+                val snippetsMap = mutableMapOf<Int, String>()
+                val defaultBible = swordManager.getBibleModules().keys.firstOrNull()
+
+                for (m in colorFiltered) {
+                    labelsMap[m.id] = runCatching { markerRepo.getLabelsForMarker(m.id).first() }.getOrDefault(emptyList())
+                    if (defaultBible != null && m.ari !in snippetsMap) {
+                        val bDef = SwordBibleReader.bookDefForId(Ari.decodeBook(m.ari))
+                        if (bDef != null) {
+                            val rawText = swordManager.readVerse(defaultBible, bDef.osisId, Ari.decodeChapter(m.ari), Ari.decodeVerse(m.ari))
+                            snippetsMap[m.ari] = OsisTextFilter.stripMarkup(rawText).trim()
+                        }
+                    }
+                }
+
+                val unlabeledFiltered = if (s.selectedLabelId == BookmarksScreen.UNLABELED_FILTER_ID) {
+                    colorFiltered.filter { labelsMap[it.id].isNullOrEmpty() }
+                } else {
+                    colorFiltered
+                }
+
+                val q = s.searchQuery.trim().lowercase()
+                val searched = if (q.isBlank()) {
+                    unlabeledFiltered
+                } else {
+                    unlabeledFiltered.filter { m ->
+                        m.caption.lowercase().contains(q) ||
+                            (snippetsMap[m.ari]?.lowercase()?.contains(q) == true) ||
+                            Ari.referenceString(m.ari).lowercase().contains(q)
+                    }
+                }
+
+                _state.value = _state.value.copy(
+                    markers = applySorting(searched),
+                    markerLabels = labelsMap,
+                    verseSnippets = snippetsMap,
+                    isLoading = false,
+                )
             }
         }
     }
 
-    fun deleteMarker(id: Long) {
-        screenModelScope.launch {
-            markerRepo.deleteMarker(id)
+    private fun applySorting(markers: List<Marker>, order: SortOrder? = null): List<Marker> {
+        return when (order ?: _state.value.sortOrder) {
+            SortOrder.NEWEST -> markers.sortedByDescending { it.createdAt ?: "" }
+            SortOrder.MODIFIED -> markers.sortedByDescending { it.updatedAt ?: it.createdAt ?: "" }
+            SortOrder.OLDEST -> markers.sortedBy { it.createdAt ?: "" }
+            SortOrder.BOOK_ORDER -> markers.sortedBy { it.ari }
+            SortOrder.CAPTION_AZ -> markers.sortedBy { it.caption.lowercase() }
+            SortOrder.COLOR -> markers.sortedBy { it.color ?: Int.MAX_VALUE }
         }
+    }
+
+    fun formatBatchCopy(items: List<Marker>): String {
+        return items.joinToString("\n\n") { m ->
+            val ref = Ari.referenceString(m.ari)
+            val snip = _state.value.verseSnippets[m.ari].orEmpty()
+            buildString {
+                append(ref)
+                if (m.caption.isNotBlank() && m.caption != ref) append(" — ${m.caption}")
+                if (snip.isNotBlank()) append("\n$snip")
+            }
+        }
+    }
+
+    fun updateMarker(marker: Marker) {
+        screenModelScope.launch { markerRepo.updateMarker(marker) }
+    }
+
+    fun deleteMarker(id: Long) {
+        screenModelScope.launch { markerRepo.deleteMarker(id) }
+    }
+
+    fun deleteMarkers(ids: List<Long>) {
+        screenModelScope.launch { markerRepo.deleteMarkers(ids) }
     }
 
     fun createLabel(title: String) {
-        screenModelScope.launch {
-            markerRepo.createLabel(Label(title = title))
-        }
-    }
-
-    fun updateMarkerCaption(id: Long, caption: String) {
-        screenModelScope.launch {
-            val marker = markerRepo.getMarker(id) ?: return@launch
-            markerRepo.updateMarker(marker.copy(caption = caption))
-        }
+        screenModelScope.launch { markerRepo.createLabel(Label(title = title)) }
     }
 
     fun attachLabel(markerId: Long, labelId: Long) {
         screenModelScope.launch {
             markerRepo.attachLabel(markerId, labelId)
+            reloadMarkers()
+        }
+    }
+
+    fun detachLabel(markerId: Long, labelId: Long) {
+        screenModelScope.launch {
+            markerRepo.detachLabel(markerId, labelId)
+            reloadMarkers()
         }
     }
 }

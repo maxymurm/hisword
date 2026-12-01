@@ -85,11 +85,30 @@ class BibleReaderScreen(
         var activeMorph by remember { mutableStateOf<String?>(null) }
         var activeVerseNotes by remember { mutableStateOf<ReaderItem.VerseItemData?>(null) }
         var showCopyFormatDialog by remember { mutableStateOf(false) }
+        var showQuickVersionDialog by remember { mutableStateOf(false) }
+        var showPinPickerDialog by remember { mutableStateOf(false) }
+        var showBookmarkDialog by remember { mutableStateOf(false) }
+        var showHistoryStackDialog by remember { mutableStateOf(false) }
+        var showAutoDictDialog by remember { mutableStateOf(false) }
+        var previewRef by remember { mutableStateOf<com.adventdigital.hisword.util.ParsedPassageRef?>(null) }
 
         KeepScreenOn(enabled = state.prefs.keepScreenOn)
 
         DisposableEffect(Unit) {
-            onDispose { ttsPlayer.stop() }
+            com.adventdigital.hisword.util.HardwareNavBus.isReaderActive = true
+            onDispose {
+                com.adventdigital.hisword.util.HardwareNavBus.isReaderActive = false
+                ttsPlayer.stop()
+            }
+        }
+
+        LaunchedEffect(Unit) {
+            com.adventdigital.hisword.util.HardwareNavBus.events.collect { dir ->
+                when (dir) {
+                    com.adventdigital.hisword.util.HardwareNavDirection.PREVIOUS -> viewModel.previousChapter()
+                    com.adventdigital.hisword.util.HardwareNavDirection.NEXT -> viewModel.nextChapter()
+                }
+            }
         }
 
         LaunchedEffect(initialAri) {
@@ -121,15 +140,14 @@ class BibleReaderScreen(
                                 ),
                             )
                         },
-                        onVersionPicker = {
+                        onVersionPicker = { showQuickVersionDialog = true },
+                        onSearch = {
                             navigator.push(
-                                VersionsScreen(
-                                    onModuleSelected = { module ->
-                                        viewModel.selectModule(module)
-                                    },
-                                ),
+                                com.adventdigital.hisword.ui.screens.search.EngineSearchScreen(currentBookId = state.bookId),
                             )
                         },
+                        isNightMode = state.prefs.isNightQuickMode,
+                        onToggleNightMode = { viewModel.toggleQuickNightMode() },
                         onSplit = {
                             navigator.push(
                                 SplitReaderScreen(bookId = state.bookId, chapter = state.chapter),
@@ -161,9 +179,15 @@ class BibleReaderScreen(
                     val primaryAri = state.selectedAris.firstOrNull() ?: 0
                     VerseActionsBar(
                         selectedCount = state.selectedAris.size,
-                        onBookmark = { viewModel.bookmarkSelected() },
+                        onBookmark = { showBookmarkDialog = true },
                         onHighlight = { viewModel.highlightSelected(it) },
                         onRemoveHighlight = { viewModel.removeHighlightsForSelected() },
+                        onSelectRange = {
+                            val sorted = state.selectedAris.sorted()
+                            if (sorted.size >= 2) {
+                                viewModel.selectRange(sorted.first(), sorted.last())
+                            }
+                        },
                         onHighlightWords = {
                             val selectedVerse = state.items
                                 .filterIsInstance<ReaderItem.VerseItemData>()
@@ -184,7 +208,8 @@ class BibleReaderScreen(
                             }
                             viewModel.clearSelection()
                         },
-                        onPin = { viewModel.pinSelectedVerse(1) },
+                        onPin = { showPinPickerDialog = true },
+                        onDictionary = { showAutoDictDialog = true },
                         onViewCommentary = {
                             viewModel.clearSelection()
                             showCommentary = true
@@ -217,12 +242,14 @@ class BibleReaderScreen(
                     )
                 } else if (!isFullscreen) {
                     ChapterNavBar(
+                        bookId = state.bookId,
                         chapter = state.chapter,
                         totalChapters = state.totalChapters,
                         canGoBack = state.canGoBack,
                         canGoForward = state.canGoForward,
                         onHistoryBack = { viewModel.goBackInHistory() },
                         onHistoryForward = { viewModel.goForwardInHistory() },
+                        onShowHistoryStack = { showHistoryStackDialog = true },
                         onPrevious = { viewModel.previousChapter() },
                         onNext = { viewModel.nextChapter() },
                     )
@@ -273,8 +300,24 @@ class BibleReaderScreen(
                         ChapterContent(
                             items = state.items,
                             prefs = state.prefs,
+                            isInSelectionMode = state.selectedAris.isNotEmpty(),
                             scrollTargetVerse = state.scrollTargetVerse,
+                            onVerseClick = { ari ->
+                                if (state.selectedAris.isNotEmpty()) {
+                                    viewModel.toggleVerseSelection(ari)
+                                }
+                            },
                             onVerseLongClick = { viewModel.toggleVerseSelection(it) },
+                            onBadgeClick = { item ->
+                                when {
+                                    item.hasNote -> noteEditorAri = item.verse.ari
+                                    item.pinPresets.isNotEmpty() -> showPinPickerDialog = true
+                                    item.hasBookmark -> {
+                                        viewModel.toggleVerseSelection(item.verse.ari)
+                                        showBookmarkDialog = true
+                                    }
+                                }
+                            },
                             onStrongsClick = { activeStrongs = it },
                             onMorphClick = { activeMorph = it },
                             onNotesClick = { activeVerseNotes = it },
@@ -434,9 +477,20 @@ class BibleReaderScreen(
                             }
                         }
                         if (item.crossRefs.isNotEmpty()) {
-                            Text("Cross-References", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
+                            Text("Cross-References (tap to preview)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
                             item.crossRefs.forEach { xr ->
-                                Text("• ${xr.text}", style = MaterialTheme.typography.bodySmall)
+                                val parsed = com.adventdigital.hisword.util.PassageReferenceParser.parse(xr.text, state.bookId)
+                                Text(
+                                    text = "• ${xr.text}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (parsed != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = if (parsed != null) {
+                                        Modifier.clickable {
+                                            activeVerseNotes = null
+                                            previewRef = parsed
+                                        }.padding(vertical = 2.dp)
+                                    } else Modifier,
+                                )
                             }
                         }
                     }
@@ -455,6 +509,208 @@ class BibleReaderScreen(
                 },
             )
         }
+
+        // Inline Cross-Reference Verse Preview Dialog (AB.4)
+        previewRef?.let { ref ->
+            val previewText = remember(ref) { viewModel.previewVerseReference(ref) }
+            AlertDialog(
+                onDismissRequest = { previewRef = null },
+                title = { Text(ref.displayText) },
+                text = {
+                    Text(
+                        previewText.ifBlank { "Verse text unavailable in current module." },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        viewModel.navigateTo(ref.bookId, ref.chapter, ref.verseStart)
+                        previewRef = null
+                    }) { Text("Go to Passage") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { previewRef = null }) { Text("Close") }
+                },
+            )
+        }
+
+        // Inline Quick Version Switcher Dialog (AB.4)
+        if (showQuickVersionDialog) {
+            AlertDialog(
+                onDismissRequest = { showQuickVersionDialog = false },
+                title = { Text("Switch Bible Version") },
+                text = {
+                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                        items(state.modules, key = { it.key }) { mod ->
+                            val isCurrent = mod.key == state.moduleKey
+                            ListItem(
+                                headlineContent = {
+                                    Text(
+                                        mod.name,
+                                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                },
+                                supportingContent = { Text("${mod.key} · ${mod.language}") },
+                                modifier = Modifier.clickable {
+                                    viewModel.selectModule(mod)
+                                    showQuickVersionDialog = false
+                                },
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showQuickVersionDialog = false
+                        navigator.push(VersionsScreen(onModuleSelected = { viewModel.selectModule(it) }))
+                    }) { Text("Manage Versions") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showQuickVersionDialog = false }) { Text("Close") }
+                },
+            )
+        }
+
+        // Bookmark Creation Dialog with Custom Caption & Label Picker (AB.7)
+        if (showBookmarkDialog) {
+            val sorted = state.selectedAris.sorted()
+            val defaultCaption = if (sorted.size > 1) {
+                "${state.bookName} ${state.chapter}:${Ari.decodeVerse(sorted.first())}-${Ari.decodeVerse(sorted.last())}"
+            } else {
+                val v = sorted.firstOrNull()?.let { Ari.decodeVerse(it) } ?: 1
+                "${state.bookName} ${state.chapter}:$v"
+            }
+            var captionText by remember { mutableStateOf(defaultCaption) }
+            var pickedLabelId by remember { mutableStateOf<Long?>(null) }
+            AlertDialog(
+                onDismissRequest = { showBookmarkDialog = false },
+                title = { Text("Add Bookmark (${sorted.size} verse${if (sorted.size > 1) "s" else ""})") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = captionText,
+                            onValueChange = { captionText = it },
+                            label = { Text("Caption") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (state.labels.isNotEmpty()) {
+                            Text("Attach Label (optional)", style = MaterialTheme.typography.labelMedium)
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                state.labels.forEach { lbl ->
+                                    FilterChip(
+                                        selected = pickedLabelId == lbl.id,
+                                        onClick = { pickedLabelId = if (pickedLabelId == lbl.id) null else lbl.id },
+                                        label = { Text(lbl.title) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        viewModel.bookmarkSelected(captionText, pickedLabelId)
+                        showBookmarkDialog = false
+                    }) { Text("Save") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showBookmarkDialog = false }) { Text("Cancel") }
+                },
+            )
+        }
+
+        // 5-Slot Progress Mark / Pin Picker Dialog (AB.4 + AB.7)
+        if (showPinPickerDialog) {
+            val pinSlots = listOf(
+                1 to ("Pin 1 (Blue)" to Color(0xFF1E88E5)),
+                2 to ("Pin 2 (Green)" to Color(0xFF43A047)),
+                3 to ("Pin 3 (Amber)" to Color(0xFFFB8C00)),
+                4 to ("Pin 4 (Purple)" to Color(0xFF8E24AA)),
+                5 to ("Pin 5 (Crimson)" to Color(0xFFE53935)),
+            )
+            AlertDialog(
+                onDismissRequest = { showPinPickerDialog = false },
+                title = { Text("Move Reading Pin Here") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        pinSlots.forEach { (slot, info) ->
+                            val (label, tint) = info
+                            ListItem(
+                                leadingContent = {
+                                    Box(Modifier.size(16.dp).clip(CircleShape).background(tint))
+                                },
+                                headlineContent = { Text(label) },
+                                modifier = Modifier.clickable {
+                                    viewModel.pinSelectedVerse(slot)
+                                    showPinPickerDialog = false
+                                },
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showPinPickerDialog = false }) { Text("Cancel") }
+                },
+            )
+        }
+
+        // Back/Forward Navigation History Stack Popup (AB.4)
+        if (showHistoryStackDialog) {
+            val stack = viewModel.getHistoryStack()
+            AlertDialog(
+                onDismissRequest = { showHistoryStackDialog = false },
+                title = { Text("Navigation History (${stack.size})") },
+                text = {
+                    LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
+                        items(stack.indices.reversed().toList()) { idx ->
+                            val (bId, ch) = stack[idx]
+                            ListItem(
+                                headlineContent = { Text("${BibleReaderViewModel.getBookName(bId)} $ch") },
+                                modifier = Modifier.clickable {
+                                    viewModel.jumpToStackIndex(idx)
+                                    showHistoryStackDialog = false
+                                },
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showHistoryStackDialog = false }) { Text("Close") }
+                },
+            )
+        }
+
+        // Auto-Dictionary Word Lookup Dialog for Selected Verses (AB.4)
+        if (showAutoDictDialog) {
+            val matches = remember(state.selectedAris) { viewModel.lookupDictionaryWordsForSelected() }
+            AlertDialog(
+                onDismissRequest = { showAutoDictDialog = false },
+                title = { Text("Dictionary Matches (${matches.size})") },
+                text = {
+                    if (matches.isEmpty()) {
+                        Text("No dictionary entries matched the selected verse words in installed SWORD dictionaries.")
+                    } else {
+                        LazyColumn(modifier = Modifier.heightIn(max = 340.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(matches) { (word, def) ->
+                                Column {
+                                    Text(word, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    Text(def.take(300), style = MaterialTheme.typography.bodySmall)
+                                }
+                                HorizontalDivider()
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showAutoDictDialog = false }) { Text("Close") }
+                },
+            )
+        }
     }
 }
 
@@ -470,6 +726,9 @@ private fun ReaderTopBar(
     onBack: () -> Unit,
     onBookPicker: () -> Unit,
     onVersionPicker: () -> Unit,
+    onSearch: () -> Unit = {},
+    isNightMode: Boolean = false,
+    onToggleNightMode: () -> Unit = {},
     onSplit: () -> Unit,
     onToggleStrongs: () -> Unit,
     isSpeaking: Boolean = false,
@@ -498,7 +757,7 @@ private fun ReaderTopBar(
                         onClick = onVersionPicker,
                         label = {
                             Text(
-                                moduleName.take(8),
+                                moduleName.take(6),
                                 style = MaterialTheme.typography.labelSmall,
                             )
                         },
@@ -507,20 +766,24 @@ private fun ReaderTopBar(
             }
         },
         actions = {
-            TextButton(onClick = onSplit, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Split") }
-            TextButton(onClick = onToggleStrongs, contentPadding = PaddingValues(horizontal = 4.dp)) {
+            TextButton(onClick = onSearch, contentPadding = PaddingValues(horizontal = 3.dp)) { Text("\uD83D\uDD0D") }
+            TextButton(onClick = onToggleNightMode, contentPadding = PaddingValues(horizontal = 3.dp)) {
+                Text(if (isNightMode) "\u2600" else "\uD83C\uDF19")
+            }
+            TextButton(onClick = onSplit, contentPadding = PaddingValues(horizontal = 3.dp)) { Text("Split") }
+            TextButton(onClick = onToggleStrongs, contentPadding = PaddingValues(horizontal = 3.dp)) {
                 Text(
                     "S#",
                     fontWeight = if (showStrongs) FontWeight.Bold else FontWeight.Normal,
                     color = if (showStrongs) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            TextButton(onClick = onToggleTts, contentPadding = PaddingValues(horizontal = 4.dp)) {
+            TextButton(onClick = onToggleTts, contentPadding = PaddingValues(horizontal = 3.dp)) {
                 Text(if (isSpeaking) "\u23F9" else "\uD83D\uDD0A")
             }
-            TextButton(onClick = onAppearance, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Aa") }
-            TextButton(onClick = onCommentary, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Cm") }
-            TextButton(onClick = onFullscreen, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("\u26F6") }
+            TextButton(onClick = onAppearance, contentPadding = PaddingValues(horizontal = 3.dp)) { Text("Aa") }
+            TextButton(onClick = onCommentary, contentPadding = PaddingValues(horizontal = 3.dp)) { Text("Cm") }
+            TextButton(onClick = onFullscreen, contentPadding = PaddingValues(horizontal = 3.dp)) { Text("\u26F6") }
         },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -534,18 +797,27 @@ private fun ReaderTopBar(
 private fun ChapterContent(
     items: List<ReaderItem>,
     prefs: ReaderPreferences,
+    isInSelectionMode: Boolean = false,
     scrollTargetVerse: Int = 0,
+    onVerseClick: (Int) -> Unit = {},
     onVerseLongClick: (Int) -> Unit,
+    onBadgeClick: (ReaderItem.VerseItemData) -> Unit = {},
     onStrongsClick: (String) -> Unit,
     onMorphClick: (String) -> Unit,
     onNotesClick: (ReaderItem.VerseItemData) -> Unit,
 ) {
     val listState = rememberLazyListState()
+    var highlightedPulseVerse by remember { mutableStateOf(0) }
 
     LaunchedEffect(items, scrollTargetVerse) {
         if (scrollTargetVerse > 0) {
             val targetIdx = items.indexOfFirst { it is ReaderItem.VerseItemData && it.verse.verse == scrollTargetVerse }
-            if (targetIdx >= 0) listState.scrollToItem(targetIdx)
+            if (targetIdx >= 0) {
+                listState.scrollToItem(targetIdx)
+                highlightedPulseVerse = scrollTargetVerse
+                kotlinx.coroutines.delay(1600L)
+                highlightedPulseVerse = 0
+            }
         }
     }
 
@@ -602,7 +874,10 @@ private fun ChapterContent(
                 is ReaderItem.VerseItemData -> EnhancedVerseItem(
                     data = item,
                     prefs = prefs,
+                    isPulsed = highlightedPulseVerse == item.verse.verse,
+                    onClick = { onVerseClick(item.verse.ari) },
                     onLongClick = { onVerseLongClick(item.verse.ari) },
+                    onBadgeClick = { onBadgeClick(item) },
                     onStrongsClick = onStrongsClick,
                     onMorphClick = onMorphClick,
                     onNotesClick = { onNotesClick(item) },
@@ -636,7 +911,10 @@ fun PericopeHeader(title: String, isCanonical: Boolean = false) {
 fun EnhancedVerseItem(
     data: ReaderItem.VerseItemData,
     prefs: ReaderPreferences = ReaderPreferences(),
+    isPulsed: Boolean = false,
+    onClick: () -> Unit = {},
     onLongClick: () -> Unit,
+    onBadgeClick: () -> Unit = {},
     onStrongsClick: (String) -> Unit = {},
     onMorphClick: (String) -> Unit = {},
     onNotesClick: () -> Unit = {},
@@ -645,7 +923,8 @@ fun EnhancedVerseItem(
     val fullVerseHighlight = data.highlights.lastOrNull { it.startOffset == null && it.endOffset == null }
         ?: data.highlights.takeIf { it.isNotEmpty() }?.lastOrNull()?.takeIf { it.startOffset == null }
     val bgColor = when {
-        data.isSelected -> MaterialTheme.colorScheme.secondaryContainer
+        data.isSelected -> prefs.effectiveSelectedVerseBgColor
+        isPulsed -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
         fullVerseHighlight != null -> highlightColorForIndex(fullVerseHighlight.color) ?: Color.Transparent
         data.highlightColor != null && data.highlights.isEmpty() -> highlightColorForIndex(data.highlightColor) ?: Color.Transparent
         else -> Color.Transparent
@@ -655,20 +934,32 @@ fun EnhancedVerseItem(
         modifier = Modifier
             .fillMaxWidth()
             .background(bgColor, RoundedCornerShape(4.dp))
-            .combinedClickable(onClick = {}, onLongClick = onLongClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(vertical = 3.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        if (data.hasBookmark || data.hasNote || data.highlights.size > 1) {
+        if (data.hasBookmark || data.hasNote || data.pinPresets.isNotEmpty() || data.highlights.size > 1) {
             Column(
-                modifier = Modifier.padding(end = 4.dp, top = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier
+                    .padding(end = 5.dp, top = 3.dp)
+                    .clickable(onClick = onBadgeClick),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 if (data.hasBookmark) {
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
                 }
                 if (data.hasNote) {
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.tertiary))
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.tertiary))
+                }
+                data.pinPresets.take(2).forEach { preset ->
+                    val pinColor = when (preset) {
+                        1 -> Color(0xFF1E88E5)
+                        2 -> Color(0xFF43A047)
+                        3 -> Color(0xFFFB8C00)
+                        4 -> Color(0xFF8E24AA)
+                        else -> Color(0xFFE53935)
+                    }
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(pinColor))
                 }
                 if (data.highlights.size > 1) {
                     data.highlights.mapNotNull { highlightColorForIndex(it.color) }.distinct().take(3).forEach { hlColor ->
@@ -691,6 +982,7 @@ fun EnhancedVerseItem(
                     fontSize = prefs.fontSize.sp,
                     lineHeight = (prefs.fontSize * prefs.lineSpacing).sp,
                     fontFamily = prefs.fontOption.toFontFamily(),
+                    fontWeight = if (prefs.boldText) FontWeight.Bold else FontWeight.Normal,
                     textAlign = prefs.textAlign.toCompose(),
                     color = prefs.effectiveTextColor,
                 ),
@@ -769,14 +1061,16 @@ fun formatVerseText(
     }
 
     return buildAnnotatedString {
-        withStyle(
-            SpanStyle(
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                color = verseNumColor,
-            ),
-        ) {
-            append("${verse.verse} ")
+        if (prefs.showVerseNumbers) {
+            withStyle(
+                SpanStyle(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    color = verseNumColor,
+                ),
+            ) {
+                append("${verse.verse} ")
+            }
         }
         val bodyStart = length
 
@@ -871,12 +1165,14 @@ fun formatVerseText(
 
 @Composable
 private fun ChapterNavBar(
+    bookId: Int = 1,
     chapter: Int,
     totalChapters: Int,
     canGoBack: Boolean = false,
     canGoForward: Boolean = false,
     onHistoryBack: () -> Unit = {},
     onHistoryForward: () -> Unit = {},
+    onShowHistoryStack: () -> Unit = {},
     onPrevious: () -> Unit,
     onNext: () -> Unit,
 ) {
@@ -890,13 +1186,23 @@ private fun ChapterNavBar(
                 TextButton(onClick = onHistoryBack, enabled = canGoBack, contentPadding = PaddingValues(horizontal = 6.dp)) {
                     Text("\u21A9")
                 }
-                TextButton(onClick = onPrevious, enabled = chapter > 1, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                TextButton(
+                    onClick = onPrevious,
+                    enabled = chapter > 1 || bookId > 1,
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                ) {
                     Text("\u25C0 Prev")
                 }
             }
-            Text("$chapter / $totalChapters", style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = onShowHistoryStack, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                Text("$chapter / $totalChapters", style = MaterialTheme.typography.bodyMedium)
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onNext, enabled = chapter < totalChapters, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                TextButton(
+                    onClick = onNext,
+                    enabled = chapter < totalChapters || bookId < 66,
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                ) {
                     Text("Next \u25B6")
                 }
                 TextButton(onClick = onHistoryForward, enabled = canGoForward, contentPadding = PaddingValues(horizontal = 6.dp)) {
@@ -915,11 +1221,13 @@ private fun VerseActionsBar(
     onBookmark: () -> Unit,
     onHighlight: (Int) -> Unit,
     onRemoveHighlight: () -> Unit,
+    onSelectRange: () -> Unit = {},
     onHighlightWords: () -> Unit,
     onOpenNoteEditor: () -> Unit,
     onCopy: () -> Unit,
     onShareText: () -> Unit,
     onPin: () -> Unit,
+    onDictionary: () -> Unit = {},
     onViewCommentary: () -> Unit,
     onCompare: () -> Unit,
     onCrossRefs: () -> Unit,
@@ -961,10 +1269,14 @@ private fun VerseActionsBar(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 FilledTonalButton(onClick = onBookmark) { Text("Bookmark") }
+                if (selectedCount >= 2) {
+                    OutlinedButton(onClick = onSelectRange) { Text("Fill Range") }
+                }
                 OutlinedButton(onClick = onCopy) { Text("Copy") }
                 OutlinedButton(onClick = onShareText) { Text("Share") }
                 OutlinedButton(onClick = onOpenNoteEditor) { Text("Note") }
                 OutlinedButton(onClick = onPin) { Text("Pin") }
+                OutlinedButton(onClick = onDictionary) { Text("Dict") }
                 OutlinedButton(onClick = onViewCommentary) { Text("Commentary") }
                 if (selectedCount == 1) {
                     OutlinedButton(onClick = onHighlightWords) { Text("Words") }

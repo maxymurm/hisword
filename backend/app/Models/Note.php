@@ -37,4 +37,9 @@ class Note extends Model
             'vector_clock' => 'array',
         ];
     }
+
+    public function tags(): \Illuminate\Database\Eloquent\Relations\MorphToMany
+    {
+        return $this->morphToMany(Tag::class, 'taggable');
+    }
 }

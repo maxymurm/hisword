@@ -9,6 +9,7 @@ use App\Models\History;
 use App\Models\Note;
 use App\Models\Pin;
 use App\Models\ReadingPlanProgress;
+use App\Models\Tag;
 use App\Models\UserPreference;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -29,6 +30,7 @@ class DataExportController extends BaseApiController
         'highlights' => Highlight::class,
         'notes' => Note::class,
         'pins' => Pin::class,
+        'tags' => Tag::class,
         'history' => History::class,
         'settings' => UserPreference::class,
         'reading_plan_progress' => ReadingPlanProgress::class,

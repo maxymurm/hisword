@@ -16,6 +16,8 @@ class LabelController extends BaseApiController
     {
         $labels = Tag::where('user_id', $request->user()->id)
             ->where('is_deleted', false)
+            ->withCount(['bookmarks', 'notes', 'highlights'])
+            ->orderBy('sort_order')
             ->orderBy('name')
             ->get();
 
@@ -30,6 +32,7 @@ class LabelController extends BaseApiController
             'color'            => ['nullable', 'string', 'max:32'],
             'background_color' => ['nullable'],
             'description'      => ['nullable', 'string', 'max:500'],
+            'sort_order'       => ['sometimes', 'integer'],
         ]);
 
         $name = $validated['name'] ?? $validated['title'];
@@ -40,7 +43,17 @@ class LabelController extends BaseApiController
             'name'        => $name,
             'color'       => $color,
             'description' => $validated['description'] ?? null,
+            'sort_order'  => $validated['sort_order'] ?? 0,
         ]);
+
+        app(\App\Services\SyncService::class)->recordCrudEvent(
+            $request->user(),
+            'tag',
+            $tag->id,
+            \App\Enums\SyncOperation::Create,
+            $tag->toArray(),
+            (string) $request->header('X-Device-Id', 'web-api'),
+        );
 
         return $this->success($tag, 'Label created', 201);
     }
@@ -51,7 +64,7 @@ class LabelController extends BaseApiController
             return $this->error('Label not found', 404);
         }
 
-        return $this->success($label);
+        return $this->success($label->load(['bookmarks', 'notes', 'highlights']));
     }
 
     public function update(Request $request, Tag $label): JsonResponse

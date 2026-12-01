@@ -16,6 +16,16 @@ class UserPreferenceController extends BaseApiController
         'ui_theme_variant' => 'LIGHT',
         'reader_font_size' => 16,
         'reader_paragraph_mode' => false,
+        'font_family' => 'serif',
+        'line_spacing' => 1.6,
+        'continuous_scroll' => true,
+        'show_verse_numbers' => true,
+
+        // Active reading position
+        'active_bible_version_slug' => null,
+        'active_book_id' => 1,
+        'active_chapter' => 1,
+        'active_verse' => 1,
 
         // Reader features
         'reader_show_strongs' => false,

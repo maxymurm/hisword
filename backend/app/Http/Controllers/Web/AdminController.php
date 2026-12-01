@@ -63,7 +63,7 @@ class AdminController extends Controller
 
         $modules = Module::orderByDesc('is_installed')
             ->orderBy('name')
-            ->get(['key', 'name', 'type', 'language', 'is_installed', 'is_bundled', 'size']);
+            ->get(['key', 'name', 'type', 'language', 'is_installed', 'is_bundled', 'file_size', 'install_size']);
 
         return Inertia::render('Admin/Modules', [
             'modules' => $modules,

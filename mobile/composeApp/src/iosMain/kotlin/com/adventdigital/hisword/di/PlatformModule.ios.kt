@@ -45,4 +45,5 @@ actual val platformModule = module {
     single { NetworkMonitor() }
     single { VotdWidgetManager() }
     single { CrashReporter() }
+    single { com.adventdigital.hisword.util.DailyReminderScheduler() }
 }

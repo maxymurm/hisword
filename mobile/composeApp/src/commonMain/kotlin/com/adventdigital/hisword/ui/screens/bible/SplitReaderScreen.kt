@@ -1,44 +1,60 @@
 package com.adventdigital.hisword.ui.screens.bible
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
 import com.adventdigital.hisword.data.repository.SwordBibleReader
 import com.adventdigital.hisword.data.sword.SwordManager
+import com.adventdigital.hisword.data.sword.osis.OsisTextFilter
 import com.adventdigital.hisword.domain.model.Verse
 import com.adventdigital.hisword.domain.repository.BibleReaderFactory
 import com.adventdigital.hisword.domain.repository.BibleVersionRepository
 import com.adventdigital.hisword.domain.repository.ModuleInfo
 import com.adventdigital.hisword.ui.screens.goto.GotoScreen
+import com.adventdigital.hisword.ui.theme.ReaderPreferences
+import com.adventdigital.hisword.ui.theme.ReaderPreferencesStore
 import com.adventdigital.hisword.util.Ari
+import com.adventdigital.hisword.util.PlatformShareManager
+import com.russhwolf.settings.Settings
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
 /**
- * Multi-pane Split & Interleaved Parallel Reader (PR.1 + PS.8):
- * - 2-pane or 3-pane side-by-side Bible + Bible / Bible + Commentary
- * - Interleaved verse-by-verse mode optimized for narrow phone screens
- * - Bidirectional synchronized scrolling across all active panes
+ * Pro Split & Interleaved Parallel Reader (PR.1 + PS.8 + AB.6):
+ * - Draggable split resize handle with persisted proportion (`lastSplitProp`)
+ * - Vertical (Top/Bottom) vs Horizontal (Left/Right) orientation toggle + 1-tap Swap Panes
+ * - 2-pane or 3-pane side-by-side Bible + Bible / Bible + Commentary + Interleaved phone mode
+ * - Full `ReaderPreferences` styling, synchronized scrolling, multi-verse selection,
+ *   and Split Copy/Share (Primary / Secondary / Both).
  */
 class SplitReaderScreen(
     private val bookId: Int = 1,
@@ -53,6 +69,9 @@ class SplitReaderScreen(
         val navigator = LocalNavigator.currentOrThrow
         val viewModel = rememberScreenModel { SplitReaderViewModel() }
         val state by viewModel.state.collectAsState()
+        val prefs by ReaderPreferencesStore.prefs.collectAsState()
+        val shareManager: PlatformShareManager = koinInject()
+        val clipboardManager = LocalClipboardManager.current
 
         val leftListState = rememberLazyListState()
         val rightListState = rememberLazyListState()
@@ -106,9 +125,13 @@ class SplitReaderScreen(
                         TextButton(
                             onClick = {
                                 navigator.push(
-                                    GotoScreen { newBookId, newChapter ->
-                                        viewModel.navigateTo(newBookId, newChapter)
-                                    },
+                                    GotoScreen(
+                                        currentBookId = state.bookId,
+                                        currentChapter = state.chapter,
+                                        onNavigate = { newBookId, newChapter ->
+                                            viewModel.navigateTo(newBookId, newChapter)
+                                        },
+                                    ),
                                 )
                             },
                         ) {
@@ -122,12 +145,20 @@ class SplitReaderScreen(
                         TextButton(onClick = { navigator.pop() }) { Text("Back") }
                     },
                     actions = {
+                        TextButton(onClick = { viewModel.swapPanes() }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                            Text("\u21C4")
+                        }
+                        if (!state.interleaved && state.paneCount == 2) {
+                            TextButton(onClick = { viewModel.toggleVerticalOrientation() }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                                Text(if (state.verticalSplit) "L|R" else "T/B")
+                            }
+                        }
                         TextButton(onClick = { viewModel.toggleInterleaved() }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                            Text(if (state.interleaved) "Split" else "Interleave")
+                            Text(if (state.interleaved) "Split" else "Int")
                         }
                         if (!state.interleaved) {
                             TextButton(onClick = { viewModel.toggleThirdPane() }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                                Text(if (state.paneCount == 3) "2-Pane" else "3-Pane")
+                                Text(if (state.paneCount == 3) "2P" else "3P")
                             }
                             TextButton(onClick = { viewModel.toggleSyncScroll() }, contentPadding = PaddingValues(horizontal = 4.dp)) {
                                 Text(if (state.syncScroll) "Sync" else "Free")
@@ -140,62 +171,201 @@ class SplitReaderScreen(
                 )
             },
             bottomBar = {
-                BottomAppBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TextButton(
-                            onClick = { viewModel.previousChapter() },
-                            enabled = state.chapter > 1 || state.bookId > 1,
-                        ) { Text("\u25C0 Prev") }
-                        Text(
-                            "${state.chapter} / ${BibleReaderViewModel.getBookChapterCount(state.bookId)}",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        TextButton(
-                            onClick = { viewModel.nextChapter() },
-                            enabled = state.chapter < BibleReaderViewModel.getBookChapterCount(state.bookId) || state.bookId < 66,
-                        ) { Text("Next \u25B6") }
+                if (state.selectedVerses.isNotEmpty()) {
+                    Surface(tonalElevation = 6.dp) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "${state.selectedVerses.size} verse(s) selected",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                TextButton(onClick = { viewModel.clearSelection() }) { Text("Clear") }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        val txt = viewModel.formatSelected(includePrimary = true, includeSecondary = false)
+                                        clipboardManager.setText(AnnotatedString(txt))
+                                        viewModel.clearSelection()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp),
+                                ) { Text("Copy 1st") }
+                                FilledTonalButton(
+                                    onClick = {
+                                        val txt = viewModel.formatSelected(includePrimary = false, includeSecondary = true)
+                                        clipboardManager.setText(AnnotatedString(txt))
+                                        viewModel.clearSelection()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp),
+                                ) { Text("Copy 2nd") }
+                                Button(
+                                    onClick = {
+                                        val txt = viewModel.formatSelected(includePrimary = true, includeSecondary = true)
+                                        clipboardManager.setText(AnnotatedString(txt))
+                                        viewModel.clearSelection()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp),
+                                ) { Text("Copy Both") }
+                                OutlinedButton(
+                                    onClick = {
+                                        val txt = viewModel.formatSelected(includePrimary = true, includeSecondary = true)
+                                        shareManager.shareText(txt, "${BibleReaderViewModel.getBookName(state.bookId)} ${state.chapter}")
+                                        viewModel.clearSelection()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp),
+                                ) { Text("Share") }
+                            }
+                        }
+                    }
+                } else {
+                    BottomAppBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(
+                                onClick = { viewModel.previousChapter() },
+                                enabled = state.chapter > 1 || state.bookId > 1,
+                            ) { Text("\u25C0 Prev") }
+                            Text(
+                                "${state.chapter} / ${BibleReaderViewModel.getBookChapterCount(state.bookId)}",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            TextButton(
+                                onClick = { viewModel.nextChapter() },
+                                enabled = state.chapter < BibleReaderViewModel.getBookChapterCount(state.bookId) || state.bookId < 66,
+                            ) { Text("Next \u25B6") }
+                        }
                     }
                 }
             },
         ) { padding ->
             if (state.interleaved) {
                 InterleavedParallelView(
-                    modifier = Modifier.padding(padding).fillMaxSize(),
+                    modifier = Modifier.padding(padding).fillMaxSize().background(prefs.effectiveBgColor),
                     state = state,
+                    prefs = prefs,
+                    onToggleVerse = { viewModel.toggleVerseSelection(it) },
                 )
-            } else {
-                Row(modifier = Modifier.padding(padding).fillMaxSize()) {
-                    SplitPane(
-                        modifier = Modifier.weight(1f),
-                        listState = leftListState,
-                        verses = state.leftVerses,
-                        moduleName = state.leftModuleName,
-                        modules = state.modules,
-                        onModuleSelect = { viewModel.selectLeftModule(it) },
-                    )
-                    VerticalDivider()
-                    SplitPane(
-                        modifier = Modifier.weight(1f),
-                        listState = rightListState,
-                        verses = state.rightVerses,
-                        moduleName = state.rightModuleName,
-                        modules = state.modules + state.commentaryModules,
-                        onModuleSelect = { viewModel.selectRightModule(it) },
-                    )
-                    if (state.paneCount >= 3) {
-                        VerticalDivider()
+            } else if (state.verticalSplit && state.paneCount == 2) {
+                BoxWithConstraints(modifier = Modifier.padding(padding).fillMaxSize().background(prefs.effectiveBgColor)) {
+                    val totalPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+                    Column(modifier = Modifier.fillMaxSize()) {
                         SplitPane(
-                            modifier = Modifier.weight(1f),
-                            listState = thirdListState,
-                            verses = state.thirdVerses,
-                            moduleName = state.thirdModuleName,
-                            modules = state.modules + state.commentaryModules,
-                            onModuleSelect = { viewModel.selectThirdModule(it) },
+                            modifier = Modifier.fillMaxWidth().weight(state.splitRatio),
+                            listState = leftListState,
+                            verses = state.leftVerses,
+                            selectedVerses = state.selectedVerses,
+                            prefs = prefs,
+                            moduleName = state.leftModuleName,
+                            modules = state.modules,
+                            onModuleSelect = { viewModel.selectLeftModule(it) },
+                            onToggleVerse = { viewModel.toggleVerseSelection(it) },
                         )
+                        // Draggable horizontal split handle
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(16.dp)
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .pointerInput(totalPx) {
+                                    detectDragGestures { change, dragAmount ->
+                                        change.consume()
+                                        viewModel.adjustSplitRatio(dragAmount.y / totalPx)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                Modifier
+                                    .width(42.dp)
+                                    .height(4.dp)
+                                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)),
+                            )
+                        }
+                        SplitPane(
+                            modifier = Modifier.fillMaxWidth().weight(1f - state.splitRatio),
+                            listState = rightListState,
+                            verses = state.rightVerses,
+                            selectedVerses = state.selectedVerses,
+                            prefs = prefs,
+                            moduleName = state.rightModuleName,
+                            modules = state.modules + state.commentaryModules,
+                            onModuleSelect = { viewModel.selectRightModule(it) },
+                            onToggleVerse = { viewModel.toggleVerseSelection(it) },
+                        )
+                    }
+                }
+            } else {
+                BoxWithConstraints(modifier = Modifier.padding(padding).fillMaxSize().background(prefs.effectiveBgColor)) {
+                    val totalPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        SplitPane(
+                            modifier = Modifier.weight(if (state.paneCount == 2) state.splitRatio else 1f),
+                            listState = leftListState,
+                            verses = state.leftVerses,
+                            selectedVerses = state.selectedVerses,
+                            prefs = prefs,
+                            moduleName = state.leftModuleName,
+                            modules = state.modules,
+                            onModuleSelect = { viewModel.selectLeftModule(it) },
+                            onToggleVerse = { viewModel.toggleVerseSelection(it) },
+                        )
+                        if (state.paneCount == 2) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .width(14.dp)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .pointerInput(totalPx) {
+                                        detectDragGestures { change, dragAmount ->
+                                            change.consume()
+                                            viewModel.adjustSplitRatio(dragAmount.x / totalPx)
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    Modifier
+                                        .width(4.dp)
+                                        .height(42.dp)
+                                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)),
+                                )
+                            }
+                        } else {
+                            VerticalDivider()
+                        }
+                        SplitPane(
+                            modifier = Modifier.weight(if (state.paneCount == 2) (1f - state.splitRatio) else 1f),
+                            listState = rightListState,
+                            verses = state.rightVerses,
+                            selectedVerses = state.selectedVerses,
+                            prefs = prefs,
+                            moduleName = state.rightModuleName,
+                            modules = state.modules + state.commentaryModules,
+                            onModuleSelect = { viewModel.selectRightModule(it) },
+                            onToggleVerse = { viewModel.toggleVerseSelection(it) },
+                        )
+                        if (state.paneCount >= 3) {
+                            VerticalDivider()
+                            SplitPane(
+                                modifier = Modifier.weight(1f),
+                                listState = thirdListState,
+                                verses = state.thirdVerses,
+                                selectedVerses = state.selectedVerses,
+                                prefs = prefs,
+                                moduleName = state.thirdModuleName,
+                                modules = state.modules + state.commentaryModules,
+                                onModuleSelect = { viewModel.selectThirdModule(it) },
+                                onToggleVerse = { viewModel.toggleVerseSelection(it) },
+                            )
+                        }
                     }
                 }
             }
@@ -207,6 +377,8 @@ class SplitReaderScreen(
 private fun InterleavedParallelView(
     modifier: Modifier,
     state: SplitState,
+    prefs: ReaderPreferences,
+    onToggleVerse: (Int) -> Unit,
 ) {
     val rightByVerse = remember(state.rightVerses) { state.rightVerses.associateBy { it.verse } }
     val thirdByVerse = remember(state.thirdVerses) { state.thirdVerses.associateBy { it.verse } }
@@ -219,15 +391,28 @@ private fun InterleavedParallelView(
         items(state.leftVerses, key = { it.ari }) { left ->
             val right = rightByVerse[left.verse]
             val third = if (state.paneCount >= 3) thirdByVerse[left.verse] else null
-            Card(modifier = Modifier.fillMaxWidth()) {
+            val isSelected = left.verse in state.selectedVerses
+            Card(
+                modifier = Modifier.fillMaxWidth().clickable { onToggleVerse(left.verse) },
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isSelected) prefs.effectiveSelectedVerseBgColor else MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+            ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         "${state.leftModuleKey.uppercase()} · v.${left.verse}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = prefs.effectiveVerseNumColor,
                     )
-                    Text(left.textWithoutFormatting ?: left.text, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        left.textWithoutFormatting ?: OsisTextFilter.stripMarkup(left.text),
+                        fontSize = prefs.fontSize.sp,
+                        lineHeight = (prefs.fontSize * prefs.lineSpacing).sp,
+                        fontFamily = prefs.fontOption.toFontFamily(),
+                        fontWeight = if (prefs.boldText) FontWeight.Bold else FontWeight.Normal,
+                        color = prefs.effectiveTextColor,
+                    )
 
                     if (right != null) {
                         HorizontalDivider()
@@ -237,7 +422,13 @@ private fun InterleavedParallelView(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.secondary,
                         )
-                        Text(right.textWithoutFormatting ?: right.text, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            right.textWithoutFormatting ?: OsisTextFilter.stripMarkup(right.text),
+                            fontSize = prefs.fontSize.sp,
+                            lineHeight = (prefs.fontSize * prefs.lineSpacing).sp,
+                            fontFamily = prefs.fontOption.toFontFamily(),
+                            color = prefs.effectiveTextColor,
+                        )
                     }
 
                     if (third != null) {
@@ -248,7 +439,13 @@ private fun InterleavedParallelView(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.tertiary,
                         )
-                        Text(third.textWithoutFormatting ?: third.text, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            third.textWithoutFormatting ?: OsisTextFilter.stripMarkup(third.text),
+                            fontSize = prefs.fontSize.sp,
+                            lineHeight = (prefs.fontSize * prefs.lineSpacing).sp,
+                            fontFamily = prefs.fontOption.toFontFamily(),
+                            color = prefs.effectiveTextColor,
+                        )
                     }
                 }
             }
@@ -261,16 +458,19 @@ private fun SplitPane(
     modifier: Modifier,
     listState: LazyListState,
     verses: List<Verse>,
+    selectedVerses: Set<Int>,
+    prefs: ReaderPreferences,
     moduleName: String,
     modules: List<ModuleInfo>,
     onModuleSelect: (ModuleInfo) -> Unit,
+    onToggleVerse: (Int) -> Unit,
 ) {
     var showPicker by remember { mutableStateOf(false) }
 
     Column(modifier = modifier) {
         AssistChip(
             onClick = { showPicker = !showPicker },
-            label = { Text(moduleName.ifEmpty { "Select" }.take(14)) },
+            label = { Text(moduleName.ifEmpty { "Select" }.take(16)) },
             modifier = Modifier.padding(6.dp),
         )
 
@@ -298,15 +498,34 @@ private fun SplitPane(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
         ) {
             items(verses, key = { it.ari }) { verse ->
-                val text = verse.textWithoutFormatting ?: verse.text
-                Row(modifier = Modifier.padding(vertical = 3.dp)) {
+                val isSelected = verse.verse in selectedVerses
+                val text = verse.textWithoutFormatting ?: OsisTextFilter.stripMarkup(verse.text)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            if (isSelected) prefs.effectiveSelectedVerseBgColor else Color.Transparent,
+                            RoundedCornerShape(4.dp),
+                        )
+                        .clickable { onToggleVerse(verse.verse) }
+                        .padding(vertical = 3.dp, horizontal = 4.dp),
+                ) {
+                    if (prefs.showVerseNumbers) {
+                        Text(
+                            text = if (verse.verse == 0) "Intro " else "${verse.verse} ",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = prefs.effectiveVerseNumColor,
+                        )
+                    }
                     Text(
-                        text = if (verse.verse == 0) "Intro " else "${verse.verse} ",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
+                        text = text,
+                        fontSize = (prefs.fontSize - 1).coerceAtLeast(11).sp,
+                        lineHeight = ((prefs.fontSize - 1).coerceAtLeast(11) * prefs.lineSpacing).sp,
+                        fontFamily = prefs.fontOption.toFontFamily(),
+                        fontWeight = if (prefs.boldText) FontWeight.Bold else FontWeight.Normal,
+                        color = prefs.effectiveTextColor,
                     )
-                    Text(text, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -319,6 +538,9 @@ data class SplitState(
     val syncScroll: Boolean = true,
     val paneCount: Int = 2,
     val interleaved: Boolean = false,
+    val verticalSplit: Boolean = false,
+    val splitRatio: Float = 0.5f,
+    val selectedVerses: Set<Int> = emptySet(),
     val leftModuleKey: String = "",
     val leftModuleName: String = "",
     val leftEngine: String = "sword",
@@ -339,12 +561,22 @@ class SplitReaderViewModel : ScreenModel, KoinComponent {
     private val readerFactory: BibleReaderFactory by inject()
     private val versionRepo: BibleVersionRepository by inject()
     private val swordManager: SwordManager by inject()
+    private val settings: Settings by inject()
 
     private val _state = MutableStateFlow(SplitState())
     val state: StateFlow<SplitState> = _state.asStateFlow()
 
     fun init(bookId: Int, chapter: Int, paneCount: Int = 2, interleaved: Boolean = false) {
-        _state.value = _state.value.copy(bookId = bookId, chapter = chapter, paneCount = paneCount, interleaved = interleaved)
+        val savedRatio = settings.getFloat("split_reader_ratio", 0.5f).coerceIn(0.25f, 0.75f)
+        val savedVertical = settings.getBoolean("split_reader_vertical", false)
+        _state.value = _state.value.copy(
+            bookId = bookId,
+            chapter = chapter,
+            paneCount = paneCount,
+            interleaved = interleaved,
+            splitRatio = savedRatio,
+            verticalSplit = savedVertical,
+        )
         screenModelScope.launch {
             versionRepo.refreshModules()
             val coms = swordManager.getCommentaryModules().map { (key, cfg) ->
@@ -382,6 +614,67 @@ class SplitReaderViewModel : ScreenModel, KoinComponent {
         }
     }
 
+    fun adjustSplitRatio(delta: Float) {
+        val next = (_state.value.splitRatio + delta).coerceIn(0.25f, 0.75f)
+        settings.putFloat("split_reader_ratio", next)
+        _state.value = _state.value.copy(splitRatio = next)
+    }
+
+    fun toggleVerticalOrientation() {
+        val next = !_state.value.verticalSplit
+        settings.putBoolean("split_reader_vertical", next)
+        _state.value = _state.value.copy(verticalSplit = next)
+    }
+
+    fun swapPanes() {
+        val s = _state.value
+        _state.value = s.copy(
+            leftModuleKey = s.rightModuleKey,
+            leftModuleName = s.rightModuleName,
+            leftEngine = s.rightEngine,
+            leftVerses = s.rightVerses,
+            rightModuleKey = s.leftModuleKey,
+            rightModuleName = s.leftModuleName,
+            rightEngine = s.leftEngine,
+            rightVerses = s.leftVerses,
+        )
+    }
+
+    fun toggleVerseSelection(verseNum: Int) {
+        val cur = _state.value.selectedVerses.toMutableSet()
+        if (verseNum in cur) cur.remove(verseNum) else cur.add(verseNum)
+        _state.value = _state.value.copy(selectedVerses = cur)
+    }
+
+    fun clearSelection() {
+        _state.value = _state.value.copy(selectedVerses = emptySet())
+    }
+
+    fun formatSelected(includePrimary: Boolean, includeSecondary: Boolean): String {
+        val s = _state.value
+        val nums = s.selectedVerses.sorted()
+        if (nums.isEmpty()) return ""
+        val leftMap = s.leftVerses.associateBy { it.verse }
+        val rightMap = s.rightVerses.associateBy { it.verse }
+        val bookName = BibleReaderViewModel.getBookName(s.bookId)
+        val rangeLabel = if (nums.size == 1) "${nums.first()}" else "${nums.first()}-${nums.last()}"
+        val blocks = mutableListOf<String>()
+
+        if (includePrimary) {
+            val txt = nums.mapNotNull { v ->
+                leftMap[v]?.let { "${if (nums.size > 1) "$v " else ""}${it.textWithoutFormatting ?: OsisTextFilter.stripMarkup(it.text)}" }
+            }.joinToString("\n")
+            if (txt.isNotBlank()) blocks.add("$txt\n\u2014 $bookName ${s.chapter}:$rangeLabel (${s.leftModuleName})")
+        }
+        if (includeSecondary) {
+            val txt = nums.mapNotNull { v ->
+                rightMap[v]?.let { "${if (nums.size > 1) "$v " else ""}${it.textWithoutFormatting ?: OsisTextFilter.stripMarkup(it.text)}" }
+            }.joinToString("\n")
+            if (txt.isNotBlank()) blocks.add("$txt\n\u2014 $bookName ${s.chapter}:$rangeLabel (${s.rightModuleName})")
+        }
+        return blocks.joinToString("\n\n")
+    }
+
     fun toggleSyncScroll() {
         _state.value = _state.value.copy(syncScroll = !_state.value.syncScroll)
     }
@@ -399,7 +692,7 @@ class SplitReaderViewModel : ScreenModel, KoinComponent {
     }
 
     fun navigateTo(bookId: Int, chapter: Int) {
-        _state.value = _state.value.copy(bookId = bookId, chapter = chapter)
+        _state.value = _state.value.copy(bookId = bookId, chapter = chapter, selectedVerses = emptySet())
         reloadAllPanes()
     }
 

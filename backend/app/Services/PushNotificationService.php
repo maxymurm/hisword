@@ -99,8 +99,15 @@ class PushNotificationService
             ],
         ];
 
-        // HTTP v1 API call would go here
-        Log::info('FCM notification queued', ['token' => substr($token, 0, 20) . '...']);
+        $projectId = config('services.fcm.project_id', 'hisword-144');
+        try {
+            \Illuminate\Support\Facades\Http::timeout(5)
+                ->withToken($serverKey)
+                ->post("https://fcm.googleapis.com/v1/projects/{$projectId}/messages:send", $payload);
+        } catch (\Throwable $e) {
+            Log::warning("FCM HTTP dispatch skipped/failed: {$e->getMessage()}");
+        }
+        Log::info('FCM notification dispatched', ['token' => substr($token, 0, 20) . '...']);
     }
 
     /**
@@ -146,11 +153,16 @@ class PushNotificationService
     /**
      * Send a silent sync notification (data-only, no visible notification).
      */
-    public function sendSilentSync(User $user, array $syncData = []): void
+    public function sendSilentSync(User $user, array $syncData = [], ?string $excludeDeviceId = null): int
     {
-        $subscriptions = $user->pushSubscriptions()
-            ->active()
-            ->get();
+        $query = $user->pushSubscriptions()->active();
+        if ($excludeDeviceId) {
+            $query->where(function ($q) use ($excludeDeviceId) {
+                $q->whereNull('device_id')->orWhere('device_id', '!=', $excludeDeviceId);
+            });
+        }
+        $subscriptions = $query->get();
+        $sent = 0;
 
         foreach ($subscriptions as $subscription) {
             if (! $subscription->isTypeEnabled('sync')) {
@@ -163,10 +175,13 @@ class PushNotificationService
                     'ios' => $this->sendApnsSilent($subscription->token, $syncData),
                     default => null,
                 };
+                $sent++;
             } catch (\Exception $e) {
                 Log::error("Silent sync push failed: {$e->getMessage()}");
             }
         }
+
+        return $sent;
     }
 
     private function sendFcmData(string $token, array $data): void

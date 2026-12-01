@@ -19,13 +19,16 @@ class Device extends Model
         'name',
         'push_token',
         'last_sync_at',
+        'last_active_at',
         'app_version',
+        'os_version',
     ];
 
     protected function casts(): array
     {
         return [
             'last_sync_at' => 'datetime',
+            'last_active_at' => 'datetime',
         ];
     }
 

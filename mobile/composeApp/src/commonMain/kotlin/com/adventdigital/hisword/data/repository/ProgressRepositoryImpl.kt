@@ -2,22 +2,26 @@ package com.adventdigital.hisword.data.repository
 
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
-import kotlinx.datetime.Clock
 import com.adventdigital.hisword.data.local.AndroidBibleDatabase
 import com.adventdigital.hisword.data.remote.ApiService
 import com.adventdigital.hisword.domain.model.ProgressMark
 import com.adventdigital.hisword.domain.model.ProgressMarkHistory
 import com.adventdigital.hisword.domain.repository.ProgressRepository
 import com.benasher44.uuid.uuid4
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.datetime.Clock
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 class ProgressRepositoryImpl(
     private val db: AndroidBibleDatabase,
     private val api: ApiService,
 ) : ProgressRepository {
+
+    private val syncJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     override fun getProgressMarks(): Flow<List<ProgressMark>> {
         return db.markerQueries.getAllProgressMarks().asFlow().mapToList(Dispatchers.IO).map { rows ->
@@ -34,13 +38,11 @@ class ProgressRepositoryImpl(
         val existing = getProgressMark(progressMark.preset)
 
         if (existing != null) {
-            // Record history
             db.markerQueries.insertProgressMarkHistory(
                 progress_mark_id = existing.id,
                 ari = existing.ari.toLong(),
                 created_at = now,
             )
-            // Update
             db.markerQueries.updateProgressMark(
                 ari = progressMark.ari.toLong(),
                 caption = progressMark.caption,
@@ -48,14 +50,21 @@ class ProgressRepositoryImpl(
                 updated_at = now,
                 id = existing.id,
             )
-            return existing.copy(ari = progressMark.ari, caption = progressMark.caption, modifyTime = now)
+            val updated = existing.copy(
+                ari = progressMark.ari,
+                caption = progressMark.caption,
+                modifyTime = now,
+                updatedAt = now,
+            )
+            enqueueSync(updated.gid, "update", syncJson.encodeToString(updated))
+            return updated
         } else {
-            val gid = uuid4().toString()
+            val gid = progressMark.gid.ifBlank { uuid4().toString() }
             db.markerQueries.insertProgressMark(
                 id = null,
                 gid = gid,
                 server_id = null,
-                user_id = null,
+                user_id = progressMark.userId,
                 preset = progressMark.preset.toLong(),
                 ari = progressMark.ari.toLong(),
                 caption = progressMark.caption,
@@ -64,12 +73,25 @@ class ProgressRepositoryImpl(
                 created_at = now,
                 updated_at = now,
             )
-            return progressMark.copy(gid = gid, modifyTime = now, createdAt = now)
+            val insertedId = db.markerQueries.lastInsertRowId().executeAsOne()
+            val created = progressMark.copy(
+                id = insertedId,
+                gid = gid,
+                modifyTime = now,
+                createdAt = now,
+                updatedAt = now,
+            )
+            enqueueSync(gid, "create", syncJson.encodeToString(created))
+            return created
         }
     }
 
     override suspend fun deleteProgressMark(id: Long) {
+        val existing = db.markerQueries.getAllProgressMarks().executeAsList().firstOrNull { it.id == id }
         db.markerQueries.deleteProgressMark(id)
+        if (existing != null) {
+            enqueueSync(existing.gid, "delete", syncJson.encodeToString(existing.toProgressMark()))
+        }
     }
 
     override fun getHistory(progressMarkId: Long): Flow<List<ProgressMarkHistory>> {
@@ -83,6 +105,16 @@ class ProgressRepositoryImpl(
                 )
             }
         }
+    }
+
+    private fun enqueueSync(gid: String, action: String, payloadJson: String) {
+        db.syncQueries.insertSyncQueueItem(
+            entity_type = "progress_mark",
+            entity_id = gid,
+            action = action,
+            payload = payloadJson,
+            created_at = Clock.System.now().toString(),
+        )
     }
 }
 

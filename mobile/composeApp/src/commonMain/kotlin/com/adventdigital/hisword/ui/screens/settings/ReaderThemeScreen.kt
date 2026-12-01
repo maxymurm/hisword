@@ -53,6 +53,7 @@ class ReaderThemeScreen(
             ReaderPreferencesStore.save(settings, next, if (perModuleEnabled) moduleKey else null)
         }
 
+        var rgbPickerTarget by remember { mutableStateOf<String?>(null) }
         val customColorSwatches = listOf(
             0xFFF8FAF0, 0xFFF5ECD7, 0xFFFFFFFF, 0xFF1A1C19, 0xFF000000, 0xFF0F172A, 0xFF0D1F17, 0xFF2D1B2E,
         )
@@ -194,6 +195,25 @@ class ReaderThemeScreen(
                             )
                         }
                     }
+                    Spacer(Modifier.height(6.dp))
+                    Text("Custom RGB Color Pickers (Day & Night)", style = MaterialTheme.typography.labelSmall)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 4.dp)) {
+                        val targets = listOf(
+                            "day_bg" to "Day BG",
+                            "day_text" to "Day Text",
+                            "day_vnum" to "Verse #",
+                            "day_red" to "Red Letter",
+                            "sel_bg" to "Selected BG",
+                            "night_bg" to "Night BG",
+                            "night_text" to "Night Text",
+                        )
+                        items(targets) { (key, label) ->
+                            OutlinedButton(
+                                onClick = { rgbPickerTarget = key },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            ) { Text(label, style = MaterialTheme.typography.labelSmall) }
+                        }
+                    }
                 }
 
                 // Typography Controls
@@ -254,8 +274,38 @@ class ReaderThemeScreen(
                     Text("SWORD Display & Reading Mode", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
 
+                item { ToggleRow("Bold Text", "Render scripture body in bold weight", prefs.boldText) { v -> update { it.copy(boldText = v) } } }
+                item { ToggleRow("Show Verse Numbers", "Hide for distraction-free reading", prefs.showVerseNumbers) { v -> update { it.copy(showVerseNumbers = v) } } }
+                item { ToggleRow("Bottom Reader Toolbar", "Move navigation controls closer to thumb", prefs.bottomToolbar) { v -> update { it.copy(bottomToolbar = v) } } }
                 item { ToggleRow("Paragraph Mode", "Flow verses into continuous paragraphs", prefs.paragraphMode) { v -> update { it.copy(paragraphMode = v) } } }
                 item { ToggleRow("Keep Screen On", "Prevent screen auto-sleep while reading", prefs.keepScreenOn) { v -> update { it.copy(keepScreenOn = v) } } }
+                item { ToggleRow("Auto-Dictionary Mode", "Analyze selected verses against installed dictionaries", prefs.autoDictionaryAnalyze) { v -> update { it.copy(autoDictionaryAnalyze = v) } } }
+                item { ToggleRow("Alphabetical Book Sort", "Sort books A–Z in Goto and Search filters", prefs.alphabeticBookSort) { v -> update { it.copy(alphabeticBookSort = v) } } }
+                item { ToggleRow("Tap to Edit Note", "Tap note text to begin editing immediately", prefs.tapToEditNote) { v -> update { it.copy(tapToEditNote = v) } } }
+
+                // Copy & Share Defaults + Hardware Keys (AndroidBible settings_copy_share & settings_usage)
+                item {
+                    HorizontalDivider()
+                    Spacer(Modifier.height(8.dp))
+                    Text("Copy, Share & Hardware Keys", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                item { ToggleRow("Copy with Verse Numbers", "Include verse numbers on multi-verse copy/share", prefs.copyWithVerseNumbers) { v -> update { it.copy(copyWithVerseNumbers = v) } } }
+                item { ToggleRow("Copy with Version Name", "Append translation name (e.g. KJV)", prefs.copyWithVersionName) { v -> update { it.copy(copyWithVersionName = v) } } }
+                item { ToggleRow("Copy with Share URL", "Append hisword.app deep-link URL", prefs.copyWithShareUrl) { v -> update { it.copy(copyWithShareUrl = v) } } }
+                item {
+                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                        Text("Volume Button Navigation", style = MaterialTheme.typography.labelMedium)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+                            items(VolumeNavMode.entries) { mode ->
+                                FilterChip(
+                                    selected = prefs.volumeButtonNavigation == mode,
+                                    onClick = { update { it.copy(volumeButtonNavigation = mode) } },
+                                    label = { Text(mode.label) },
+                                )
+                            }
+                        }
+                    }
+                }
                 item { ToggleRow("Red Letters", "Highlight Words of Christ in red", prefs.showRedLetter) { v -> update { it.copy(showRedLetter = v) } } }
                 item { ToggleRow("Strong's Numbers", "Show clickable H/G lexical numbers", prefs.showStrongs) { v -> update { it.copy(showStrongs = v) } } }
                 item { ToggleRow("Morphology Codes", "Show clickable Robinson/OSHM grammar tags", prefs.showMorph) { v -> update { it.copy(showMorph = v) } } }
@@ -308,7 +358,81 @@ class ReaderThemeScreen(
                 }
             }
         }
+
+        rgbPickerTarget?.let { target ->
+            val initialArgb = when (target) {
+                "day_bg" -> prefs.customBgArgb
+                "day_text" -> prefs.customTextArgb
+                "day_vnum" -> prefs.customVerseNumArgb
+                "day_red" -> prefs.customRedLetterArgb
+                "sel_bg" -> prefs.customSelectedVerseBgArgb
+                "night_bg" -> prefs.nightBgArgb
+                else -> prefs.nightTextArgb
+            }
+            RgbColorPickerDialog(
+                title = "Pick Custom Color",
+                initialArgb = initialArgb,
+                onApply = { chosen ->
+                    update { p ->
+                        when (target) {
+                            "day_bg" -> p.copy(useCustomColors = true, customBgArgb = chosen)
+                            "day_text" -> p.copy(useCustomColors = true, customTextArgb = chosen)
+                            "day_vnum" -> p.copy(useCustomColors = true, customVerseNumArgb = chosen)
+                            "day_red" -> p.copy(useCustomColors = true, customRedLetterArgb = chosen)
+                            "sel_bg" -> p.copy(customSelectedVerseBgArgb = chosen)
+                            "night_bg" -> p.copy(useCustomColors = true, nightBgArgb = chosen)
+                            else -> p.copy(useCustomColors = true, nightTextArgb = chosen)
+                        }
+                    }
+                    rgbPickerTarget = null
+                },
+                onDismiss = { rgbPickerTarget = null },
+            )
+        }
     }
+}
+
+@Composable
+fun RgbColorPickerDialog(
+    title: String,
+    initialArgb: Long,
+    onApply: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var r by remember { mutableStateOf(((initialArgb shr 16) and 0xFF).toFloat()) }
+    var g by remember { mutableStateOf(((initialArgb shr 8) and 0xFF).toFloat()) }
+    var b by remember { mutableStateOf((initialArgb and 0xFF).toFloat()) }
+    val alpha = ((initialArgb shr 24) and 0xFF).let { if (it == 0L) 0xFFL else it }
+    val previewArgb = (alpha shl 24) or (r.toLong() shl 16) or (g.toLong() shl 8) or b.toLong()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(previewArgb))
+                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp)),
+                )
+                Text("Red: ${r.toInt()}", style = MaterialTheme.typography.labelSmall)
+                Slider(value = r, onValueChange = { r = it }, valueRange = 0f..255f)
+                Text("Green: ${g.toInt()}", style = MaterialTheme.typography.labelSmall)
+                Slider(value = g, onValueChange = { g = it }, valueRange = 0f..255f)
+                Text("Blue: ${b.toInt()}", style = MaterialTheme.typography.labelSmall)
+                Slider(value = b, onValueChange = { b = it }, valueRange = 0f..255f)
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onApply(previewArgb) }) { Text("Apply") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
 }
 
 @Composable

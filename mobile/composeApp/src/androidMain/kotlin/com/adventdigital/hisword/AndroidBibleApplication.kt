@@ -53,11 +53,16 @@ class AndroidBibleApplication : Application() {
         val initializer: SwordModuleInitializer = get()
         val swordManager: SwordManager = get()
         val syncScheduler: BackgroundSyncScheduler = get()
+        val syncManager: com.adventdigital.hisword.data.sync.SyncManager = get()
+        val authRepo: com.adventdigital.hisword.domain.repository.AuthRepository = get()
         val votdWidgetManager: VotdWidgetManager = get()
 
         appScope.launch {
             if (initializer.initializeModules()) {
                 swordManager.loadModules()
+            }
+            if (!authRepo.getToken().isNullOrBlank()) {
+                syncManager.start()
             }
         }
 

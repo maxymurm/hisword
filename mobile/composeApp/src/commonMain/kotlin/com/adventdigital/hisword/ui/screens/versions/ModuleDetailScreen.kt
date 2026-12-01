@@ -13,6 +13,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import com.russhwolf.settings.Settings
 import com.adventdigital.hisword.data.sword.SwordManager
 import com.adventdigital.hisword.data.sword.SwordModuleConfig
+import com.adventdigital.hisword.util.PlatformShareManager
 import org.koin.compose.koinInject
 
 /**
@@ -31,6 +32,7 @@ class ModuleDetailScreen(
         val navigator = LocalNavigator.currentOrThrow
         val swordManager: SwordManager = koinInject()
         val settings: Settings = koinInject()
+        val shareManager: PlatformShareManager = koinInject()
 
         val config = remember(moduleKey) { swordManager.getModules()[moduleKey.lowercase()] }
         var cipherInput by remember { mutableStateOf(settings.getString("cipher_key_${moduleKey.lowercase()}", "")) }
@@ -88,6 +90,24 @@ class ModuleDetailScreen(
                     title = { Text(config?.moduleName ?: moduleKey) },
                     navigationIcon = {
                         TextButton(onClick = { navigator.pop() }) { Text("\u2190") }
+                    },
+                    actions = {
+                        if (config != null) {
+                            TextButton(onClick = {
+                                val summary = buildString {
+                                    appendLine("${config.description.ifBlank { config.moduleName }} (${config.moduleName})")
+                                    appendLine("Language: ${config.language} · Driver: ${config.modDrv}")
+                                    appendLine("Version: ${config.rawEntries["version"] ?: "1.0"} · Versification: ${config.rawEntries["versification"] ?: "KJV"}")
+                                    config.rawEntries["distributionlicense"]?.let { appendLine("License: $it") }
+                                    config.rawEntries["copyright"]?.let { appendLine("Copyright: $it") }
+                                    if (rtfDecodedAbout.isNotBlank()) {
+                                        appendLine()
+                                        append(rtfDecodedAbout.take(500))
+                                    }
+                                }
+                                shareManager.shareText(summary, "SWORD Module: ${config.moduleName}")
+                            }) { Text("Share") }
+                        }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,

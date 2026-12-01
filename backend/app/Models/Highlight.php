@@ -17,6 +17,7 @@ class Highlight extends Model
         'book_osis_id',
         'chapter_number',
         'verse_number',
+        'verse_end',
         'color',
         'module_key',
         'text_range_start',
@@ -30,11 +31,17 @@ class Highlight extends Model
         return [
             'chapter_number' => 'integer',
             'verse_number' => 'integer',
+            'verse_end' => 'integer',
             'color' => HighlightColor::class,
             'text_range_start' => 'integer',
             'text_range_end' => 'integer',
             'is_deleted' => 'boolean',
             'vector_clock' => 'array',
         ];
+    }
+
+    public function tags(): \Illuminate\Database\Eloquent\Relations\MorphToMany
+    {
+        return $this->morphToMany(Tag::class, 'taggable');
     }
 }

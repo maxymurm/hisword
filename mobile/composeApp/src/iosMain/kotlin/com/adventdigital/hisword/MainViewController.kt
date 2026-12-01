@@ -7,12 +7,16 @@ import com.adventdigital.hisword.util.DeepLinkHandler
 fun MainViewController() = ComposeUIViewController { App() }
 
 /**
- * Called from Swift AppDelegate / SceneDelegate when a deep link URL is received.
- * Usage in Swift:
- *   MainViewControllerKt.handleDeepLink(url: url.absoluteString)
+ * Forward incoming iOS custom scheme or Universal Link URLs into [DeepLinkHandler].
  */
 fun handleDeepLink(url: String) {
-    if (url.startsWith("bible://")) {
+    val lower = url.lowercase()
+    if (lower.startsWith("bible://") ||
+        lower.startsWith("sword://") ||
+        lower.startsWith("hisword://") ||
+        lower.startsWith("https://") ||
+        lower.startsWith("http://")
+    ) {
         DeepLinkHandler.emit(url)
     }
 }

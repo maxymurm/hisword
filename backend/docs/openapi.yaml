@@ -1,0 +1,142 @@
+openapi: 3.0.3
+info:
+  title: HisWord Bible API
+  version: 1.0.0
+  description: SWORD-powered Bible study, annotations, cross-device sync, hymns, devotionals, and reading plans API.
+servers:
+  - url: /api/v1
+paths:
+  /health:
+    get:
+      summary: Service health check
+      responses:
+        '200':
+          description: OK
+  /share/verse/{ari}:
+    get:
+      summary: Public formatted verse/range share payload
+      parameters:
+        - name: ari
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: ari_end
+          in: query
+          schema: { type: integer }
+        - name: version
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Formatted verse share payload
+  /share/verse/{ari}/image:
+    get:
+      summary: Public cacheable SVG verse image card
+      parameters:
+        - name: ari
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: theme
+          in: query
+          schema: { type: string, enum: [navy, sepia, forest, sunset] }
+      responses:
+        '200':
+          description: SVG image
+  /compare/verse/{ari}:
+    get:
+      summary: Compare a verse across installed SWORD Bible modules
+      parameters:
+        - name: ari
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: versions
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Multi-translation verse comparison
+  /compare/chapter/{bookId}/{chapter}:
+    get:
+      summary: Side-by-side chapter comparison across SWORD modules
+      parameters:
+        - name: bookId
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: chapter
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Multi-translation chapter comparison
+  /verses/ari/{ari}:
+    get:
+      summary: Fetch verse by canonical ARI
+      parameters:
+        - name: ari
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Verse payload
+  /footnotes:
+    get:
+      summary: Extract SWORD OSIS footnotes for a verse
+      responses:
+        '200':
+          description: Footnotes list
+  /markers/batch:
+    post:
+      summary: Batch create up to 100 bookmarks, highlights, or notes
+      responses:
+        '201':
+          description: Created
+    delete:
+      summary: Batch soft-delete up to 100 markers
+      responses:
+        '200':
+          description: Deleted
+  /markers/{type}/{id}/labels/{label}:
+    post:
+      summary: Attach label/tag to a bookmark, highlight, or note
+      responses:
+        '200':
+          description: Attached
+    delete:
+      summary: Detach label/tag from a bookmark, highlight, or note
+      responses:
+        '200':
+          description: Detached
+  /my-versions:
+    get:
+      summary: Per-user Bible module library
+      responses:
+        '200':
+          description: User modules
+  /sync/status:
+    get:
+      summary: Per-user cross-device sync status & device cursors
+      responses:
+        '200':
+          description: Sync status
+  /search/history:
+    get:
+      summary: User search history
+      responses:
+        '200':
+          description: Recent queries
+    delete:
+      summary: Clear user search history
+      responses:
+        '200':
+          description: Cleared
+  /notifications/sync-nudge:
+    post:
+      summary: Send silent sync push notification to user's other devices
+      responses:
+        '200':
+          description: Dispatched

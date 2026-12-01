@@ -2,22 +2,26 @@ package com.adventdigital.hisword.data.repository
 
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
-import kotlinx.datetime.Clock
 import com.adventdigital.hisword.data.local.AndroidBibleDatabase
 import com.adventdigital.hisword.data.remote.ApiService
 import com.adventdigital.hisword.domain.model.Label
 import com.adventdigital.hisword.domain.model.Marker
 import com.adventdigital.hisword.domain.repository.MarkerRepository
 import com.benasher44.uuid.uuid4
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.datetime.Clock
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 class MarkerRepositoryImpl(
     private val db: AndroidBibleDatabase,
     private val api: ApiService,
 ) : MarkerRepository {
+
+    private val syncJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     override fun getMarkers(kind: Int?): Flow<List<Marker>> {
         val query = if (kind != null) {
@@ -57,12 +61,12 @@ class MarkerRepositoryImpl(
 
     override suspend fun createMarker(marker: Marker): Marker {
         val now = Clock.System.now().toString()
-        val gid = uuid4().toString()
+        val gid = marker.gid.ifBlank { uuid4().toString() }
         db.markerQueries.insertMarker(
             id = null,
             gid = gid,
             server_id = null,
-            user_id = null,
+            user_id = marker.userId,
             bible_version_id = marker.bibleVersionId,
             ari = marker.ari.toLong(),
             kind = marker.kind.toLong(),
@@ -72,15 +76,20 @@ class MarkerRepositoryImpl(
             start_offset = marker.startOffset?.toLong(),
             end_offset = marker.endOffset?.toLong(),
             is_synced = 0,
-            created_at = now,
+            created_at = marker.createdAt ?: now,
             updated_at = now,
             deleted_at = null,
         )
 
-        // Enqueue sync
         val insertedId = db.markerQueries.lastInsertRowId().executeAsOne()
-        enqueueSyncAction("marker", gid, "create", marker)
-        return marker.copy(id = insertedId, gid = gid, createdAt = now, updatedAt = now)
+        val created = marker.copy(
+            id = insertedId,
+            gid = gid,
+            createdAt = marker.createdAt ?: now,
+            updatedAt = now,
+        )
+        enqueueJsonSync("marker", gid, "create", syncJson.encodeToString(created))
+        return created
     }
 
     override suspend fun updateMarker(marker: Marker): Marker {
@@ -97,20 +106,26 @@ class MarkerRepositoryImpl(
             updated_at = now,
             id = marker.id,
         )
-        enqueueSyncAction("marker", marker.gid, "update", marker)
-        return marker.copy(updatedAt = now)
+        val updated = marker.copy(updatedAt = now)
+        enqueueJsonSync("marker", updated.gid, "update", syncJson.encodeToString(updated))
+        return updated
     }
 
     override suspend fun deleteMarker(id: Long) {
         val marker = getMarker(id) ?: return
         val now = Clock.System.now().toString()
         db.markerQueries.softDeleteMarker(deleted_at = now, updated_at = now, id = id)
-        enqueueSyncAction("marker", marker.gid, "delete", marker)
+        enqueueJsonSync("marker", marker.gid, "delete", syncJson.encodeToString(marker))
     }
 
     override suspend fun deleteMarkers(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        val targets = ids.mapNotNull { getMarker(it) }
         val now = Clock.System.now().toString()
         db.markerQueries.softDeleteMarkers(deleted_at = now, updated_at = now, ids)
+        targets.forEach { marker ->
+            enqueueJsonSync("marker", marker.gid, "delete", syncJson.encodeToString(marker))
+        }
     }
 
     override suspend fun getAllMarkersSnapshot(): List<Marker> {
@@ -125,21 +140,28 @@ class MarkerRepositoryImpl(
 
     override suspend fun createLabel(label: Label): Label {
         val now = Clock.System.now().toString()
-        val gid = uuid4().toString()
+        val gid = label.gid.ifBlank { uuid4().toString() }
         db.markerQueries.insertLabel(
             id = null,
             gid = gid,
             server_id = null,
-            user_id = null,
+            user_id = label.userId,
             title = label.title,
             background_color = label.backgroundColor?.toLong(),
             is_synced = 0,
-            created_at = now,
+            created_at = label.createdAt ?: now,
             updated_at = now,
             deleted_at = null,
         )
         val insertedId = db.markerQueries.lastInsertRowId().executeAsOne()
-        return label.copy(id = insertedId, gid = gid, createdAt = now, updatedAt = now)
+        val created = label.copy(
+            id = insertedId,
+            gid = gid,
+            createdAt = label.createdAt ?: now,
+            updatedAt = now,
+        )
+        enqueueJsonSync("label", gid, "create", syncJson.encodeToString(created))
+        return created
     }
 
     override suspend fun updateLabel(label: Label): Label {
@@ -150,20 +172,30 @@ class MarkerRepositoryImpl(
             updated_at = now,
             id = label.id,
         )
-        return label.copy(updatedAt = now)
+        val updated = label.copy(updatedAt = now)
+        enqueueJsonSync("label", updated.gid, "update", syncJson.encodeToString(updated))
+        return updated
     }
 
     override suspend fun deleteLabel(id: Long) {
+        val existing = db.markerQueries.getAllLabels().executeAsList().firstOrNull { it.id == id }
         val now = Clock.System.now().toString()
         db.markerQueries.softDeleteLabel(deleted_at = now, updated_at = now, id = id)
+        if (existing != null) {
+            enqueueJsonSync("label", existing.gid, "delete", syncJson.encodeToString(existing.toLabel()))
+        }
     }
 
     override suspend fun attachLabel(markerId: Long, labelId: Long) {
         db.markerQueries.attachLabel(markerId, labelId)
+        val payload = syncJson.encodeToString(mapOf("marker_id" to markerId, "label_id" to labelId))
+        enqueueJsonSync("marker_label", "$markerId:$labelId", "attach", payload)
     }
 
     override suspend fun detachLabel(markerId: Long, labelId: Long) {
         db.markerQueries.detachLabel(markerId, labelId)
+        val payload = syncJson.encodeToString(mapOf("marker_id" to markerId, "label_id" to labelId))
+        enqueueJsonSync("marker_label", "$markerId:$labelId", "detach", payload)
     }
 
     override suspend fun attachLabelBulk(markerIds: List<Long>, labelId: Long) {
@@ -171,6 +203,10 @@ class MarkerRepositoryImpl(
             for (markerId in markerIds) {
                 db.markerQueries.attachLabel(markerId, labelId)
             }
+        }
+        markerIds.forEach { markerId ->
+            val payload = syncJson.encodeToString(mapOf("marker_id" to markerId, "label_id" to labelId))
+            enqueueJsonSync("marker_label", "$markerId:$labelId", "attach", payload)
         }
     }
 
@@ -180,23 +216,17 @@ class MarkerRepositoryImpl(
         }
     }
 
-    private fun enqueueSyncAction(entityType: String, entityId: String, action: String, data: Any) {
+    private fun enqueueJsonSync(entityType: String, entityId: String, action: String, payloadJson: String) {
         val now = Clock.System.now().toString()
-        val payload = kotlinx.serialization.json.Json.encodeToString(
-            kotlinx.serialization.serializer(),
-            data.toString()
-        )
         db.syncQueries.insertSyncQueueItem(
             entity_type = entityType,
             entity_id = entityId,
             action = action,
-            payload = payload,
+            payload = payloadJson,
             created_at = now,
         )
     }
 }
-
-// ========== Mappers ==========
 
 private fun com.adventdigital.hisword.data.local.Markers.toMarker() = Marker(
     id = id,

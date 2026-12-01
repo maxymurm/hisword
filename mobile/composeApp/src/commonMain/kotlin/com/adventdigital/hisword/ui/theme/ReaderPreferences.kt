@@ -28,12 +28,14 @@ enum class ReaderFontOption(val id: String, val label: String) {
     SYSTEM("default", "System Sans"),
     SERIF("serif", "Serif"),
     MONOSPACE("mono", "Monospace"),
+    CURSIVE("cursive", "Script / Calligraphic"),
     ;
 
     fun toFontFamily(): FontFamily = when (this) {
         SYSTEM -> FontFamily.Default
         SERIF -> FontFamily.Serif
         MONOSPACE -> FontFamily.Monospace
+        CURSIVE -> FontFamily.Cursive
     }
 }
 
@@ -50,19 +52,50 @@ enum class ReaderTextAlign(val id: String, val label: String) {
     }
 }
 
+enum class VolumeNavMode(val id: String, val label: String) {
+    NONE("none", "Volume (Default)"),
+    CHAPTER("chapter", "Next / Previous Chapter"),
+    VERSE("verse", "Scroll by Verse"),
+    PAGE("page", "Scroll by Page"),
+}
+
 data class ReaderPreferences(
     val preset: ReaderThemePreset = ReaderThemePreset.DEFAULT,
     val useCustomColors: Boolean = false,
+    val isNightQuickMode: Boolean = false,
+    // Day custom colors
     val customBgArgb: Long = ReaderThemePreset.DEFAULT.bgArgb,
     val customTextArgb: Long = ReaderThemePreset.DEFAULT.textArgb,
     val customVerseNumArgb: Long = ReaderThemePreset.DEFAULT.verseNumberArgb,
+    val customRedLetterArgb: Long = ReaderThemePreset.DEFAULT.redLetterArgb,
+    val customSelectedVerseBgArgb: Long = 0x336366F1,
+    // Separate Night custom colors (AndroidBible parity)
+    val nightBgArgb: Long = ReaderThemePreset.NIGHT.bgArgb,
+    val nightTextArgb: Long = ReaderThemePreset.NIGHT.textArgb,
+    val nightVerseNumArgb: Long = ReaderThemePreset.NIGHT.verseNumberArgb,
+    val nightRedLetterArgb: Long = ReaderThemePreset.NIGHT.redLetterArgb,
+    // Typography & Layout
     val fontSize: Int = 16,
     val fontOption: ReaderFontOption = ReaderFontOption.SYSTEM,
+    val customFontPath: String = "",
+    val boldText: Boolean = false,
     val lineSpacing: Float = 1.5f,
     val marginDp: Int = 16,
     val textAlign: ReaderTextAlign = ReaderTextAlign.START,
     val paragraphMode: Boolean = false,
+    val showVerseNumbers: Boolean = true,
+    val bottomToolbar: Boolean = false,
     val keepScreenOn: Boolean = false,
+    // Copy & Share defaults (AndroidBible settings_copy_share.xml)
+    val copyWithVerseNumbers: Boolean = true,
+    val copyWithVersionName: Boolean = true,
+    val copyWithShareUrl: Boolean = false,
+    // Navigation & Usage (AndroidBible settings_usage.xml)
+    val alphabeticBookSort: Boolean = false,
+    val gotoAskForVerse: Boolean = true,
+    val volumeButtonNavigation: VolumeNavMode = VolumeNavMode.NONE,
+    val autoDictionaryAnalyze: Boolean = false,
+    val tapToEditNote: Boolean = true,
     // SWORD display toggles
     val showRedLetter: Boolean = true,
     val showStrongs: Boolean = false,
@@ -79,10 +112,35 @@ data class ReaderPreferences(
     val defaultHebrewStrongs: String = "StrongsRealHebrew",
     val defaultGreekMorph: String = "Robinson",
 ) {
-    val effectiveBgColor: Color get() = Color(if (useCustomColors) customBgArgb else preset.bgArgb)
-    val effectiveTextColor: Color get() = Color(if (useCustomColors) customTextArgb else preset.textArgb)
-    val effectiveVerseNumColor: Color get() = Color(if (useCustomColors) customVerseNumArgb else preset.verseNumberArgb)
-    val effectiveRedLetterColor: Color get() = Color(preset.redLetterArgb)
+    val effectiveBgColor: Color
+        get() = when {
+            isNightQuickMode -> Color(if (useCustomColors) nightBgArgb else ReaderThemePreset.NIGHT.bgArgb)
+            useCustomColors -> Color(customBgArgb)
+            else -> Color(preset.bgArgb)
+        }
+
+    val effectiveTextColor: Color
+        get() = when {
+            isNightQuickMode -> Color(if (useCustomColors) nightTextArgb else ReaderThemePreset.NIGHT.textArgb)
+            useCustomColors -> Color(customTextArgb)
+            else -> Color(preset.textArgb)
+        }
+
+    val effectiveVerseNumColor: Color
+        get() = when {
+            isNightQuickMode -> Color(if (useCustomColors) nightVerseNumArgb else ReaderThemePreset.NIGHT.verseNumberArgb)
+            useCustomColors -> Color(customVerseNumArgb)
+            else -> Color(preset.verseNumberArgb)
+        }
+
+    val effectiveRedLetterColor: Color
+        get() = when {
+            isNightQuickMode -> Color(if (useCustomColors) nightRedLetterArgb else ReaderThemePreset.NIGHT.redLetterArgb)
+            useCustomColors -> Color(customRedLetterArgb)
+            else -> Color(preset.redLetterArgb)
+        }
+
+    val effectiveSelectedVerseBgColor: Color get() = Color(customSelectedVerseBgArgb)
 }
 
 object ReaderPreferencesStore {
@@ -100,20 +158,40 @@ object ReaderPreferencesStore {
         val preset = ReaderThemePreset.entries.firstOrNull { it.id == presetId } ?: ReaderThemePreset.DEFAULT
         val fontId = settings.getString("${modPrefix}font_family", settings.getString("reader_font_family", "default"))
         val alignId = settings.getString("reader_text_align", "start")
+        val volId = settings.getString("reader_volume_nav", VolumeNavMode.NONE.id)
 
         val loaded = ReaderPreferences(
             preset = preset,
             useCustomColors = settings.getBoolean("reader_use_custom_colors", false),
+            isNightQuickMode = settings.getBoolean("reader_night_quick_mode", false),
             customBgArgb = settings.getLong("reader_custom_bg", preset.bgArgb),
             customTextArgb = settings.getLong("reader_custom_text", preset.textArgb),
             customVerseNumArgb = settings.getLong("reader_custom_verse_num", preset.verseNumberArgb),
+            customRedLetterArgb = settings.getLong("reader_custom_red_letter", preset.redLetterArgb),
+            customSelectedVerseBgArgb = settings.getLong("reader_custom_selected_bg", 0x336366F1),
+            nightBgArgb = settings.getLong("reader_night_bg", ReaderThemePreset.NIGHT.bgArgb),
+            nightTextArgb = settings.getLong("reader_night_text", ReaderThemePreset.NIGHT.textArgb),
+            nightVerseNumArgb = settings.getLong("reader_night_verse_num", ReaderThemePreset.NIGHT.verseNumberArgb),
+            nightRedLetterArgb = settings.getLong("reader_night_red_letter", ReaderThemePreset.NIGHT.redLetterArgb),
             fontSize = settings.getInt("${modPrefix}font_size", settings.getInt("reader_font_size", 16)),
             fontOption = ReaderFontOption.entries.firstOrNull { it.id == fontId } ?: ReaderFontOption.SYSTEM,
+            customFontPath = settings.getString("reader_custom_font_path", ""),
+            boldText = settings.getBoolean("reader_bold_text", false),
             lineSpacing = settings.getFloat("${modPrefix}line_spacing", settings.getFloat("reader_line_spacing", 1.5f)),
             marginDp = settings.getInt("reader_margin_dp", 16),
             textAlign = ReaderTextAlign.entries.firstOrNull { it.id == alignId } ?: ReaderTextAlign.START,
             paragraphMode = settings.getBoolean("${modPrefix}paragraph_mode", settings.getBoolean("reader_paragraph_mode", false)),
+            showVerseNumbers = settings.getBoolean("reader_show_verse_numbers", true),
+            bottomToolbar = settings.getBoolean("reader_bottom_toolbar", false),
             keepScreenOn = settings.getBoolean("reader_keep_screen_on", false),
+            copyWithVerseNumbers = settings.getBoolean("reader_copy_verse_numbers", true),
+            copyWithVersionName = settings.getBoolean("reader_copy_version_name", true),
+            copyWithShareUrl = settings.getBoolean("reader_copy_share_url", false),
+            alphabeticBookSort = settings.getBoolean("reader_alphabetic_books", false),
+            gotoAskForVerse = settings.getBoolean("reader_goto_ask_verse", true),
+            volumeButtonNavigation = VolumeNavMode.entries.firstOrNull { it.id == volId } ?: VolumeNavMode.NONE,
+            autoDictionaryAnalyze = settings.getBoolean("reader_auto_dictionary", false),
+            tapToEditNote = settings.getBoolean("reader_tap_to_edit_note", true),
             showRedLetter = settings.getBoolean("${modPrefix}show_red_letter", settings.getBoolean("reader_show_red_letter", true)),
             showStrongs = settings.getBoolean("${modPrefix}show_strongs", settings.getBoolean("reader_show_strongs", false)),
             showMorph = settings.getBoolean("${modPrefix}show_morph", settings.getBoolean("reader_show_morph", false)),
@@ -141,16 +219,35 @@ object ReaderPreferencesStore {
         }
         settings.putString("reader_theme_preset", prefs.preset.id)
         settings.putBoolean("reader_use_custom_colors", prefs.useCustomColors)
+        settings.putBoolean("reader_night_quick_mode", prefs.isNightQuickMode)
         settings.putLong("reader_custom_bg", prefs.customBgArgb)
         settings.putLong("reader_custom_text", prefs.customTextArgb)
         settings.putLong("reader_custom_verse_num", prefs.customVerseNumArgb)
+        settings.putLong("reader_custom_red_letter", prefs.customRedLetterArgb)
+        settings.putLong("reader_custom_selected_bg", prefs.customSelectedVerseBgArgb)
+        settings.putLong("reader_night_bg", prefs.nightBgArgb)
+        settings.putLong("reader_night_text", prefs.nightTextArgb)
+        settings.putLong("reader_night_verse_num", prefs.nightVerseNumArgb)
+        settings.putLong("reader_night_red_letter", prefs.nightRedLetterArgb)
         settings.putInt("${prefix}font_size", prefs.fontSize)
         settings.putString("${prefix}font_family", prefs.fontOption.id)
+        settings.putString("reader_custom_font_path", prefs.customFontPath)
+        settings.putBoolean("reader_bold_text", prefs.boldText)
         settings.putFloat("${prefix}line_spacing", prefs.lineSpacing)
         settings.putInt("reader_margin_dp", prefs.marginDp)
         settings.putString("reader_text_align", prefs.textAlign.id)
         settings.putBoolean("${prefix}paragraph_mode", prefs.paragraphMode)
+        settings.putBoolean("reader_show_verse_numbers", prefs.showVerseNumbers)
+        settings.putBoolean("reader_bottom_toolbar", prefs.bottomToolbar)
         settings.putBoolean("reader_keep_screen_on", prefs.keepScreenOn)
+        settings.putBoolean("reader_copy_verse_numbers", prefs.copyWithVerseNumbers)
+        settings.putBoolean("reader_copy_version_name", prefs.copyWithVersionName)
+        settings.putBoolean("reader_copy_share_url", prefs.copyWithShareUrl)
+        settings.putBoolean("reader_alphabetic_books", prefs.alphabeticBookSort)
+        settings.putBoolean("reader_goto_ask_verse", prefs.gotoAskForVerse)
+        settings.putString("reader_volume_nav", prefs.volumeButtonNavigation.id)
+        settings.putBoolean("reader_auto_dictionary", prefs.autoDictionaryAnalyze)
+        settings.putBoolean("reader_tap_to_edit_note", prefs.tapToEditNote)
         settings.putBoolean("${prefix}show_red_letter", prefs.showRedLetter)
         settings.putBoolean("${prefix}show_strongs", prefs.showStrongs)
         settings.putBoolean("${prefix}show_morph", prefs.showMorph)

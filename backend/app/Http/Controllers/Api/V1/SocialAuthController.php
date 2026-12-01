@@ -41,24 +41,43 @@ class SocialAuthController extends BaseApiController
 
         $name = $claims['name'] ?? $validated['name'] ?? Str::before($email, '@');
         $avatar = $claims['picture'] ?? null;
+        $providerSub = (string) ($claims['sub'] ?? '');
+        $providerColumn = $provider === 'google' ? 'social_google_id' : 'social_apple_id';
 
-        $user = User::firstOrCreate(
-            ['email' => strtolower($email)],
-            [
+        $user = $providerSub !== ''
+            ? User::where($providerColumn, $providerSub)->orWhere('email', strtolower($email))->first()
+            : User::where('email', strtolower($email))->first();
+
+        $isNewUser = false;
+        if (! $user) {
+            $isNewUser = true;
+            $user = User::create([
                 'name'              => $name,
+                'email'             => strtolower($email),
                 'password'          => Hash::make(Str::random(32)),
                 'avatar_url'        => $avatar,
+                'provider'          => $provider,
+                'provider_id'       => $providerSub ?: null,
+                $providerColumn     => $providerSub ?: null,
                 'email_verified_at' => now(),
+                'last_login_at'     => now(),
                 'timezone'          => 'UTC',
                 'locale'            => 'en',
-            ]
-        );
-
-        if (! $user->email_verified_at) {
-            $user->forceFill(['email_verified_at' => now()])->save();
-        }
-        if ($avatar && ! $user->avatar_url) {
-            $user->forceFill(['avatar_url' => $avatar])->save();
+            ]);
+        } else {
+            $updates = ['last_login_at' => now()];
+            if (! $user->email_verified_at) {
+                $updates['email_verified_at'] = now();
+            }
+            if ($avatar && ! $user->avatar_url) {
+                $updates['avatar_url'] = $avatar;
+            }
+            if ($providerSub !== '' && ! $user->{$providerColumn}) {
+                $updates[$providerColumn] = $providerSub;
+                $updates['provider'] = $user->provider ?? $provider;
+                $updates['provider_id'] = $user->provider_id ?? $providerSub;
+            }
+            $user->forceFill($updates)->save();
         }
 
         $token = $user->createToken(
@@ -66,9 +85,62 @@ class SocialAuthController extends BaseApiController
         )->plainTextToken;
 
         return $this->success([
-            'user'  => $user,
-            'token' => $token,
+            'user'        => $user,
+            'token'       => $token,
+            'is_new_user' => $isNewUser,
         ], 'Social login successful');
+    }
+
+    /**
+     * GET /api/v1/auth/social/{provider}/redirect
+     */
+    public function redirect(string $provider): JsonResponse
+    {
+        if (! in_array($provider, ['google', 'apple'], true)) {
+            return $this->error('Unsupported provider', 422);
+        }
+
+        $clientId = (string) config("services.{$provider}.client_id");
+        $redirectUri = (string) config("services.{$provider}.redirect", url("/api/v1/auth/social/{$provider}/callback"));
+
+        $url = match ($provider) {
+            'google' => 'https://accounts.google.com/o/oauth2/v2/auth?' . http_build_query([
+                'client_id' => $clientId,
+                'redirect_uri' => $redirectUri,
+                'response_type' => 'code',
+                'scope' => 'openid email profile',
+            ]),
+            'apple' => 'https://appleid.apple.com/auth/authorize?' . http_build_query([
+                'client_id' => $clientId,
+                'redirect_uri' => $redirectUri,
+                'response_type' => 'code id_token',
+                'scope' => 'name email',
+                'response_mode' => 'form_post',
+            ]),
+        };
+
+        return $this->success(['provider' => $provider, 'redirect_url' => $url]);
+    }
+
+    /**
+     * DELETE /api/v1/auth/social/{provider}
+     */
+    public function disconnect(Request $request, string $provider): JsonResponse
+    {
+        if (! in_array($provider, ['google', 'apple'], true)) {
+            return $this->error('Unsupported provider', 422);
+        }
+
+        $column = $provider === 'google' ? 'social_google_id' : 'social_apple_id';
+        $user = $request->user();
+        $updates = [$column => null];
+        if ($user->provider === $provider) {
+            $updates['provider'] = null;
+            $updates['provider_id'] = null;
+        }
+        $user->forceFill($updates)->save();
+
+        return $this->success($user->fresh(), ucfirst($provider) . ' account disconnected');
     }
 
     /**

@@ -22,7 +22,7 @@ class SyncController extends BaseApiController
         $validated = $request->validate([
             'device_id' => ['required', 'string', 'max:255'],
             'changes' => ['required', 'array', 'max:' . config('sync.max_batch_size', 500)],
-            'changes.*.entity_type' => ['required', 'string', 'in:bookmark,bookmark_folder,highlight,note,pin,history,user_preference,reading_plan_progress'],
+            'changes.*.entity_type' => ['required', 'string', 'in:bookmark,bookmark_folder,highlight,note,pin,tag,label,history,user_preference,reading_plan_progress'],
             'changes.*.entity_id' => ['required', 'uuid'],
             'changes.*.operation' => ['required', 'string', 'in:create,update,delete'],
             'changes.*.data' => ['sometimes', 'array'],
@@ -53,7 +53,7 @@ class SyncController extends BaseApiController
             'device_id' => ['required', 'string', 'max:255'],
             'last_sync_at' => ['nullable', 'date'],
             'entity_types' => ['sometimes', 'array'],
-            'entity_types.*' => ['string', 'in:bookmark,bookmark_folder,highlight,note,pin,history,user_preference,reading_plan_progress'],
+            'entity_types.*' => ['string', 'in:bookmark,bookmark_folder,highlight,note,pin,tag,label,history,user_preference,reading_plan_progress'],
         ]);
 
         $result = $this->syncService->pull(
@@ -112,5 +112,13 @@ class SyncController extends BaseApiController
         );
 
         return $this->success($result);
+    }
+
+    /**
+     * Get cross-device sync status & device cursors.
+     */
+    public function status(Request $request): JsonResponse
+    {
+        return $this->success($this->syncService->status($request->user()));
     }
 }

@@ -2,23 +2,26 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Models\Module;
+use App\Services\Sword\SwordManager;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class VerseOfDayController extends BaseApiController
 {
     /**
      * Today's verse of the day.
      */
-    public function today(): JsonResponse
+    public function today(Request $request): JsonResponse
     {
-        return $this->verseForDate(now());
+        return $this->verseForDate(now(), $request->query('version') ?? $request->query('module'));
     }
 
     /**
      * Verse of the day for a specific date.
      */
-    public function forDate(string $date): JsonResponse
+    public function forDate(Request $request, string $date): JsonResponse
     {
         try {
             $parsed = Carbon::parse($date);
@@ -26,15 +29,36 @@ class VerseOfDayController extends BaseApiController
             return $this->error('Invalid date format. Use YYYY-MM-DD.', 422);
         }
 
-        return $this->verseForDate($parsed);
+        return $this->verseForDate($parsed, $request->query('version') ?? $request->query('module'));
     }
 
-    private function verseForDate(Carbon $date): JsonResponse
+    private function verseForDate(Carbon $date, ?string $moduleKey = null): JsonResponse
     {
         $dayOfYear = $date->dayOfYear; // 1-365/366
         $verses = self::CURATED_VERSES;
         $index = ($dayOfYear - 1) % count($verses);
         $verse = $verses[$index];
+        $text = $verse['text'];
+        $translation = 'KJV';
+
+        if ($moduleKey && strtoupper($moduleKey) !== 'KJV') {
+            $mod = Module::where('key', $moduleKey)->where('is_installed', true)->first();
+            if ($mod) {
+                $sword = app(SwordManager::class);
+                if ($sword->hasDataFiles($mod)) {
+                    try {
+                        $res = $sword->readVerse($mod, $verse['book'], $verse['chapter'], $verse['verse']);
+                        $plain = trim($res['plain'] ?? strip_tags($res['html'] ?? ''));
+                        if ($plain !== '') {
+                            $text = $plain;
+                            $translation = $mod->key;
+                        }
+                    } catch (\Throwable) {
+                        // Fall back to curated text
+                    }
+                }
+            }
+        }
 
         return $this->success([
             'date' => $date->toDateString(),
@@ -44,8 +68,8 @@ class VerseOfDayController extends BaseApiController
             'verse' => $verse['verse'],
             'verse_end' => $verse['verse_end'] ?? null,
             'reference' => $verse['reference'],
-            'text' => $verse['text'],
-            'translation' => 'KJV',
+            'text' => $text,
+            'translation' => $translation,
         ]);
     }
 

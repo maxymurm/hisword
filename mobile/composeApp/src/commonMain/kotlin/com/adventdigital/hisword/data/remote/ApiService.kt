@@ -112,7 +112,7 @@ class ApiService(private val client: HttpClient) {
     }
 
     suspend fun getFootnotes(versionId: Long, ari: Int): List<Footnote> {
-        return client.get("api/v1/cross-references") {
+        return client.get("api/v1/footnotes") {
             parameter("version_id", versionId)
             parameter("ari", ari)
         }.body<ListResponse<Footnote>>().data

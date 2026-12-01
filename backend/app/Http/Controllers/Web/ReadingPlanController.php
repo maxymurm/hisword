@@ -14,7 +14,7 @@ class ReadingPlanController extends Controller
      */
     public function index(Request $request): Response
     {
-        $plans = self::getSamplePlans();
+        $plans = $this->resolvePlans($request);
 
         return Inertia::render('Plans/Index', [
             'plans'  => $plans,
@@ -25,10 +25,11 @@ class ReadingPlanController extends Controller
     /**
      * Individual reading plan detail.
      */
-    public function show(string $slug): Response
+    public function show(Request $request, string $slug): Response
     {
-        $plans = self::getSamplePlans();
-        $plan  = collect($plans)->firstWhere('slug', $slug);
+        $plans = $this->resolvePlans($request);
+        $plan  = collect($plans)->firstWhere('slug', $slug)
+            ?? collect($plans)->firstWhere('id', $slug);
 
         if (! $plan) {
             abort(404);
@@ -37,6 +38,44 @@ class ReadingPlanController extends Controller
         return Inertia::render('Plans/Show', [
             'plan' => $plan,
         ]);
+    }
+
+    private function resolvePlans(Request $request): array
+    {
+        $dbPlans = \App\Models\ReadingPlan::where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get();
+
+        $user = $request->user();
+        $mappedDb = $dbPlans->map(function (\App\Models\ReadingPlan $plan) use ($user) {
+            $progress = $user
+                ? $plan->progress()->where('user_id', $user->id)->where('is_deleted', false)->first()
+                : null;
+            $completed = $progress?->completed_days ?? [];
+            $slug = $plan->slug ?: \Illuminate\Support\Str::slug($plan->name);
+
+            return [
+                'id'            => $plan->id,
+                'slug'          => $slug,
+                'title'         => $plan->name,
+                'description'   => $plan->description ?? '',
+                'duration'      => $plan->duration_days,
+                'category'      => $plan->category ?? 'General',
+                'daysCompleted' => count($completed),
+                'isActive'      => $progress !== null && ! $progress->is_completed,
+                'startDate'     => $progress?->start_date?->toDateString(),
+                'readings'      => $plan->plan_data ?? [],
+            ];
+        })->all();
+
+        $existingSlugs = collect($mappedDb)->pluck('slug')->all();
+        $samples = collect(self::getSamplePlans())
+            ->reject(fn ($p) => in_array($p['slug'], $existingSlugs, true))
+            ->values()
+            ->all();
+
+        return array_merge($mappedDb, $samples);
     }
 
     // ── Sample Data ─────────────────────────────────────────────

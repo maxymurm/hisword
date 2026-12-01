@@ -27,11 +27,14 @@ import com.adventdigital.hisword.data.sync.SyncManager
 import com.adventdigital.hisword.data.sync.SyncState
 import com.adventdigital.hisword.domain.repository.AuthRepository
 import com.adventdigital.hisword.domain.repository.UserPreferenceRepository
+import com.adventdigital.hisword.domain.usecase.BackupConflictStrategy
+import com.adventdigital.hisword.domain.usecase.BackupPreview
 import com.adventdigital.hisword.domain.usecase.MarkerExportService
 import com.adventdigital.hisword.ui.screens.auth.LoginScreen
 import com.adventdigital.hisword.ui.screens.notifications.NotificationCenterScreen
 import com.adventdigital.hisword.ui.screens.subscription.SyncPaywallScreen
 import com.adventdigital.hisword.ui.screens.sync.ConflictResolutionScreen
+import com.adventdigital.hisword.ui.screens.sync.SyncLogScreen
 import com.adventdigital.hisword.ui.screens.versions.ModuleSourceScreen
 import com.adventdigital.hisword.ui.theme.AppThemeState
 import com.adventdigital.hisword.ui.theme.ThemeMode
@@ -51,7 +54,11 @@ class SettingsScreen : Screen {
         var showLicensesDialog by remember { mutableStateOf(false) }
         var showImportDialog by remember { mutableStateOf(false) }
         var showResetDialog by remember { mutableStateOf(false) }
+        var showFeedbackDialog by remember { mutableStateOf(false) }
         var importJsonText by remember { mutableStateOf("") }
+        var importPreview by remember { mutableStateOf<BackupPreview?>(null) }
+        var importPreviewError by remember { mutableStateOf<String?>(null) }
+        var importStrategy by remember { mutableStateOf(BackupConflictStrategy.MERGE) }
         var backupStatusMessage by remember { mutableStateOf<String?>(null) }
 
         Scaffold(
@@ -215,6 +222,15 @@ class SettingsScreen : Screen {
 
                 item {
                     ListItem(
+                        headlineContent = { Text("Sync Event Log") },
+                        supportingContent = { Text("Inspect push/pull history, warnings & errors") },
+                        trailingContent = { Text("\u2192") },
+                        modifier = Modifier.clickable { navigator.push(SyncLogScreen()) },
+                    )
+                }
+
+                item {
+                    ListItem(
                         headlineContent = { Text("Connected Devices") },
                         supportingContent = { Text("Manage synced devices & sessions") },
                         trailingContent = { Text("\u2192") },
@@ -315,8 +331,8 @@ class SettingsScreen : Screen {
 
                 item {
                     ListItem(
-                        headlineContent = { Text("Export Backup (JSON)") },
-                        supportingContent = { Text("Share bookmarks, highlights & notes as JSON") },
+                        headlineContent = { Text("Export Full Backup (JSON)") },
+                        supportingContent = { Text("Export markers, labels, folders, pins & history as JSON") },
                         modifier = Modifier.clickable {
                             screenModel.exportBackupJson { msg -> backupStatusMessage = msg }
                         },
@@ -336,9 +352,12 @@ class SettingsScreen : Screen {
                 item {
                     ListItem(
                         headlineContent = { Text("Import Backup (JSON)") },
-                        supportingContent = { Text("Restore markers from exported JSON backup") },
+                        supportingContent = { Text("Preview & restore markers, labels, folders, pins & history") },
                         modifier = Modifier.clickable {
                             importJsonText = ""
+                            importPreview = null
+                            importPreviewError = null
+                            importStrategy = BackupConflictStrategy.MERGE
                             showImportDialog = true
                         },
                     )
@@ -416,6 +435,15 @@ class SettingsScreen : Screen {
 
                 item {
                     ListItem(
+                        headlineContent = { Text("Send Feedback / Report Passage Typo") },
+                        supportingContent = { Text("Share bug report, suggestion, or Bible text typo with diagnostics") },
+                        trailingContent = { Text("\u2192") },
+                        modifier = Modifier.clickable { showFeedbackDialog = true },
+                    )
+                }
+
+                item {
+                    ListItem(
                         headlineContent = { Text("Open Source Licenses") },
                         supportingContent = { Text("SWORD, Compose Multiplatform, Ktor, SQLDelight, Koin") },
                         modifier = Modifier.clickable { showLicensesDialog = true },
@@ -451,40 +479,150 @@ class SettingsScreen : Screen {
         if (showImportDialog) {
             AlertDialog(
                 onDismissRequest = { showImportDialog = false },
-                title = { Text("Import JSON Backup") },
+                title = { Text("Import Full JSON Backup") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            "Paste your exported HisWord markers JSON array below:",
+                            "Paste your exported HisWord JSON backup (v1 marker array or v2 full bundle):",
                             style = MaterialTheme.typography.bodySmall,
                         )
                         OutlinedTextField(
                             value = importJsonText,
-                            onValueChange = { importJsonText = it },
+                            onValueChange = {
+                                importJsonText = it
+                                importPreview = null
+                                importPreviewError = null
+                            },
                             label = { Text("JSON Backup") },
-                            minLines = 4,
-                            maxLines = 8,
+                            minLines = 3,
+                            maxLines = 6,
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedButton(
+                                enabled = importJsonText.isNotBlank(),
+                                onClick = {
+                                    screenModel.previewBackupJson(
+                                        jsonText = importJsonText,
+                                        onPreview = { preview ->
+                                            importPreview = preview
+                                            importPreviewError = null
+                                        },
+                                        onError = { err ->
+                                            importPreview = null
+                                            importPreviewError = err
+                                        },
+                                    )
+                                },
+                            ) { Text("Dry-Run Preview") }
+                        }
+                        if (importPreviewError != null) {
+                            Text(
+                                importPreviewError!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        importPreview?.let { p ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Backup v${p.formatVersion} Dry-Run Preview", style = MaterialTheme.typography.labelMedium)
+                                    Text("• ${p.markerCount} markers (${p.duplicateMarkerCount} already exist)", style = MaterialTheme.typography.bodySmall)
+                                    Text("• ${p.labelCount} labels · ${p.folderCount} folders", style = MaterialTheme.typography.bodySmall)
+                                    Text("• ${p.pinCount} pins · ${p.historyCount} history entries", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                        Text("Conflict Strategy", style = MaterialTheme.typography.labelMedium)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(BackupConflictStrategy.entries) { strategy ->
+                                FilterChip(
+                                    selected = importStrategy == strategy,
+                                    onClick = { importStrategy = strategy },
+                                    label = { Text(strategy.label) },
+                                )
+                            }
+                        }
                     }
                 },
                 confirmButton = {
                     TextButton(
                         enabled = importJsonText.isNotBlank(),
                         onClick = {
-                            screenModel.importBackupJson(importJsonText) { msg ->
+                            screenModel.importBackupJson(importJsonText, importStrategy) { msg ->
                                 backupStatusMessage = msg
                                 showImportDialog = false
                             }
                         },
                     ) {
-                        Text("Import")
+                        Text("Restore")
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showImportDialog = false }) {
                         Text("Cancel")
                     }
+                },
+            )
+        }
+
+        if (showFeedbackDialog) {
+            var category by remember { mutableStateOf("Passage Typo") }
+            var reference by remember { mutableStateOf("") }
+            var details by remember { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = { showFeedbackDialog = false },
+                title = { Text("Send Feedback / Report Typo") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(listOf("Passage Typo", "Bug Report", "Feature Idea")) { cat ->
+                                FilterChip(
+                                    selected = category == cat,
+                                    onClick = { category = cat },
+                                    label = { Text(cat) },
+                                )
+                            }
+                        }
+                        if (category == "Passage Typo") {
+                            OutlinedTextField(
+                                value = reference,
+                                onValueChange = { reference = it },
+                                label = { Text("Bible Version & Verse (e.g. KJV John 3:16)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        OutlinedTextField(
+                            value = details,
+                            onValueChange = { details = it },
+                            label = { Text("Describe the issue or suggestion") },
+                            minLines = 3,
+                            maxLines = 6,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = details.isNotBlank(),
+                        onClick = {
+                            screenModel.submitFeedback(category, reference, details)
+                            backupStatusMessage = "Feedback report ready to share."
+                            showFeedbackDialog = false
+                        },
+                    ) { Text("Send") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showFeedbackDialog = false }) { Text("Cancel") }
                 },
             )
         }
@@ -701,9 +839,9 @@ class SettingsScreenModel : ScreenModel, KoinComponent {
     fun exportBackupJson(onResult: (String) -> Unit) {
         screenModelScope.launch {
             try {
-                val payload = exportService.exportAsJson()
-                shareManager.shareText(payload, "HisWord Backup (JSON)")
-                onResult("Exported JSON backup (${payload.length} bytes).")
+                val payload = exportService.exportFullBackupJson()
+                shareManager.shareText(payload, "HisWord Full Backup (JSON)")
+                onResult("Exported full JSON backup (${payload.length} bytes).")
             } catch (e: Exception) {
                 onResult("Export failed: ${e.message}")
             }
@@ -722,15 +860,46 @@ class SettingsScreenModel : ScreenModel, KoinComponent {
         }
     }
 
-    fun importBackupJson(jsonText: String, onResult: (String) -> Unit) {
+    fun previewBackupJson(
+        jsonText: String,
+        onPreview: (BackupPreview) -> Unit,
+        onError: (String) -> Unit,
+    ) {
         screenModelScope.launch {
             try {
-                val count = exportService.importFromJson(jsonText)
-                onResult("Imported $count markers successfully.")
+                onPreview(exportService.previewBackupJson(jsonText))
+            } catch (e: Exception) {
+                onError("Invalid JSON backup: ${e.message}")
+            }
+        }
+    }
+
+    fun importBackupJson(
+        jsonText: String,
+        strategy: BackupConflictStrategy = BackupConflictStrategy.MERGE,
+        onResult: (String) -> Unit,
+    ) {
+        screenModelScope.launch {
+            try {
+                val summary = exportService.importFullBackupJson(jsonText, strategy)
+                onResult(summary.toHumanMessage())
             } catch (e: Exception) {
                 onResult("Import failed: ${e.message}")
             }
         }
+    }
+
+    fun submitFeedback(category: String, reference: String, details: String) {
+        val installedModules = swordManager.getBibleModules().keys.joinToString(", ").ifBlank { "none" }
+        val report = buildString {
+            appendLine("HisWord Feedback ($category)")
+            appendLine("App Version: 1.0.0")
+            appendLine("Installed SWORD Modules: $installedModules")
+            if (reference.isNotBlank()) appendLine("Passage Reference: $reference")
+            appendLine()
+            appendLine(details.trim())
+        }
+        shareManager.shareText(report, "HisWord $category")
     }
 
     fun showDeleteConfirmation() {

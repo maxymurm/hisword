@@ -41,6 +41,7 @@ sealed class ReaderItem {
         val isSelected: Boolean = false,
         val hasBookmark: Boolean = false,
         val hasNote: Boolean = false,
+        val pinPresets: List<Int> = emptyList(),
         val highlightColor: Int? = null,
         val highlights: List<Marker> = emptyList(),
         val footnotes: List<OsisTextFilter.OsisNote> = emptyList(),
@@ -94,6 +95,7 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
     private var bookmarkCache = mapOf<Int, Marker>()
     private var highlightCache = mapOf<Int, List<Marker>>()
     private var noteCache = mapOf<Int, Marker>()
+    private var pinCache = mapOf<Int, List<Int>>()
     private val navStack = mutableListOf<Pair<Int, Int>>()
     private var navIndex = -1
 
@@ -158,6 +160,12 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
         screenModelScope.launch {
             markerRepo.getLabels().collect { labels ->
                 _state.value = _state.value.copy(labels = labels)
+            }
+        }
+        screenModelScope.launch {
+            progressRepo.getProgressMarks().collect { marks ->
+                pinCache = marks.groupBy({ it.ari }, { it.preset })
+                rebuildItems()
             }
         }
     }
@@ -267,16 +275,42 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
         rebuildItems()
     }
 
-    fun bookmarkSelected() {
+    fun bookmarkSelected(customCaption: String? = null, labelId: Long? = null) {
+        val sorted = _state.value.selectedAris.sorted()
+        if (sorted.isEmpty()) return
         screenModelScope.launch {
-            for (ari in _state.value.selectedAris) {
-                markerRepo.createMarker(
+            val isContiguous = sorted.size > 1 && sorted.zipWithNext().all { (a, b) -> b - a == 1 }
+            if (isContiguous || sorted.size == 1) {
+                val firstAri = sorted.first()
+                val defaultRef = if (sorted.size > 1) {
+                    "${formatReference(firstAri)}-${Ari.decodeVerse(sorted.last())}"
+                } else {
+                    formatReference(firstAri)
+                }
+                val created = markerRepo.createMarker(
                     Marker(
-                        ari = ari,
+                        ari = firstAri,
                         kind = Marker.KIND_BOOKMARK,
-                        caption = formatReference(ari),
+                        caption = customCaption?.takeIf { it.isNotBlank() } ?: defaultRef,
+                        verseCount = sorted.size,
                     )
                 )
+                if (labelId != null) {
+                    markerRepo.attachLabel(created.id, labelId)
+                }
+            } else {
+                for (ari in sorted) {
+                    val created = markerRepo.createMarker(
+                        Marker(
+                            ari = ari,
+                            kind = Marker.KIND_BOOKMARK,
+                            caption = customCaption?.takeIf { it.isNotBlank() } ?: formatReference(ari),
+                        )
+                    )
+                    if (labelId != null) {
+                        markerRepo.attachLabel(created.id, labelId)
+                    }
+                }
             }
             clearSelection()
         }
@@ -318,15 +352,29 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
     }
 
     fun noteSelected(text: String) {
+        val sorted = _state.value.selectedAris.sorted()
+        if (sorted.isEmpty()) return
         screenModelScope.launch {
-            for (ari in _state.value.selectedAris) {
+            val isContiguous = sorted.size > 1 && sorted.zipWithNext().all { (a, b) -> b - a == 1 }
+            if (isContiguous || sorted.size == 1) {
                 markerRepo.createMarker(
                     Marker(
-                        ari = ari,
+                        ari = sorted.first(),
                         kind = Marker.KIND_NOTE,
                         caption = text,
+                        verseCount = sorted.size,
                     )
                 )
+            } else {
+                for (ari in sorted) {
+                    markerRepo.createMarker(
+                        Marker(
+                            ari = ari,
+                            kind = Marker.KIND_NOTE,
+                            caption = text,
+                        )
+                    )
+                }
             }
             clearSelection()
         }
@@ -414,10 +462,11 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
         val versesMap = _state.value.items
             .filterIsInstance<ReaderItem.VerseItemData>()
             .associateBy { it.verse.ari }
+        val prefs = _state.value.prefs
         val lines = selected.mapNotNull { ari ->
             val v = versesMap[ari]?.verse ?: return@mapNotNull null
             val plain = (v.textWithoutFormatting ?: OsisTextFilter.stripMarkup(v.text)).trim()
-            if (selected.size > 1) "${v.verse} $plain" else plain
+            if (selected.size > 1 && prefs.copyWithVerseNumbers) "${v.verse} $plain" else plain
         }
         val body = lines.joinToString("\n")
         val firstV = Ari.decodeVerse(selected.first())
@@ -427,10 +476,67 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
         } else {
             "${_state.value.bookName} ${_state.value.chapter}:$firstV-$lastV"
         }
+        val modLabel = _state.value.moduleName.ifBlank { _state.value.moduleKey }
+        val shareUrlSuffix = if (prefs.copyWithShareUrl) {
+            val osis = com.adventdigital.hisword.data.repository.SwordBibleReader.bookDefForId(_state.value.bookId)?.osisId ?: "Gen"
+            "\nhttps://hisword.app/read/${_state.value.moduleKey.ifBlank { "KJV" }}/$osis/${_state.value.chapter}#v$firstV"
+        } else {
+            ""
+        }
         return when (format) {
-            CopyVerseFormat.PLAIN -> body
-            CopyVerseFormat.WITH_REFERENCE -> "$body\n— $ref"
-            CopyVerseFormat.WITH_TRANSLATION -> "$body\n— $ref (${_state.value.moduleName.ifBlank { _state.value.moduleKey }})"
+            CopyVerseFormat.PLAIN -> "$body$shareUrlSuffix"
+            CopyVerseFormat.WITH_REFERENCE -> "$body\n\u2014 $ref$shareUrlSuffix"
+            CopyVerseFormat.WITH_TRANSLATION -> {
+                if (prefs.copyWithVersionName) "$body\n\u2014 $ref ($modLabel)$shareUrlSuffix"
+                else "$body\n\u2014 $ref$shareUrlSuffix"
+            }
+        }
+    }
+
+    fun toggleQuickNightMode() {
+        updatePreferences { it.copy(isNightQuickMode = !it.isNightQuickMode) }
+    }
+
+    fun getHistoryStack(): List<Pair<Int, Int>> = navStack.toList()
+
+    fun jumpToStackIndex(index: Int) {
+        if (index in navStack.indices) {
+            navIndex = index
+            val (b, c) = navStack[index]
+            navigateTo(b, c, recordStack = false)
+        }
+    }
+
+    fun previewVerseReference(ref: com.adventdigital.hisword.util.ParsedPassageRef): String {
+        val key = _state.value.moduleKey.ifBlank { return "" }
+        val def = com.adventdigital.hisword.data.repository.SwordBibleReader.bookDefForId(ref.bookId) ?: return ""
+        val lines = mutableListOf<String>()
+        for (v in ref.verseStart..ref.verseEnd.coerceAtMost(ref.verseStart + 5)) {
+            val raw = swordManager.readVerse(key, def.osisId, ref.chapter, v)
+            val clean = OsisTextFilter.stripMarkup(raw).trim()
+            if (clean.isNotBlank()) lines.add("$v $clean")
+        }
+        return lines.joinToString("\n")
+    }
+
+    fun lookupDictionaryWordsForSelected(): List<Pair<String, String>> {
+        val dicts = _state.value.dictionaryModules
+        if (dicts.isEmpty()) return emptyList()
+        val dictKey = dicts.first().first
+        val selected = _state.value.selectedAris
+        val words = _state.value.items
+            .filterIsInstance<ReaderItem.VerseItemData>()
+            .filter { it.verse.ari in selected }
+            .flatMap {
+                val plain = it.verse.textWithoutFormatting ?: OsisTextFilter.stripMarkup(it.verse.text)
+                Regex("[A-Za-z]{4,}").findAll(plain).map { m -> m.value }
+            }
+            .distinctBy { it.lowercase() }
+            .take(25)
+
+        return words.mapNotNull { word ->
+            val def = swordManager.lookupDictionary(dictKey, word).trim()
+            if (def.isNotBlank()) word to def else null
         }
     }
 
@@ -532,6 +638,7 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
                     isSelected = verse.ari in selected,
                     hasBookmark = verse.ari in bookmarkCache,
                     hasNote = verse.ari in noteCache,
+                    pinPresets = pinCache[verse.ari].orEmpty(),
                     highlightColor = fullHighlightColor,
                     highlights = verseHighlights,
                     footnotes = if (_state.value.prefs.showFootnotes) OsisTextFilter.extractFootnotes(verse.text) else emptyList(),

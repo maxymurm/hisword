@@ -14,11 +14,34 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
 
+    // ── Public Health, Guest Read & Share Routes ──
+    Route::get('/health', fn () => response()->json([
+        'status' => 'ok',
+        'app' => 'HisWord',
+        'version' => '1.0.0',
+        'timestamp' => now()->toIso8601String(),
+    ]));
+
+    Route::get('share/verse/{ari}', [\App\Http\Controllers\Api\V1\ShareController::class, 'verse'])
+        ->where('ari', '[0-9]+');
+    Route::get('share/verse/{ari}/image', [\App\Http\Controllers\Api\V1\ShareController::class, 'verseImage'])
+        ->where('ari', '[0-9]+');
+
+    Route::prefix('public')->middleware('throttle:60,1')->group(function () {
+        Route::get('versions', [\App\Http\Controllers\Api\V1\ModuleController::class, 'index']);
+        Route::get('verse-of-the-day', [\App\Http\Controllers\Api\V1\VerseOfDayController::class, 'today']);
+        Route::get('compare/verse/{ari}', [\App\Http\Controllers\Api\V1\CompareController::class, 'verse'])->where('ari', '[0-9]+');
+        Route::get('compare/chapter/{bookId}/{chapter}', [\App\Http\Controllers\Api\V1\CompareController::class, 'chapter'])->whereNumber(['bookId', 'chapter']);
+        Route::get('song-books', [\App\Http\Controllers\Api\V1\SongController::class, 'index']);
+        Route::get('reading-plans', [\App\Http\Controllers\Api\V1\ReadingPlanController::class, 'index']);
+    });
+
     // ── Public Auth Routes (rate limited) ─────────
     Route::prefix('auth')->middleware('throttle:10,1')->group(function () {
         Route::post('/register', [\App\Http\Controllers\Api\V1\AuthController::class, 'register']);
         Route::post('/login', [\App\Http\Controllers\Api\V1\AuthController::class, 'login']);
         Route::post('/social', [\App\Http\Controllers\Api\V1\SocialAuthController::class, 'authenticate']);
+        Route::get('/social/{provider}/redirect', [\App\Http\Controllers\Api\V1\SocialAuthController::class, 'redirect']);
         Route::post('/forgot-password', [\App\Http\Controllers\Api\V1\AuthController::class, 'forgotPassword']);
         Route::post('/reset-password', [\App\Http\Controllers\Api\V1\AuthController::class, 'resetPassword']);
     });
@@ -34,6 +57,7 @@ Route::prefix('v1')->group(function () {
             Route::put('/profile', [\App\Http\Controllers\Api\V1\AuthController::class, 'updateUser']);
             Route::post('/change-password', [\App\Http\Controllers\Api\V1\AuthController::class, 'changePassword']);
             Route::delete('/account', [\App\Http\Controllers\Api\V1\AuthController::class, 'deleteAccount']);
+            Route::delete('/social/{provider}', [\App\Http\Controllers\Api\V1\SocialAuthController::class, 'disconnect']);
             Route::post('/logout', [\App\Http\Controllers\Api\V1\AuthController::class, 'logout']);
             Route::post('/logout-all', [\App\Http\Controllers\Api\V1\AuthController::class, 'logoutAll']);
         });
@@ -51,11 +75,27 @@ Route::prefix('v1')->group(function () {
         Route::apiResource('module-sources', \App\Http\Controllers\Api\V1\ModuleSourceController::class);
         Route::get('books/{book}/chapters', [\App\Http\Controllers\Api\V1\BibleController::class, 'chapters']);
         Route::get('chapters/{chapter}/verses', [\App\Http\Controllers\Api\V1\BibleController::class, 'verses']);
+        Route::get('verses/ari/{ari}', [\App\Http\Controllers\Api\V1\BibleController::class, 'showByAri'])->where('ari', '[0-9]+');
         Route::get('verses/{verse}', [\App\Http\Controllers\Api\V1\BibleController::class, 'showVerse']);
 
-        // Search
+        // Per-User Version / Module Library (AB.3)
+        Route::get('my-versions', [\App\Http\Controllers\Api\V1\UserModuleController::class, 'index']);
+        Route::put('my-versions/reorder', [\App\Http\Controllers\Api\V1\UserModuleController::class, 'reorder']);
+        Route::post('my-versions/{module}/download', [\App\Http\Controllers\Api\V1\UserModuleController::class, 'download']);
+        Route::delete('my-versions/{module}/download', [\App\Http\Controllers\Api\V1\UserModuleController::class, 'remove']);
+        Route::post('my-versions/{module}/favorite', [\App\Http\Controllers\Api\V1\UserModuleController::class, 'favorite']);
+        Route::post('my-versions/{module}/mark-read', [\App\Http\Controllers\Api\V1\UserModuleController::class, 'markRead']);
+
+        // Compare Versions (Verse & Chapter)
+        Route::get('compare/verse/{ari}', [\App\Http\Controllers\Api\V1\CompareController::class, 'verse'])->where('ari', '[0-9]+');
+        Route::get('compare/chapter/{bookId}/{chapter}', [\App\Http\Controllers\Api\V1\CompareController::class, 'chapter'])->whereNumber(['bookId', 'chapter']);
+
+        // Search & Search History
         Route::get('search', [\App\Http\Controllers\Api\V1\SearchController::class, 'search']);
         Route::get('search/suggest', [\App\Http\Controllers\Api\V1\SearchController::class, 'suggest']);
+        Route::get('search/suggestions', [\App\Http\Controllers\Api\V1\SearchController::class, 'historySuggestions']);
+        Route::get('search/history', [\App\Http\Controllers\Api\V1\SearchController::class, 'history']);
+        Route::delete('search/history', [\App\Http\Controllers\Api\V1\SearchController::class, 'clearHistory']);
 
         // Commentaries
         Route::get('commentaries', [\App\Http\Controllers\Api\V1\CommentaryController::class, 'index']);
@@ -73,21 +113,28 @@ Route::prefix('v1')->group(function () {
         Route::get('genbooks/{module}/tree', [\App\Http\Controllers\Api\V1\GenBookController::class, 'tree']);
         Route::get('genbooks/{module}/entry', [\App\Http\Controllers\Api\V1\GenBookController::class, 'entry']);
 
-        // User Content (CRUD)
+        // User Content (CRUD + Batch + Label Attachment + Pin History)
         Route::apiResource('bookmarks', \App\Http\Controllers\Api\V1\BookmarkController::class);
         Route::apiResource('bookmark-folders', \App\Http\Controllers\Api\V1\BookmarkFolderController::class);
         Route::apiResource('highlights', \App\Http\Controllers\Api\V1\HighlightController::class);
         Route::apiResource('notes', \App\Http\Controllers\Api\V1\NoteController::class);
+        Route::get('pins/{pin}/history', [\App\Http\Controllers\Api\V1\PinController::class, 'history']);
         Route::apiResource('pins', \App\Http\Controllers\Api\V1\PinController::class);
         Route::apiResource('labels', \App\Http\Controllers\Api\V1\LabelController::class);
+        Route::post('markers/batch', [\App\Http\Controllers\Api\V1\MarkerBatchController::class, 'batchStore']);
+        Route::delete('markers/batch', [\App\Http\Controllers\Api\V1\MarkerBatchController::class, 'batchDestroy']);
+        Route::post('markers/{type}/{id}/labels/{label}', [\App\Http\Controllers\Api\V1\MarkerBatchController::class, 'attachLabel']);
+        Route::delete('markers/{type}/{id}/labels/{label}', [\App\Http\Controllers\Api\V1\MarkerBatchController::class, 'detachLabel']);
 
         // History
+        Route::get('history/last', [\App\Http\Controllers\Api\V1\HistoryController::class, 'last']);
         Route::get('history', [\App\Http\Controllers\Api\V1\HistoryController::class, 'index']);
         Route::post('history', [\App\Http\Controllers\Api\V1\HistoryController::class, 'store']);
         Route::delete('history', [\App\Http\Controllers\Api\V1\HistoryController::class, 'destroyAll']);
         Route::delete('history/{history}', [\App\Http\Controllers\Api\V1\HistoryController::class, 'destroy']);
 
         // Sync
+        Route::get('sync/status', [\App\Http\Controllers\Api\V1\SyncController::class, 'status']);
         Route::post('sync/push', [\App\Http\Controllers\Api\V1\SyncController::class, 'push']);
         Route::post('sync/pull', [\App\Http\Controllers\Api\V1\SyncController::class, 'pull']);
         Route::post('sync/markers', [\App\Http\Controllers\Api\V1\SyncController::class, 'pushMarkers']);
@@ -104,6 +151,7 @@ Route::prefix('v1')->group(function () {
         Route::get('reading-plans', [\App\Http\Controllers\Api\V1\ReadingPlanController::class, 'index']);
         Route::get('reading-plans/{plan}', [\App\Http\Controllers\Api\V1\ReadingPlanController::class, 'show']);
         Route::post('reading-plans/{plan}/subscribe', [\App\Http\Controllers\Api\V1\ReadingPlanController::class, 'subscribe']);
+        Route::get('reading-plans/{plan}/progress', [\App\Http\Controllers\Api\V1\ReadingPlanController::class, 'progress']);
         Route::put('reading-plans/{plan}/progress', [\App\Http\Controllers\Api\V1\ReadingPlanController::class, 'updateProgress']);
 
         // User Preferences
@@ -117,15 +165,20 @@ Route::prefix('v1')->group(function () {
         Route::post('import', [\App\Http\Controllers\Api\V1\DataExportController::class, 'import']);
         Route::post('import/preview', [\App\Http\Controllers\Api\V1\DataExportController::class, 'importPreview']);
 
-        // Devotionals
+        // Devotionals (SWORD + Editorial CMS)
+        Route::get('devotionals/editorial', [\App\Http\Controllers\Api\V1\EditorialDevotionalController::class, 'index']);
+        Route::get('devotionals/editorial/today', [\App\Http\Controllers\Api\V1\EditorialDevotionalController::class, 'today']);
+        Route::get('devotionals/editorial/{slug}', [\App\Http\Controllers\Api\V1\EditorialDevotionalController::class, 'show']);
         Route::get('devotionals', [\App\Http\Controllers\Api\V1\DevotionalController::class, 'index']);
         Route::get('devotionals/{module}/today', [\App\Http\Controllers\Api\V1\DevotionalController::class, 'today']);
         Route::get('devotionals/{module}/entry/{date}', [\App\Http\Controllers\Api\V1\DevotionalController::class, 'forDate']);
 
         // Songs & Hymns
         Route::get('song-books', [\App\Http\Controllers\Api\V1\SongController::class, 'index']);
+        Route::get('song-books/{songBook}', [\App\Http\Controllers\Api\V1\SongController::class, 'showBook']);
         Route::get('song-books/{songBook}/songs', [\App\Http\Controllers\Api\V1\SongController::class, 'songs']);
         Route::get('songs/search', [\App\Http\Controllers\Api\V1\SongController::class, 'search']);
+        Route::get('songs/{song}', [\App\Http\Controllers\Api\V1\SongController::class, 'showSong']);
 
         // Verse of the Day
         Route::get('verse-of-the-day', [\App\Http\Controllers\Api\V1\VerseOfDayController::class, 'today']);
@@ -134,6 +187,8 @@ Route::prefix('v1')->group(function () {
         // Cross-References & Footnotes
         Route::get('cross-references', [\App\Http\Controllers\Api\V1\CrossReferenceController::class, 'forVerse']);
         Route::get('cross-references/chapter', [\App\Http\Controllers\Api\V1\CrossReferenceController::class, 'forChapter']);
+        Route::get('footnotes', [\App\Http\Controllers\Api\V1\FootnoteController::class, 'forVerse']);
+        Route::get('footnotes/chapter', [\App\Http\Controllers\Api\V1\FootnoteController::class, 'forChapter']);
 
         // Parallel Passages (Gospel Harmony & OT/NT Parallels)
         Route::get('parallel-passages', [\App\Http\Controllers\Api\V1\ParallelPassageController::class, 'index']);
@@ -149,6 +204,8 @@ Route::prefix('v1')->group(function () {
         // Push Notifications
         Route::post('notifications/subscribe', [\App\Http\Controllers\Api\V1\NotificationController::class, 'subscribe']);
         Route::post('notifications/unsubscribe', [\App\Http\Controllers\Api\V1\NotificationController::class, 'unsubscribe']);
+        Route::put('notifications/token', [\App\Http\Controllers\Api\V1\NotificationController::class, 'updateToken']);
+        Route::post('notifications/sync-nudge', [\App\Http\Controllers\Api\V1\NotificationController::class, 'syncNudge']);
         Route::put('notifications/preferences', [\App\Http\Controllers\Api\V1\NotificationController::class, 'updatePreferences']);
         Route::get('notifications', [\App\Http\Controllers\Api\V1\NotificationController::class, 'history']);
         Route::get('notifications/unread-count', [\App\Http\Controllers\Api\V1\NotificationController::class, 'unreadCount']);

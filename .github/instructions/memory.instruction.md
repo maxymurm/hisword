@@ -15,7 +15,7 @@ projectName: 'HisWord'
 
 **Architecture:** SWORD-only across Backend, Web, and Mobile (YES1/YES2/Bintex reader support retired on 2026-11-30)
 **Current Branch:** main
-**Master Tracker:** `docs/PROJECT_TRACKER.md` (Sprints 1–5 + Package Refactor + Songs/Hymns + Starter Pack + Firebase `hisword-144` + **100% PocketSword Parity `PS.1`–`PS.14` + `EX.7` Glance/WidgetKit VOTD + `EX.8` Sentry SDK + iOS PKZIP & `.onOpenURL` COMPLETE!** Verified: 617/617 PHPUnit tests, Web `tsc`+Vite build, Mobile Debug & minified R8 Release APK + unit tests)
+**Master Tracker:** `docs/PROJECT_TRACKER.md` (Sprints 1–5 + Package Refactor + Songs/Hymns + Starter Pack + Firebase `hisword-144` + **100% PocketSword Parity `PS.1`–`PS.14` + `EX.7` Glance/WidgetKit VOTD + `EX.8` Sentry SDK + iOS PKZIP & `.onOpenURL` + 100% AndroidBible / AndroidBible-KMP / AndroidBible-API Parity `AB.1`–`AB.14` COMPLETE!** Verified: 622/622 Backend PHPUnit tests, Web `tsc` + Vite build, 327/327 Mobile unit tests + Debug APK; Manual/Device QA checklist tracked in Section 6 `QA.1`–`QA.13`)
 **Firebase Project:** `hisword-144` (Auth Email/Google/Apple enabled; Firestore rules/indexes deployed; secrets strictly gitignored in `credentials.md`, `mobile/composeApp/google-services.json`, `mobile/iosApp/iosApp/GoogleService-Info.plist`)
 **Bundled Offline Assets:** SIL fonts (`GentiumPlus-R.ttf`, `SILEOT.ttf`, `CharisSILR.ttf`, `Padauk.ttf`) in `backend/public/fonts/`; starter SWORD ZIPs (`KJV.zip`, `MHCC.zip`, `Robinson.zip`, `strongsrealgreek.zip`, `strongsrealhebrew.zip`) in `mobile/composeApp/src/androidMain/assets/sword/`.
 **Next Priorities (Deferred Final Release Phase):**

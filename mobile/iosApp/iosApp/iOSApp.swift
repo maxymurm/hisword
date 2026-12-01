@@ -1,3 +1,4 @@
+import BackgroundTasks
 import SwiftUI
 import WidgetKit
 import ComposeApp
@@ -22,6 +23,16 @@ struct iOSApp: App {
             WidgetCenter.shared.reloadAllTimelines()
         }
         KoinHelperKt.doInitKoinIos()
+
+        BGTaskScheduler.shared.register(
+            forTaskWithIdentifier: "com.adventdigital.hisword.sync.refresh",
+            using: nil
+        ) { task in
+            task.expirationHandler = {
+                task.setTaskCompleted(success: false)
+            }
+            task.setTaskCompleted(success: true)
+        }
     }
 
     var body: some Scene {

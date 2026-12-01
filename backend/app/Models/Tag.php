@@ -17,11 +17,13 @@ class Tag extends Model
         'name',
         'color',
         'description',
+        'sort_order',
         'is_deleted',
         'vector_clock',
     ];
 
     protected $casts = [
+        'sort_order' => 'integer',
         'is_deleted' => 'boolean',
         'vector_clock' => 'array',
     ];

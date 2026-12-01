@@ -1,6 +1,8 @@
 package com.adventdigital.hisword.ui.screens.devotions
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -9,8 +11,18 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.adventdigital.hisword.ui.theme.ReaderPreferences
+import com.adventdigital.hisword.ui.theme.ReaderPreferencesStore
+import com.adventdigital.hisword.util.KeepScreenOn
+import com.adventdigital.hisword.util.PassageReferenceParser
+import com.adventdigital.hisword.util.PlatformShareManager
+import org.koin.compose.koinInject
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
@@ -47,6 +59,13 @@ class DevotionsScreen : Screen {
         val navigator = LocalNavigator.currentOrThrow
         val screenModel = rememberScreenModel { DevotionsScreenModel() }
         val state by screenModel.state.collectAsState()
+        val readerPrefs by ReaderPreferencesStore.prefs.collectAsState()
+        val shareManager: PlatformShareManager = koinInject()
+        val clipboardManager = LocalClipboardManager.current
+
+        KeepScreenOn(enabled = readerPrefs.keepScreenOn)
+
+        val currentDevotional = state.selectedDevotional ?: state.todayDevotional
 
         Scaffold(
             topBar = {
@@ -57,6 +76,18 @@ class DevotionsScreen : Screen {
                     navigationIcon = {
                         IconButton(onClick = { navigator.pop() }) {
                             Text("\u2190", style = MaterialTheme.typography.titleLarge)
+                        }
+                    },
+                    actions = {
+                        if (currentDevotional != null) {
+                            TextButton(onClick = {
+                                val text = "${currentDevotional.title} (${currentDevotional.publishDate})\n\n${currentDevotional.body}"
+                                clipboardManager.setText(AnnotatedString(text))
+                            }) { Text("Copy") }
+                            TextButton(onClick = {
+                                val text = "${currentDevotional.title} (${currentDevotional.publishDate})\n\n${currentDevotional.body}"
+                                shareManager.shareText(text, currentDevotional.title)
+                            }) { Text("Share") }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -117,6 +148,12 @@ class DevotionsScreen : Screen {
                     if (showDatePicker) {
                         var pickMonth by remember { mutableStateOf(state.activeDate.monthNumber) }
                         var pickDay by remember { mutableStateOf(state.activeDate.dayOfMonth) }
+                        val maxDaysInMonth = when (pickMonth) {
+                            2 -> 29
+                            4, 6, 9, 11 -> 30
+                            else -> 31
+                        }
+                        if (pickDay > maxDaysInMonth) pickDay = maxDaysInMonth
                         AlertDialog(
                             onDismissRequest = { showDatePicker = false },
                             title = { Text("Pick Devotional Date") },
@@ -124,8 +161,12 @@ class DevotionsScreen : Screen {
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text("Month: $pickMonth")
                                     Slider(value = pickMonth.toFloat(), onValueChange = { pickMonth = it.toInt().coerceIn(1, 12) }, valueRange = 1f..12f, steps = 10)
-                                    Text("Day: $pickDay")
-                                    Slider(value = pickDay.toFloat(), onValueChange = { pickDay = it.toInt().coerceIn(1, 28) }, valueRange = 1f..28f, steps = 26)
+                                    Text("Day: $pickDay (1..$maxDaysInMonth)")
+                                    Slider(
+                                        value = pickDay.toFloat().coerceIn(1f, maxDaysInMonth.toFloat()),
+                                        onValueChange = { pickDay = it.toInt().coerceIn(1, maxDaysInMonth) },
+                                        valueRange = 1f..maxDaysInMonth.toFloat(),
+                                    )
                                 }
                             },
                             confirmButton = {
@@ -185,12 +226,32 @@ fun DevotionalDetailView(
     onPickDate: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val inlineRefs = remember(devotional.body) { extractScriptureAris(devotional.body) }
+    val readerPrefs by ReaderPreferencesStore.prefs.collectAsState()
+    val inlineRefs = remember(devotional.body) {
+        PassageReferenceParser.extractInlineReferences(devotional.body)
+            .distinctBy { it.ref.startAri }
+            .map { it.ref.displayText to it.ref.startAri }
+    }
+    var dragAccum by remember { mutableStateOf(0f) }
     Column(
         modifier = modifier
             .fillMaxSize()
+            .background(readerPrefs.effectiveBgColor)
+            .pointerInput(devotional.publishDate) {
+                if (onPrevious != null || onNext != null) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            if (dragAccum > 100f) onPrevious?.invoke()
+                            else if (dragAccum < -100f) onNext?.invoke()
+                            dragAccum = 0f
+                        },
+                        onDragCancel = { dragAccum = 0f },
+                        onHorizontalDrag = { _, delta -> dragAccum += delta },
+                    )
+                }
+            }
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(horizontal = readerPrefs.marginDp.dp, vertical = 16.dp),
     ) {
         if (showDateNav) {
             Row(
@@ -272,7 +333,11 @@ fun DevotionalDetailView(
         Text(
             text = devotional.body,
             style = MaterialTheme.typography.bodyLarge.copy(
-                lineHeight = MaterialTheme.typography.bodyLarge.lineHeight * 1.4f,
+                fontSize = readerPrefs.fontSize.sp,
+                lineHeight = (readerPrefs.fontSize * readerPrefs.lineSpacing).sp,
+                fontFamily = readerPrefs.fontOption.toFontFamily(),
+                fontWeight = if (readerPrefs.boldText) FontWeight.Bold else FontWeight.Normal,
+                color = readerPrefs.effectiveTextColor,
             ),
         )
 

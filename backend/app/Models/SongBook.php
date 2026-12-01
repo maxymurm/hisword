@@ -15,11 +15,14 @@ class SongBook extends Model
         'title',
         'description',
         'language',
+        'publisher',
+        'sort_order',
         'is_active',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
+        'sort_order' => 'integer',
     ];
 
     public function songs(): HasMany

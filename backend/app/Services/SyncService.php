@@ -11,7 +11,9 @@ use App\Models\Highlight;
 use App\Models\History;
 use App\Models\Note;
 use App\Models\Pin;
+use App\Models\ReadingPlanProgress;
 use App\Models\SyncLog;
+use App\Models\Tag;
 use App\Models\User;
 use App\Models\UserPreference;
 use App\Support\VectorClock;
@@ -29,9 +31,68 @@ class SyncService
         'highlight' => Highlight::class,
         'note' => Note::class,
         'pin' => Pin::class,
+        'tag' => Tag::class,
+        'label' => Tag::class,
         'history' => History::class,
         'user_preference' => UserPreference::class,
+        'reading_plan_progress' => ReadingPlanProgress::class,
     ];
+
+    /**
+     * Record a REST/Web CRUD mutation into SyncLog and broadcast so other devices
+     * receive updates on `/sync/pull` and via Reverb WebSockets.
+     */
+    public function recordCrudEvent(
+        User $user,
+        string $entityType,
+        string $entityId,
+        SyncOperation $operation,
+        array $payload = [],
+        string $deviceId = 'web-api',
+    ): void {
+        $clock = is_array($payload['vector_clock'] ?? null) && ! empty($payload['vector_clock'])
+            ? $payload['vector_clock']
+            : [$deviceId => 1];
+
+        SyncLog::create([
+            'user_id' => $user->id,
+            'device_id' => $deviceId,
+            'entity_type' => $entityType,
+            'entity_id' => $entityId,
+            'operation' => $operation,
+            'payload' => $payload,
+            'vector_clock' => $clock,
+            'synced_at' => now(),
+        ]);
+
+        SyncEntityChanged::dispatch(
+            userId: $user->id,
+            deviceId: $deviceId,
+            entityType: $entityType,
+            entityId: $entityId,
+            operation: $operation->value,
+            data: $operation === SyncOperation::Delete ? null : $payload,
+            vectorClock: $clock,
+            timestamp: now()->toIso8601String(),
+        );
+    }
+
+    /**
+     * Return per-user sync status & per-device cursors (AB.2).
+     */
+    public function status(User $user): array
+    {
+        $totalLogs = SyncLog::where('user_id', $user->id)->count();
+        $latestLog = SyncLog::where('user_id', $user->id)->latest('synced_at')->first();
+        $devices = $user->devices()->get(['id', 'device_id', 'platform', 'name', 'last_sync_at', 'last_active_at']);
+
+        return [
+            'total_events' => $totalLogs,
+            'last_event_at' => $latestLog?->synced_at?->toIso8601String(),
+            'server_time' => now()->toIso8601String(),
+            'devices' => $devices,
+        ];
+    }
 
     /**
      * Process incoming changes from a device (push).

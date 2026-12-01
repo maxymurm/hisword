@@ -18,6 +18,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import com.adventdigital.hisword.data.auth.AppleSignInManager
+import com.adventdigital.hisword.data.auth.FirebaseAuthClient
+import com.adventdigital.hisword.data.auth.GoogleSignInManager
+import com.adventdigital.hisword.data.auth.toAuthRequest
+import com.adventdigital.hisword.data.sync.SyncManager
 import com.adventdigital.hisword.domain.model.LoginRequest
 import com.adventdigital.hisword.domain.model.RegisterRequest
 import com.adventdigital.hisword.domain.model.SocialAuthRequest
@@ -307,6 +312,10 @@ data class LoginState(
 class LoginScreenModel : ScreenModel, KoinComponent {
 
     private val authRepo: AuthRepository by inject()
+    private val googleSignIn: GoogleSignInManager by inject()
+    private val appleSignIn: AppleSignInManager by inject()
+    private val firebaseAuth: FirebaseAuthClient by inject()
+    private val syncManager: SyncManager by inject()
 
     private val _state = MutableStateFlow(LoginState())
     val state: StateFlow<LoginState> = _state.asStateFlow()
@@ -379,14 +388,20 @@ class LoginScreenModel : ScreenModel, KoinComponent {
 
         screenModelScope.launch {
             try {
-                // In a real app, this would trigger the platform OAuth flow.
-                // The token would come from Google/Apple sign-in SDK.
-                authRepo.socialAuth(
-                    SocialAuthRequest(
-                        provider = provider,
-                        token = "", // Platform SDK provides this
-                    ),
-                )
+                val result = when (provider.lowercase()) {
+                    "google" -> googleSignIn.signIn()
+                    "apple" -> appleSignIn.signIn()
+                    else -> null
+                }
+                if (result == null || result.idToken.isBlank()) {
+                    _state.value = _state.value.copy(
+                        isLoading = false,
+                        error = "Sign-in with ${provider.replaceFirstChar { it.uppercase() }} was cancelled or unavailable on this device.",
+                    )
+                    return@launch
+                }
+                authRepo.socialAuth(result.toAuthRequest())
+                syncManager.start()
                 _state.value = _state.value.copy(isLoading = false)
                 onSuccess()
             } catch (e: Exception) {
@@ -413,6 +428,7 @@ class LoginScreenModel : ScreenModel, KoinComponent {
                             passwordConfirmation = s.passwordConfirmation,
                         ),
                     )
+                    runCatching { firebaseAuth.signUpWithEmail(s.email, s.password) }
                 } else {
                     authRepo.login(
                         LoginRequest(
@@ -420,7 +436,9 @@ class LoginScreenModel : ScreenModel, KoinComponent {
                             password = s.password,
                         ),
                     )
+                    runCatching { firebaseAuth.signInWithEmail(s.email, s.password) }
                 }
+                syncManager.start()
                 _state.value = _state.value.copy(isLoading = false)
                 onSuccess()
             } catch (e: Exception) {

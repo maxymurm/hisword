@@ -164,4 +164,64 @@ class NotificationController extends Controller
             'message' => 'All notifications marked as read',
         ]);
     }
+
+    /**
+     * PUT /api/v1/notifications/token — Rotate push token by device_id without duplicating subscriptions.
+     */
+    public function updateToken(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'device_id' => ['nullable', 'string', 'max:255'],
+            'platform' => ['required', 'string', 'in:android,ios,web'],
+            'token' => ['required', 'string', 'max:4096'],
+        ]);
+
+        $device = null;
+        if (! empty($validated['device_id'])) {
+            $device = $request->user()->devices()
+                ->where('id', $validated['device_id'])
+                ->orWhere('device_id', $validated['device_id'])
+                ->first();
+            $device?->update(['push_token' => $validated['token'], 'last_active_at' => now()]);
+        }
+
+        $match = [
+            'user_id' => $request->user()->id,
+            'platform' => $validated['platform'],
+        ];
+        if ($device) {
+            $match['device_id'] = $device->id;
+        } else {
+            $match['token'] = $validated['token'];
+        }
+
+        $subscription = PushSubscription::updateOrCreate($match, [
+            'device_id' => $device?->id,
+            'token' => $validated['token'],
+            'is_active' => true,
+        ]);
+
+        return response()->json([
+            'data' => $subscription,
+            'message' => 'Push token updated',
+        ]);
+    }
+
+    /**
+     * POST /api/v1/notifications/sync-nudge — Send silent sync push to user's OTHER devices.
+     */
+    public function syncNudge(Request $request, \App\Services\PushNotificationService $pushService): JsonResponse
+    {
+        $callingDeviceId = (string) $request->header('X-Device-Id', '');
+        $notified = $pushService->sendSilentSync($request->user(), [
+            'action' => 'sync_nudge',
+            'source_device_id' => $callingDeviceId,
+            'timestamp' => now()->toIso8601String(),
+        ], $callingDeviceId !== '' ? $callingDeviceId : null);
+
+        return response()->json([
+            'data' => ['notified_devices' => $notified],
+            'message' => 'Sync nudge dispatched',
+        ]);
+    }
 }

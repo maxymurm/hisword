@@ -67,6 +67,7 @@ val appModule = module {
 
     // Repositories
     single<AuthRepository> { AuthRepositoryImpl(get(), get(), get(), get()) }
+    single { com.adventdigital.hisword.data.auth.AuthManager(apiClient = get(), tokenStorage = get()) }
     single<BibleRepository> { BibleRepositoryImpl(get(), get()) }
     single<BibleVersionRepository> { BibleVersionRepositoryImpl(get()) }
     single<MarkerRepository> { MarkerRepositoryImpl(get(), get()) }
@@ -80,7 +81,7 @@ val appModule = module {
     single { com.adventdigital.hisword.data.cache.CacheManager(get(), get()) }
 
     // Backup & Export Service
-    single { MarkerExportService(get()) }
+    single { MarkerExportService(markerRepo = get(), progressRepo = get(), historyRepo = get(), folderRepo = get()) }
 
     // Firebase Auth + Paid Cloud Sync Subscription Gate + Cloud Firestore Sync
     single {

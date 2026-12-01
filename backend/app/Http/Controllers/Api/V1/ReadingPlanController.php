@@ -19,6 +19,12 @@ class ReadingPlanController extends BaseApiController
         if ($request->query('search')) {
             $query->where('name', 'LIKE', '%' . $request->query('search') . '%');
         }
+        if ($request->query('language')) {
+            $query->where('language', $request->query('language'));
+        }
+        if ($request->query('category')) {
+            $query->where('category', $request->query('category'));
+        }
 
         $plans = $query->orderBy('name')->get()->map(function (ReadingPlan $plan) use ($request) {
             $progress = $request->user()
@@ -85,7 +91,8 @@ class ReadingPlanController extends BaseApiController
         }
 
         // Re-activate a previously deleted subscription if exists
-        $deleted = ReadingPlanProgress::where('user_id', $request->user()->id)
+        $deleted = ReadingPlanProgress::withoutGlobalScopes()
+            ->where('user_id', $request->user()->id)
             ->where('plan_id', $readingPlan->id)
             ->where('is_deleted', true)
             ->first();
@@ -139,6 +146,8 @@ class ReadingPlanController extends BaseApiController
 
         $validated = $request->validate([
             'day' => ['required', 'integer', 'min:1', 'max:' . $readingPlan->duration_days],
+            'status' => ['sometimes', 'string', 'in:active,completed,paused,abandoned'],
+            'bible_version_slug' => ['sometimes', 'nullable', 'string', 'max:64'],
         ]);
 
         $progress = ReadingPlanProgress::where('user_id', $request->user()->id)
@@ -150,10 +159,8 @@ class ReadingPlanController extends BaseApiController
         $day = $validated['day'];
 
         if (in_array($day, $completedDays)) {
-            // Toggle off
             $completedDays = array_values(array_diff($completedDays, [$day]));
         } else {
-            // Mark complete
             $completedDays[] = $day;
             sort($completedDays);
         }
@@ -164,18 +171,75 @@ class ReadingPlanController extends BaseApiController
             $currentDay = $readingPlan->duration_days;
         }
 
-        $progress->update([
+        $status = $validated['status'] ?? ($isCompleted ? 'completed' : 'active');
+        $updates = [
             'completed_days' => $completedDays,
             'current_day' => $currentDay,
             'is_completed' => $isCompleted,
-        ]);
+            'status' => $status,
+            'completed_at' => $isCompleted ? ($progress->completed_at ?? now()) : null,
+        ];
+        if (array_key_exists('bible_version_slug', $validated)) {
+            $updates['bible_version_slug'] = $validated['bible_version_slug'];
+        }
+
+        $progress->update($updates);
+
+        $deviceId = (string) $request->header('X-Device-Id', 'web-api');
+        \App\Events\PlanProgressChanged::dispatch(
+            userId: $request->user()->id,
+            planId: $readingPlan->id,
+            dayNumber: $day,
+            completed: in_array($day, $completedDays),
+            deviceId: $deviceId,
+            timestamp: now()->toIso8601String(),
+        );
+        app(\App\Services\SyncService::class)->recordCrudEvent(
+            $request->user(),
+            'reading_plan_progress',
+            $progress->id,
+            \App\Enums\SyncOperation::Update,
+            $progress->fresh()->toArray(),
+            $deviceId,
+        );
 
         return $this->success([
             'id' => $progress->id,
             'current_day' => $progress->current_day,
             'completed_days' => $progress->completed_days,
             'is_completed' => $progress->is_completed,
+            'status' => $progress->status,
+            'completed_at' => $progress->completed_at?->toIso8601String(),
             'progress_percentage' => round(count($completedDays) / max($readingPlan->duration_days, 1) * 100),
+        ]);
+    }
+
+    /**
+     * GET /api/v1/reading-plans/{plan}/progress
+     */
+    public function progress(Request $request, string $plan): JsonResponse
+    {
+        $readingPlan = ReadingPlan::findOrFail($plan);
+        $progress = ReadingPlanProgress::where('user_id', $request->user()->id)
+            ->where('plan_id', $readingPlan->id)
+            ->where('is_deleted', false)
+            ->first();
+
+        if (! $progress) {
+            return $this->error('Not subscribed to this reading plan', 404);
+        }
+
+        return $this->success([
+            'id' => $progress->id,
+            'plan_id' => $readingPlan->id,
+            'start_date' => $progress->start_date->toDateString(),
+            'current_day' => $progress->current_day,
+            'completed_days' => $progress->completed_days ?? [],
+            'is_completed' => $progress->is_completed,
+            'status' => $progress->status ?? ($progress->is_completed ? 'completed' : 'active'),
+            'bible_version_slug' => $progress->bible_version_slug,
+            'completed_at' => $progress->completed_at?->toIso8601String(),
+            'progress_percentage' => round(count($progress->completed_days ?? []) / max($readingPlan->duration_days, 1) * 100),
         ]);
     }
 

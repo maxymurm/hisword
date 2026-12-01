@@ -43,4 +43,9 @@ class Bookmark extends Model
     {
         return $this->belongsTo(BookmarkFolder::class, 'folder_id');
     }
+
+    public function tags(): \Illuminate\Database\Eloquent\Relations\MorphToMany
+    {
+        return $this->morphToMany(Tag::class, 'taggable');
+    }
 }

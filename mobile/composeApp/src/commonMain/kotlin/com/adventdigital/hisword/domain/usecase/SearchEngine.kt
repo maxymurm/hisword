@@ -83,18 +83,39 @@ object SearchEngine {
         )
     }
 
-    fun matches(text: String, query: ParsedQuery, fuzzy: Boolean = false): Boolean {
+    fun matches(
+        text: String,
+        query: ParsedQuery,
+        fuzzy: Boolean = false,
+        wholeWord: Boolean = false,
+    ): Boolean {
         if (query.orGroups.isEmpty()) return false
         val lowerText = text.lowercase()
-        val words = if (fuzzy) lowerText.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() } else emptyList()
+        val words = if (fuzzy || wholeWord) {
+            lowerText.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+        } else {
+            emptyList()
+        }
+        val wordSet = if (wholeWord) words.toHashSet() else emptySet()
 
         return query.orGroups.any { andGroup ->
             andGroup.all { token ->
                 val hit = when (token) {
-                    is Token.Phrase -> lowerText.contains(token.text)
+                    is Token.Phrase -> {
+                        if (wholeWord) {
+                            Regex("\\b${Regex.escape(token.text)}\\b").containsMatchIn(lowerText)
+                        } else {
+                            lowerText.contains(token.text)
+                        }
+                    }
                     is Token.Wildcard -> token.regex.containsMatchIn(lowerText)
                     is Token.Word -> {
-                        if (lowerText.contains(token.text)) {
+                        val directHit = if (wholeWord) {
+                            token.text in wordSet
+                        } else {
+                            lowerText.contains(token.text)
+                        }
+                        if (directHit) {
                             true
                         } else if (fuzzy && token.text.length >= 4) {
                             val maxDist = if (token.text.length >= 7) 2 else 1

@@ -44,6 +44,15 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ui.widget.VotdWidgetConfigActivity"
+            android:exported="true"
+            android:label="Configure Verse Widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".ui.widget.VotdWidgetReceiver"
             android:exported="true"
@@ -55,6 +64,11 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/votd_widget_info" />
         </receiver>
+
+        <provider
+            android:name=".provider.HisWordContentProvider"
+            android:authorities="${applicationId}.provider"
+            android:exported="true" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

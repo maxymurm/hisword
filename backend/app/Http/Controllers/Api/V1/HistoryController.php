@@ -9,13 +9,24 @@ class HistoryController extends BaseApiController
 {
     public function index(Request $request): JsonResponse
     {
+        $limit = min(max((int) $request->query('limit', 100), 1), 500);
         $history = $request->user()->history()
             ->where('is_deleted', false)
             ->orderBy('created_at', 'desc')
-            ->limit(100)
+            ->limit($limit)
             ->get();
 
         return $this->success($history);
+    }
+
+    public function last(Request $request): JsonResponse
+    {
+        $latest = $request->user()->history()
+            ->where('is_deleted', false)
+            ->orderBy('created_at', 'desc')
+            ->first();
+
+        return $this->success($latest);
     }
 
     public function store(Request $request): JsonResponse

@@ -33,6 +33,8 @@ class AuthController extends BaseApiController
             'locale' => $validated['locale'] ?? 'en',
         ]);
 
+        $user->forceFill(['last_login_at' => now()])->save();
+
         $token = $user->createToken(
             $request->input('device_name', 'api'),
         )->plainTextToken;
@@ -60,6 +62,8 @@ class AuthController extends BaseApiController
                 'email' => ['The provided credentials are incorrect.'],
             ]);
         }
+
+        $user->forceFill(['last_login_at' => now()])->save();
 
         $token = $user->createToken(
             $request->input('device_name', 'api'),
@@ -96,7 +100,7 @@ class AuthController extends BaseApiController
      */
     public function user(Request $request): JsonResponse
     {
-        return $this->success($request->user());
+        return $this->success($request->user()->load('preferences'));
     }
 
     /**
@@ -109,6 +113,7 @@ class AuthController extends BaseApiController
             'email' => ['sometimes', 'string', 'email', 'max:255', 'unique:users,email,' . $request->user()->id],
             'password' => ['sometimes', 'confirmed', Rules\Password::defaults()],
             'avatar_url' => ['sometimes', 'nullable', 'url', 'max:500'],
+            'bio' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'timezone' => ['sometimes', 'string', 'max:50'],
             'locale' => ['sometimes', 'string', 'max:10'],
         ]);

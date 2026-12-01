@@ -28,6 +28,41 @@ interface Props {
 export default function SongsShow({ songBook, songs, activeSong }: Props) {
     const [filter, setFilter] = useState('');
     const [fontSize, setFontSize] = useState(18);
+    const [copied, setCopied] = useState(false);
+
+    const formatLyrics = (song: SongItem) => {
+        const meta = [
+            song.author ? `Author: ${song.author}` : null,
+            song.tune ? `Tune: ${song.tune}` : null,
+            song.key ? `Key: ${song.key}` : null,
+        ].filter(Boolean).join(' · ');
+        return `#${song.number}. ${song.title}${meta ? `\n${meta}` : ''}\n\n${song.lyrics}`;
+    };
+
+    const handleCopy = async () => {
+        if (!activeSong) return;
+        try {
+            await navigator.clipboard.writeText(formatLyrics(activeSong));
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        } catch {
+            // Clipboard unavailable
+        }
+    };
+
+    const handleShare = async () => {
+        if (!activeSong) return;
+        const text = formatLyrics(activeSong);
+        if (navigator.share) {
+            try {
+                await navigator.share({ title: `${activeSong.number}. ${activeSong.title}`, text });
+                return;
+            } catch {
+                // User cancelled or share unavailable
+            }
+        }
+        await handleCopy();
+    };
 
     const filteredSongs = useMemo(() => {
         const q = filter.trim().toLowerCase();
@@ -59,6 +94,24 @@ export default function SongsShow({ songBook, songs, activeSong }: Props) {
                         <h1 className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{songBook.title}</h1>
                     </div>
                     <div className="flex items-center gap-2">
+                        {activeSong && (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={handleCopy}
+                                    className="rounded-lg border border-gray-200 dark:border-gray-700 px-2.5 py-1 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800"
+                                >
+                                    {copied ? 'Copied!' : 'Copy Lyrics'}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleShare}
+                                    className="rounded-lg border border-indigo-200 dark:border-indigo-700 px-2.5 py-1 text-xs font-medium text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-900/40"
+                                >
+                                    Share
+                                </button>
+                            </>
+                        )}
                         <button
                             type="button"
                             onClick={() => setFontSize((s) => Math.max(14, s - 2))}

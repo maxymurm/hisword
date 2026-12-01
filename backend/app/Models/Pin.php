@@ -13,6 +13,7 @@ class Pin extends Model
 
     protected $fillable = [
         'user_id',
+        'preset_id',
         'book_osis_id',
         'chapter_number',
         'verse_number',
@@ -26,11 +27,17 @@ class Pin extends Model
     protected function casts(): array
     {
         return [
+            'preset_id' => 'integer',
             'chapter_number' => 'integer',
             'verse_number' => 'integer',
             'sort_order' => 'integer',
             'is_deleted' => 'boolean',
             'vector_clock' => 'array',
         ];
+    }
+
+    public function history(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(ProgressMarkHistory::class, 'pin_id')->orderByDesc('recorded_at');
     }
 }

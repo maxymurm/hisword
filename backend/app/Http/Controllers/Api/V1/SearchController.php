@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Models\SearchHistory;
 use App\Models\Verse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,12 +28,65 @@ class SearchController extends BaseApiController
         $perPage = $validated['per_page'] ?? 25;
         $page = $validated['page'] ?? 1;
 
-        // Use Meilisearch when driver is configured, otherwise fall back to SQL
-        if (config('scout.driver') === 'meilisearch') {
-            return $this->meilisearchQuery($validated, $perPage, $page);
+        $response = config('scout.driver') === 'meilisearch'
+            ? $this->meilisearchQuery($validated, $perPage, $page)
+            : $this->sqlFallbackQuery($validated, $perPage);
+
+        if ($request->user()) {
+            $payload = $response->getData(true);
+            $count = (int) ($payload['meta']['total'] ?? count($payload['data'] ?? []));
+            SearchHistory::create([
+                'user_id' => $request->user()->id,
+                'query' => $validated['q'],
+                'module_key' => $validated['module'] ?? null,
+                'results_count' => $count,
+            ]);
         }
 
-        return $this->sqlFallbackQuery($validated, $perPage);
+        return $response;
+    }
+
+    /**
+     * GET /api/v1/search/history
+     */
+    public function history(Request $request): JsonResponse
+    {
+        $limit = min(max((int) $request->query('limit', 25), 1), 100);
+        $items = SearchHistory::where('user_id', $request->user()->id)
+            ->orderByDesc('created_at')
+            ->limit($limit)
+            ->get();
+
+        return $this->success($items);
+    }
+
+    /**
+     * DELETE /api/v1/search/history
+     */
+    public function clearHistory(Request $request): JsonResponse
+    {
+        SearchHistory::where('user_id', $request->user()->id)->delete();
+
+        return $this->success(null, 'Search history cleared');
+    }
+
+    /**
+     * GET /api/v1/search/suggestions?q=...
+     */
+    public function historySuggestions(Request $request): JsonResponse
+    {
+        $prefix = trim((string) $request->query('q', ''));
+        $query = SearchHistory::where('user_id', $request->user()->id);
+        if ($prefix !== '') {
+            $query->where('query', 'LIKE', $prefix . '%');
+        }
+        $queries = $query->select('query')
+            ->distinct()
+            ->orderByDesc('created_at')
+            ->limit(10)
+            ->pluck('query');
+
+        return $this->success($queries);
     }
 
     /**

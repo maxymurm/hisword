@@ -28,8 +28,12 @@ class User extends Authenticatable implements FilamentUser
         'avatar_url',
         'provider',
         'provider_id',
+        'social_google_id',
+        'social_apple_id',
         'timezone',
         'locale',
+        'bio',
+        'last_login_at',
     ];
 
     /**
@@ -51,6 +55,7 @@ class User extends Authenticatable implements FilamentUser
     {
         return [
             'email_verified_at' => 'datetime',
+            'last_login_at' => 'datetime',
             'password' => 'hashed',
             'is_admin' => 'boolean',
         ];

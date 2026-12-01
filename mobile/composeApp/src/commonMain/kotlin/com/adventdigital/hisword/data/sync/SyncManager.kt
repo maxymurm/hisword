@@ -164,17 +164,20 @@ class SyncManager(
             // Clean up old processed items
             db.syncQueries.deleteProcessedItems()
 
+            SyncEventLog.record(SyncLogLevel.SUCCESS, "PUSH", "Pushed ${response.processed} event(s) (v${response.currentVersion})")
             Napier.i("Pushed ${response.processed} sync events", tag = "Sync")
+            _syncState.value = SyncState.IDLE
         } catch (e: Exception) {
             Napier.e("Failed to push sync events", e, tag = "Sync")
+            SyncEventLog.record(SyncLogLevel.ERROR, "PUSH", "Push failed: ${e.message ?: "unknown error"}")
             _syncError.emit("Push failed: ${e.message}")
             // Mark items as failed for retry
             pending.forEach { item ->
                 db.syncQueries.markSyncItemFailed(item.id)
             }
+            _syncState.value = SyncState.ERROR
         }
 
-        _syncState.value = SyncState.IDLE
         updatePendingCount()
     }
 
@@ -232,14 +235,18 @@ class SyncManager(
                 val now = Clock.System.now().toString()
                 db.syncQueries.upsertSyncState(deviceId, response.currentVersion, now)
                 _lastSyncTime.value = now
+                SyncEventLog.record(SyncLogLevel.SUCCESS, "PULL", "Pulled ${response.events.size} event(s) (v${response.currentVersion})")
                 Napier.i("Pulled ${response.events.size} sync events", tag = "Sync")
+            } else {
+                SyncEventLog.record(SyncLogLevel.INFO, "PULL", "Up to date (v${response.currentVersion})")
             }
+            _syncState.value = SyncState.IDLE
         } catch (e: Exception) {
             Napier.e("Failed to pull sync events", e, tag = "Sync")
+            SyncEventLog.record(SyncLogLevel.ERROR, "PULL", "Pull failed: ${e.message ?: "unknown error"}")
             _syncError.emit("Pull failed: ${e.message}")
+            _syncState.value = SyncState.ERROR
         }
-
-        _syncState.value = SyncState.IDLE
     }
 
     /**
@@ -269,6 +276,25 @@ class SyncManager(
             "create", "update" -> {
                 try {
                     val marker = json.decodeFromString<Marker>(event.payload)
+                    val existing = db.markerQueries.getMarkerByGid(marker.gid).executeAsOneOrNull()
+                    if (existing != null && existing.is_synced == 0L && existing.caption != marker.caption) {
+                        com.adventdigital.hisword.ui.screens.sync.ConflictQueueStore.reportConflict(
+                            com.adventdigital.hisword.ui.screens.sync.SyncConflictItem(
+                                id = marker.gid,
+                                entityType = "marker",
+                                title = com.adventdigital.hisword.util.Ari.referenceString(marker.ari),
+                                localSummary = existing.caption,
+                                serverSummary = marker.caption,
+                                localUpdatedAt = existing.updated_at ?: now,
+                                serverUpdatedAt = marker.updatedAt ?: now,
+                            )
+                        )
+                        SyncEventLog.record(
+                            SyncLogLevel.WARNING,
+                            "CONFLICT",
+                            "Marker conflict detected for ${com.adventdigital.hisword.util.Ari.referenceString(marker.ari)}",
+                        )
+                    }
                     db.markerQueries.insertMarker(
                         id = null,
                         gid = marker.gid,

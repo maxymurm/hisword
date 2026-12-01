@@ -14,17 +14,22 @@ class Song extends Model
         'song_book_id',
         'number',
         'title',
+        'title_original',
         'lyrics',
+        'lyrics_formatted',
         'author',
         'tune',
         'key',
         'meter',
         'scripture_ref',
+        'ari_references',
+        'audio_url',
     ];
 
     protected $casts = [
-        'song_book_id' => 'integer',
-        'number'       => 'integer',
+        'song_book_id'   => 'integer',
+        'number'         => 'integer',
+        'ari_references' => 'array',
     ];
 
     public function songBook(): BelongsTo
