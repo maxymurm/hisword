@@ -25,6 +25,7 @@ use App\Http\Controllers\Web\ParallelPassageController;
 use App\Http\Controllers\Web\HistoryController;
 use App\Http\Controllers\Web\VerseOfDayController;
 use App\Http\Controllers\Web\DevotionalController;
+use App\Http\Controllers\Web\DictionaryController;
 use App\Http\Controllers\Web\GenBookController;
 use App\Http\Controllers\Web\SongController;
 use App\Http\Controllers\Web\DataTransferController;
@@ -101,6 +102,9 @@ Route::get('/dictionary/{module}', [SupplementaryController::class, 'dictionaryK
     ->name('dictionary.keys');
 Route::post('/modules/{module}/install', [ModuleController::class, 'install'])->name('modules.install');
 Route::post('/modules/{module}/uninstall', [ModuleController::class, 'uninstall'])->name('modules.uninstall');
+Route::post('/modules/{module}/cipher-key', [ModuleController::class, 'setCipherKey'])->name('modules.cipher-key');
+Route::post('/modules/sources', [ModuleController::class, 'storeSource'])->name('modules.sources.store');
+Route::delete('/modules/sources/{source}', [ModuleController::class, 'destroySource'])->name('modules.sources.destroy');
 Route::post('/modules/install-bundled', [ModuleController::class, 'installBundled'])->name('modules.install-bundled');
 Route::post('/modules/refresh-sources', [ModuleController::class, 'refreshSources'])->name('modules.refresh-sources');
 Route::get('/modules/{module}/progress', [ModuleController::class, 'progress'])->name('modules.progress');
@@ -128,6 +132,20 @@ Route::get('/verse-of-day', [VerseOfDayController::class, 'show'])->name('verse-
 // ── Devotionals ─────────────────────────────────────────────────
 Route::get('/devotionals', [DevotionalController::class, 'index'])->name('devotionals');
 Route::get('/devotionals/{module}', [DevotionalController::class, 'show'])->name('devotionals.show');
+
+// ── Dictionaries & Lexicons ─────────────────────────────────────
+Route::get('/dictionaries', [DictionaryController::class, 'index'])->name('dictionaries');
+Route::get('/dictionaries/{module}', [DictionaryController::class, 'show'])->name('dictionaries.show');
+
+// ── About & Licenses ────────────────────────────────────────────
+Route::get('/about', function () {
+    return Inertia::render('About', [
+        'appVersion' => config('app.version', '1.0.0'),
+        'phpVersion' => PHP_VERSION,
+        'laravelVersion' => app()->version(),
+        'installedCount' => \App\Models\Module::where('is_installed', true)->count(),
+    ]);
+})->name('about');
 
 // ── General Books (SWORD GenBooks) ──────────────────────────────
 Route::get('/books', [GenBookController::class, 'index'])->name('books');

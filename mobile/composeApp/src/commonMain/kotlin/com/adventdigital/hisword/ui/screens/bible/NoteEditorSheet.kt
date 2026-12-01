@@ -1,5 +1,6 @@
 package com.adventdigital.hisword.ui.screens.bible
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -9,17 +10,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.adventdigital.hisword.util.Ari
 
 /**
- * Full-screen bottom sheet Markdown note editor.
- * Supports bold (**text**), italic (*text*), and heading (# text) preview.
+ * Rich selection-aware Markdown Note Editor bottom sheet (PS.10):
+ * - Optional Note Title + Private/Public visibility toggle
+ * - Selection-aware Markdown formatting: Bold, Italic, Heading, Bullet List, Numbered List, Blockquote
+ * - Live Markdown Preview tab
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -33,10 +38,47 @@ fun NoteEditorSheet(
     val (bookId, chapter, verse) = Ari.decode(ari)
     val bookName = BibleReaderViewModel.getBookName(bookId)
 
-    var text by remember { mutableStateOf(initialText) }
+    val parsedInitial = remember(initialText) {
+        val lines = initialText.lines()
+        if (lines.firstOrNull()?.startsWith("# ") == true && lines.size > 1) {
+            lines.first().removePrefix("# ") to lines.drop(1).joinToString("\n").trimStart()
+        } else {
+            "" to initialText
+        }
+    }
+
+    var title by remember { mutableStateOf(parsedInitial.first) }
+    var isPublic by remember { mutableStateOf(false) }
+    var bodyValue by remember { mutableStateOf(TextFieldValue(parsedInitial.second)) }
     var showPreview by remember { mutableStateOf(false) }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    fun applyWrap(prefix: String, suffix: String = prefix) {
+        val sel = bodyValue.selection
+        val text = bodyValue.text
+        val start = sel.min.coerceIn(0, text.length)
+        val end = sel.max.coerceIn(start, text.length)
+        val selected = if (end > start) text.substring(start, end) else "text"
+        val replaced = text.substring(0, start) + prefix + selected + suffix + text.substring(end)
+        val cursor = start + prefix.length + selected.length + suffix.length
+        bodyValue = TextFieldValue(replaced, TextRange(cursor))
+    }
+
+    fun applyLinePrefix(linePrefix: String) {
+        val text = bodyValue.text
+        val pos = bodyValue.selection.start.coerceIn(0, text.length)
+        val lineStart = text.lastIndexOf('\n', (pos - 1).coerceAtLeast(0)).let { if (it < 0) 0 else it + 1 }
+        val replaced = text.substring(0, lineStart) + linePrefix + text.substring(lineStart)
+        bodyValue = TextFieldValue(replaced, TextRange(pos + linePrefix.length))
+    }
+
+    fun composeFinalMarkdown(): String {
+        val body = bodyValue.text.trim()
+        val header = title.trim().takeIf { it.isNotEmpty() }?.let { "# $it\n\n" }.orEmpty()
+        val visibilityTag = if (isPublic) "\n\n<!-- visibility:public -->" else ""
+        return (header + body + visibilityTag).trim()
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -45,10 +87,9 @@ fun NoteEditorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .padding(horizontal = 20.dp, vertical = 12.dp)
                 .imePadding(),
         ) {
-            // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -59,7 +100,7 @@ fun NoteEditorSheet(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (onDelete != null) {
                         TextButton(onClick = onDelete) {
                             Text("Delete", color = MaterialTheme.colorScheme.error)
@@ -67,26 +108,49 @@ fun NoteEditorSheet(
                     }
                     TextButton(onClick = onDismiss) { Text("Cancel") }
                     Button(
-                        onClick = { onSave(text) },
-                        enabled = text.isNotBlank(),
+                        onClick = { onSave(composeFinalMarkdown()) },
+                        enabled = bodyValue.text.isNotBlank() || title.isNotBlank(),
                     ) { Text("Save") }
                 }
             }
 
+            Spacer(Modifier.height(6.dp))
+
+            // Title + Public/Private visibility toggle
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Note Title (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                FilterChip(
+                    selected = isPublic,
+                    onClick = { isPublic = !isPublic },
+                    label = { Text(if (isPublic) "Public" else "Private") },
+                )
+            }
+
             Spacer(Modifier.height(8.dp))
 
-            // Toolbar
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                MarkdownToolbarButton("B") {
-                    text = wrapSelection(text, "**")
-                }
-                MarkdownToolbarButton("I") {
-                    text = wrapSelection(text, "*")
-                }
-                MarkdownToolbarButton("H") {
-                    text = if (text.startsWith("# ")) text else "# $text"
-                }
-                Spacer(Modifier.weight(1f))
+            // Selection-aware Markdown toolbar
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MarkdownToolbarButton("B") { applyWrap("**") }
+                MarkdownToolbarButton("I") { applyWrap("*") }
+                MarkdownToolbarButton("H") { applyLinePrefix("## ") }
+                MarkdownToolbarButton("•") { applyLinePrefix("- ") }
+                MarkdownToolbarButton("1.") { applyLinePrefix("1. ") }
+                MarkdownToolbarButton("❝") { applyLinePrefix("> ") }
+                Spacer(Modifier.width(8.dp))
                 FilterChip(
                     selected = showPreview,
                     onClick = { showPreview = !showPreview },
@@ -96,39 +160,32 @@ fun NoteEditorSheet(
 
             Spacer(Modifier.height(8.dp))
 
-            // Editor or Preview
             if (showPreview) {
                 Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
+                    modifier = Modifier.fillMaxWidth().weight(1f),
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
                     Column(
-                        modifier = Modifier
-                            .padding(16.dp)
-                            .verticalScroll(rememberScrollState()),
+                        modifier = Modifier.padding(16.dp).verticalScroll(rememberScrollState()),
                     ) {
                         Text(
-                            text = renderMarkdown(text),
+                            text = renderMarkdown(composeFinalMarkdown()),
                             style = MaterialTheme.typography.bodyLarge,
                         )
                     }
                 }
             } else {
                 OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
+                    value = bodyValue,
+                    onValueChange = { bodyValue = it },
+                    modifier = Modifier.fillMaxWidth().weight(1f),
                     label = { Text("Note (Markdown supported)") },
                     minLines = 8,
                 )
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -137,25 +194,18 @@ fun NoteEditorSheet(
 private fun MarkdownToolbarButton(label: String, onClick: () -> Unit) {
     FilledTonalButton(
         onClick = onClick,
-        modifier = Modifier.size(40.dp),
-        contentPadding = PaddingValues(0.dp),
+        modifier = Modifier.height(36.dp).widthIn(min = 38.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
     ) {
         Text(label, style = MaterialTheme.typography.labelLarge)
     }
 }
 
-private fun wrapSelection(text: String, wrapper: String): String {
-    return "${text}${wrapper}text${wrapper}"
-}
-
-/**
- * Simple Markdown renderer for preview.
- * Handles: **bold**, *italic*, # heading, ## heading.
- */
 internal fun renderMarkdown(input: String): AnnotatedString {
     return buildAnnotatedString {
         for (line in input.lines()) {
             when {
+                line.startsWith("<!--") -> continue
                 line.startsWith("## ") -> {
                     withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 18.sp)) {
                         append(line.removePrefix("## "))
@@ -165,6 +215,16 @@ internal fun renderMarkdown(input: String): AnnotatedString {
                     withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 22.sp)) {
                         append(line.removePrefix("# "))
                     }
+                }
+                line.startsWith("> ") -> {
+                    withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+                        append("│ ")
+                        appendInlineMarkdown(line.removePrefix("> "))
+                    }
+                }
+                line.startsWith("- ") -> {
+                    append("• ")
+                    appendInlineMarkdown(line.removePrefix("- "))
                 }
                 else -> appendInlineMarkdown(line)
             }
@@ -185,8 +245,7 @@ private fun AnnotatedString.Builder.appendInlineMarkdown(line: String) {
                     }
                     i = end + 2
                 } else {
-                    append(line[i])
-                    i++
+                    append(line[i]); i++
                 }
             }
             line[i] == '*' && (i + 1 < line.length && line[i + 1] != '*') -> {
@@ -197,13 +256,11 @@ private fun AnnotatedString.Builder.appendInlineMarkdown(line: String) {
                     }
                     i = end + 1
                 } else {
-                    append(line[i])
-                    i++
+                    append(line[i]); i++
                 }
             }
             else -> {
-                append(line[i])
-                i++
+                append(line[i]); i++
             }
         }
     }

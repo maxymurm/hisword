@@ -79,6 +79,52 @@ export default function Modules({ modules, counts, types, languages, filters, ac
     const [detailModule, setDetailModule] = useState<Module | null>(null);
     const [refreshing, setRefreshing] = useState(false);
     const [confirmUninstall, setConfirmUninstall] = useState<Module | null>(null);
+    const [showSourcesModal, setShowSourcesModal] = useState(false);
+    const [srcCaption, setSrcCaption] = useState('');
+    const [srcType, setSrcType] = useState<'HTTPS' | 'HTTP' | 'FTP'>('HTTPS');
+    const [srcServer, setSrcServer] = useState('');
+    const [srcDirectory, setSrcDirectory] = useState('/pub/sword/raw');
+    const [savingSource, setSavingSource] = useState(false);
+
+    const handleAddSource = useCallback(async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!srcCaption.trim() || !srcServer.trim()) return;
+        setSavingSource(true);
+        try {
+            const res = await fetch('/modules/sources', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '',
+                },
+                body: JSON.stringify({
+                    caption: srcCaption.trim(),
+                    type: srcType,
+                    server: srcServer.trim(),
+                    directory: srcDirectory.trim() || '/',
+                }),
+            });
+            if (res.ok) {
+                setSrcCaption('');
+                setSrcServer('');
+                router.reload({ only: ['sources'] });
+            }
+        } finally {
+            setSavingSource(false);
+        }
+    }, [srcCaption, srcType, srcServer, srcDirectory]);
+
+    const handleDeleteSource = useCallback(async (id: string) => {
+        const res = await fetch(`/modules/sources/${id}`, {
+            method: 'DELETE',
+            headers: {
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '',
+            },
+        });
+        if (res.ok) router.reload({ only: ['sources'] });
+    }, []);
 
     const handleSearch = useCallback((e: React.FormEvent) => {
         e.preventDefault();
@@ -201,16 +247,101 @@ export default function Modules({ modules, counts, types, languages, filters, ac
                             Browse, install, and manage Bible modules, commentaries, dictionaries, and more.
                         </p>
                     </div>
-                    <Button
-                        variant="secondary"
-                        size="sm"
-                        loading={refreshing}
-                        onClick={handleRefreshSources}
-                    >
-                        <RefreshIcon />
-                        Refresh Sources
-                    </Button>
+                    <div className="flex items-center gap-2">
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setShowSourcesModal(!showSourcesModal)}
+                        >
+                            Sources ({sources.length})
+                        </Button>
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            loading={refreshing}
+                            onClick={handleRefreshSources}
+                        >
+                            <RefreshIcon />
+                            Refresh Sources
+                        </Button>
+                    </div>
                 </div>
+
+                {showSourcesModal && (
+                    <Card className="p-4 space-y-4">
+                        <div className="flex items-center justify-between">
+                            <h2 className="text-sm font-semibold text-gray-900 dark:text-white">
+                                SWORD Repository Sources
+                            </h2>
+                            <button
+                                type="button"
+                                onClick={() => setShowSourcesModal(false)}
+                                className="text-xs text-gray-500 hover:underline"
+                            >
+                                Close
+                            </button>
+                        </div>
+                        <div className="space-y-2">
+                            {sources.map(src => (
+                                <div key={src.id} className="flex items-center justify-between rounded-lg border border-gray-200 dark:border-gray-800 px-3 py-2 text-xs">
+                                    <div>
+                                        <span className="font-semibold text-gray-900 dark:text-white">{src.caption}</span>
+                                        <span className="ml-2 text-gray-500">{src.type}://{src.server}{src.directory}</span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleDeleteSource(src.id)}
+                                        className="text-red-500 hover:underline"
+                                    >
+                                        Remove
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                        <form onSubmit={handleAddSource} className="grid grid-cols-1 sm:grid-cols-5 gap-2 pt-2 border-t border-gray-200 dark:border-gray-800">
+                            <input
+                                type="text"
+                                value={srcCaption}
+                                onChange={e => setSrcCaption(e.target.value)}
+                                placeholder="Name (e.g. eBible.org)"
+                                className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-2.5 py-1.5 text-xs"
+                                required
+                            />
+                            <select
+                                value={srcType}
+                                onChange={e => setSrcType(e.target.value as 'HTTPS' | 'HTTP' | 'FTP')}
+                                className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-2.5 py-1.5 text-xs"
+                            >
+                                <option value="HTTPS">HTTPS</option>
+                                <option value="HTTP">HTTP</option>
+                                <option value="FTP">FTP</option>
+                            </select>
+                            <input
+                                type="text"
+                                value={srcServer}
+                                onChange={e => setSrcServer(e.target.value)}
+                                placeholder="Server (e.g. ebible.org)"
+                                className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-2.5 py-1.5 text-xs"
+                                required
+                            />
+                            <input
+                                type="text"
+                                value={srcDirectory}
+                                onChange={e => setSrcDirectory(e.target.value)}
+                                placeholder="Directory (/sword)"
+                                className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-2.5 py-1.5 text-xs"
+                                required
+                            />
+                            <button
+                                type="submit"
+                                disabled={savingSource}
+                                className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+                            >
+                                {savingSource ? 'Adding...' : '+ Add Source'}
+                            </button>
+                        </form>
+                    </Card>
+                )}
 
                 {/* Stats bar */}
                 <div className="grid grid-cols-3 gap-4">
@@ -474,6 +605,33 @@ function ModuleCard({
 }
 
 function ModuleDetails({ module }: { module: Module }) {
+    const [cipherKey, setCipherKey] = useState('');
+    const [cipherStatus, setCipherStatus] = useState<string | null>(null);
+    const [savingCipher, setSavingCipher] = useState(false);
+
+    const saveCipherKey = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!cipherKey.trim()) return;
+        setSavingCipher(true);
+        setCipherStatus(null);
+        try {
+            const res = await fetch(`/modules/${module.key}/cipher-key`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '',
+                },
+                body: JSON.stringify({ cipher_key: cipherKey.trim() }),
+            });
+            const data = await res.json();
+            setCipherStatus(res.ok ? (data.message || 'Cipher key saved.') : (data.error || 'Failed to save key.'));
+            if (res.ok) setCipherKey('');
+        } finally {
+            setSavingCipher(false);
+        }
+    };
+
     const rows: [string, string | null][] = [
         ['Key', module.key],
         ['Type', module.type],
@@ -507,6 +665,28 @@ function ModuleDetails({ module }: { module: Module }) {
                     </p>
                 </div>
             )}
+            <form onSubmit={saveCipherKey} className="pt-3 border-t border-gray-200 dark:border-gray-800 space-y-2">
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                    Cipher Key Unlock (Encrypted SWORD Modules)
+                </h4>
+                <div className="flex gap-2">
+                    <input
+                        type="text"
+                        value={cipherKey}
+                        onChange={e => setCipherKey(e.target.value)}
+                        placeholder="Enter Sapphire II CipherKey..."
+                        className="flex-1 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-1.5 text-sm"
+                    />
+                    <button
+                        type="submit"
+                        disabled={savingCipher || !cipherKey.trim()}
+                        className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+                    >
+                        {savingCipher ? 'Saving...' : 'Unlock'}
+                    </button>
+                </div>
+                {cipherStatus && <p className="text-xs text-indigo-600 dark:text-indigo-400">{cipherStatus}</p>}
+            </form>
         </div>
     );
 }

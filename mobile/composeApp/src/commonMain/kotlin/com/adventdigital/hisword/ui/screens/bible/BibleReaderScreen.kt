@@ -138,13 +138,16 @@ class BibleReaderScreen(
                         onToggleStrongs = { viewModel.toggleShowStrongs() },
                         isSpeaking = isSpeaking,
                         onToggleTts = {
-                            if (isSpeaking) {
-                                ttsPlayer.stop()
-                            } else {
-                                val pairs = state.items
-                                    .filterIsInstance<ReaderItem.VerseItemData>()
-                                    .map { it.verse.verse to (it.verse.textWithoutFormatting ?: OsisTextFilter.stripMarkup(it.verse.text)) }
-                                ttsPlayer.speakChapter(pairs)
+                            val pairs = state.items
+                                .filterIsInstance<ReaderItem.VerseItemData>()
+                                .map { it.verse.verse to (it.verse.textWithoutFormatting ?: OsisTextFilter.stripMarkup(it.verse.text)) }
+                            if (pairs.isNotEmpty()) {
+                                navigator.push(
+                                    TtsPlayerScreen(
+                                        title = "${state.bookName} ${state.chapter}",
+                                        verses = pairs,
+                                    ),
+                                )
                             }
                         },
                         onAppearance = { showAppearance = !showAppearance },

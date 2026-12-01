@@ -27,33 +27,147 @@ interface Props {
     bookmarks: Bookmark[];
 }
 
+const FOLDER_COLORS = ['#4F46E5', '#16A34A', '#DC2626', '#D97706', '#9333EA', '#0891B2', '#DB2777', '#4B5563'];
+
 export default function Bookmarks({ folders, bookmarks }: Props) {
     const [selectedFolder, setSelectedFolder] = useState<string | null>(null);
+    const [showFolderForm, setShowFolderForm] = useState(false);
+    const [editingFolder, setEditingFolder] = useState<BookmarkFolder | null>(null);
+    const [folderName, setFolderName] = useState('');
+    const [folderColor, setFolderColor] = useState(FOLDER_COLORS[0]);
+    const [savingFolder, setSavingFolder] = useState(false);
 
     const filtered = selectedFolder
         ? bookmarks.filter(b => b.folder_id === selectedFolder)
         : bookmarks;
 
+    const csrfToken = () => document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content || '';
+
     const deleteBookmark = async (id: string) => {
-        const token = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content;
         await fetch(`/api/v1/bookmarks/${id}`, {
             method: 'DELETE',
-            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': token || '' },
+            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken() },
             credentials: 'same-origin',
         });
         router.reload();
     };
 
+    const openCreateFolder = () => {
+        setEditingFolder(null);
+        setFolderName('');
+        setFolderColor(FOLDER_COLORS[0]);
+        setShowFolderForm(true);
+    };
+
+    const openEditFolder = (folder: BookmarkFolder) => {
+        setEditingFolder(folder);
+        setFolderName(folder.name);
+        setFolderColor(folder.color || FOLDER_COLORS[0]);
+        setShowFolderForm(true);
+    };
+
+    const saveFolder = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!folderName.trim()) return;
+        setSavingFolder(true);
+        try {
+            const url = editingFolder ? `/api/v1/bookmark-folders/${editingFolder.id}` : '/api/v1/bookmark-folders';
+            const method = editingFolder ? 'PUT' : 'POST';
+            const res = await fetch(url, {
+                method,
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken(),
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({ name: folderName.trim(), color: folderColor }),
+            });
+            if (res.ok) {
+                setShowFolderForm(false);
+                router.reload();
+            }
+        } finally {
+            setSavingFolder(false);
+        }
+    };
+
+    const deleteFolder = async (folder: BookmarkFolder) => {
+        if (!confirm(`Delete folder "${folder.name}"?`)) return;
+        await fetch(`/api/v1/bookmark-folders/${folder.id}`, {
+            method: 'DELETE',
+            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+            credentials: 'same-origin',
+        });
+        if (selectedFolder === folder.id) setSelectedFolder(null);
+        router.reload();
+    };
+
+    const activeFolderObj = folders.find(f => f.id === selectedFolder) ?? null;
+
     return (
         <AppLayout title="Bookmarks">
             <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
                 <div className="flex items-center justify-between mb-6">
-                    <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Bookmarks</h1>
-                    <span className="text-sm text-gray-500 dark:text-gray-400">{bookmarks.length} bookmarks</span>
+                    <div>
+                        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Bookmarks</h1>
+                        <span className="text-sm text-gray-500 dark:text-gray-400">{bookmarks.length} bookmarks in {folders.length} folders</span>
+                    </div>
+                    <button
+                        onClick={openCreateFolder}
+                        className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-500 transition-colors"
+                    >
+                        + New Folder
+                    </button>
                 </div>
 
+                {/* Folder Create/Edit inline form */}
+                {showFolderForm && (
+                    <form
+                        onSubmit={saveFolder}
+                        className="mb-6 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/40 dark:bg-indigo-950/20 p-4 space-y-3"
+                    >
+                        <div className="flex items-center justify-between">
+                            <span className="text-sm font-semibold text-gray-900 dark:text-white">
+                                {editingFolder ? 'Edit Folder' : 'Create Bookmark Folder'}
+                            </span>
+                            <button type="button" onClick={() => setShowFolderForm(false)} className="text-xs text-gray-500 hover:underline">
+                                Cancel
+                            </button>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3">
+                            <input
+                                type="text"
+                                value={folderName}
+                                onChange={e => setFolderName(e.target.value)}
+                                placeholder="Folder name (e.g. Promises, Prophecy, Sermon Prep)"
+                                className="flex-1 min-w-[200px] rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-1.5 text-sm"
+                                required
+                            />
+                            <div className="flex items-center gap-1.5">
+                                {FOLDER_COLORS.map(c => (
+                                    <button
+                                        key={c}
+                                        type="button"
+                                        onClick={() => setFolderColor(c)}
+                                        className={`h-6 w-6 rounded-full transition-transform ${folderColor === c ? 'ring-2 ring-offset-2 ring-indigo-500 scale-110' : ''}`}
+                                        style={{ backgroundColor: c }}
+                                    />
+                                ))}
+                            </div>
+                            <button
+                                type="submit"
+                                disabled={savingFolder}
+                                className="rounded-lg bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+                            >
+                                {savingFolder ? 'Saving...' : 'Save Folder'}
+                            </button>
+                        </div>
+                    </form>
+                )}
+
                 {/* Folder tabs */}
-                <div className="flex gap-2 mb-6 overflow-x-auto pb-2">
+                <div className="flex items-center gap-2 mb-4 overflow-x-auto pb-2">
                     <button
                         onClick={() => setSelectedFolder(null)}
                         className={`px-3 py-1.5 text-sm font-medium rounded-lg whitespace-nowrap transition-colors ${
@@ -82,6 +196,17 @@ export default function Bookmarks({ folders, bookmarks }: Props) {
                         );
                     })}
                 </div>
+
+                {activeFolderObj && (
+                    <div className="mb-4 flex items-center gap-3 text-xs">
+                        <button onClick={() => openEditFolder(activeFolderObj)} className="text-indigo-600 dark:text-indigo-400 hover:underline">
+                            Rename / Recolor "{activeFolderObj.name}"
+                        </button>
+                        <button onClick={() => deleteFolder(activeFolderObj)} className="text-red-500 hover:underline">
+                            Delete Folder
+                        </button>
+                    </div>
+                )}
 
                 {/* Bookmark list */}
                 {filtered.length > 0 ? (

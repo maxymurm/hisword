@@ -101,6 +101,7 @@ class DevotionsScreen : Screen {
                         onBack = { screenModel.clearSelection() },
                     )
                 } else if (state.todayDevotional != null) {
+                    var showDatePicker by remember { mutableStateOf(false) }
                     DevotionalDetailView(
                         devotional = state.todayDevotional!!,
                         onNavigateToVerse = { ari ->
@@ -110,7 +111,34 @@ class DevotionsScreen : Screen {
                         showDateNav = true,
                         onPrevious = { screenModel.previousDay() },
                         onNext = { screenModel.nextDay() },
+                        onToday = { screenModel.goToToday() },
+                        onPickDate = { showDatePicker = true },
                     )
+                    if (showDatePicker) {
+                        var pickMonth by remember { mutableStateOf(state.activeDate.monthNumber) }
+                        var pickDay by remember { mutableStateOf(state.activeDate.dayOfMonth) }
+                        AlertDialog(
+                            onDismissRequest = { showDatePicker = false },
+                            title = { Text("Pick Devotional Date") },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("Month: $pickMonth")
+                                    Slider(value = pickMonth.toFloat(), onValueChange = { pickMonth = it.toInt().coerceIn(1, 12) }, valueRange = 1f..12f, steps = 10)
+                                    Text("Day: $pickDay")
+                                    Slider(value = pickDay.toFloat(), onValueChange = { pickDay = it.toInt().coerceIn(1, 28) }, valueRange = 1f..28f, steps = 26)
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    screenModel.selectMonthDay(pickMonth, pickDay)
+                                    showDatePicker = false
+                                }) { Text("Go") }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+                            },
+                        )
+                    }
                 } else if (state.allDevotionals.isNotEmpty()) {
                     DevotionalListView(
                         devotionals = state.allDevotionals,
@@ -144,6 +172,7 @@ class DevotionsScreen : Screen {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DevotionalDetailView(
     devotional: Devotional,
@@ -152,8 +181,11 @@ fun DevotionalDetailView(
     showDateNav: Boolean = false,
     onPrevious: (() -> Unit)? = null,
     onNext: (() -> Unit)? = null,
+    onToday: (() -> Unit)? = null,
+    onPickDate: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val inlineRefs = remember(devotional.body) { extractScriptureAris(devotional.body) }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -170,13 +202,20 @@ fun DevotionalDetailView(
                     onClick = { onPrevious?.invoke() },
                     enabled = onPrevious != null,
                 ) {
-                    Text("< Previous")
+                    Text("< Prev")
                 }
-                Text(
-                    devotional.publishDate,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { onPickDate?.invoke() }) {
+                        Text(
+                            devotional.publishDate,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    if (onToday != null) {
+                        TextButton(onClick = onToday) { Text("Today") }
+                    }
+                }
                 TextButton(
                     onClick = { onNext?.invoke() },
                     enabled = onNext != null,
@@ -236,7 +275,40 @@ fun DevotionalDetailView(
                 lineHeight = MaterialTheme.typography.bodyLarge.lineHeight * 1.4f,
             ),
         )
+
+        if (inlineRefs.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(14.dp))
+            Text("Referenced Scriptures", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Spacer(modifier = Modifier.height(6.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                inlineRefs.forEach { (label, ari) ->
+                    AssistChip(
+                        onClick = { onNavigateToVerse(ari) },
+                        label = { Text(label) },
+                    )
+                }
+            }
+        }
     }
+}
+
+private fun extractScriptureAris(text: String): List<Pair<String, Int>> {
+    val map = mapOf(
+        "genesis" to 1, "gen" to 1, "exodus" to 2, "exod" to 2, "psalm" to 19, "psalms" to 19, "ps" to 19,
+        "proverbs" to 20, "prov" to 20, "isaiah" to 23, "isa" to 23, "jeremiah" to 24, "daniel" to 27,
+        "matthew" to 40, "matt" to 40, "mark" to 41, "luke" to 42, "john" to 43, "acts" to 44,
+        "romans" to 45, "rom" to 45, "galatians" to 48, "ephesians" to 49, "eph" to 49,
+        "philippians" to 50, "phil" to 50, "colossians" to 51, "hebrews" to 58, "heb" to 58,
+        "james" to 59, "revelation" to 66, "rev" to 66,
+    )
+    val pattern = map.keys.joinToString("|")
+    val regex = Regex("\\b($pattern)\\.?\\s+(\\d{1,3}):(\\d{1,3})", RegexOption.IGNORE_CASE)
+    return regex.findAll(text).mapNotNull { m ->
+        val bookId = map[m.groupValues[1].lowercase()] ?: return@mapNotNull null
+        val ch = m.groupValues[2].toIntOrNull() ?: return@mapNotNull null
+        val v = m.groupValues[3].toIntOrNull() ?: return@mapNotNull null
+        m.value to Ari.encode(bookId, ch, v)
+    }.distinctBy { it.second }.take(12).toList()
 }
 
 @Composable
@@ -369,6 +441,23 @@ class DevotionsScreenModel : ScreenModel, KoinComponent {
 
     fun clearSelection() {
         _state.value = _state.value.copy(selectedDevotional = null)
+    }
+
+    fun goToToday() {
+        val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+        val swordMod = _state.value.activeSwordModule
+        if (swordMod != null) {
+            screenModelScope.launch { loadSwordEntry(swordMod, today) }
+        }
+    }
+
+    fun selectMonthDay(month: Int, day: Int) {
+        val year = _state.value.activeDate.year
+        val target = runCatching { LocalDate(year, month, day) }.getOrDefault(_state.value.activeDate)
+        val swordMod = _state.value.activeSwordModule
+        if (swordMod != null) {
+            screenModelScope.launch { loadSwordEntry(swordMod, target) }
+        }
     }
 
     fun previousDay() {

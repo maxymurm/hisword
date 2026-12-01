@@ -212,6 +212,60 @@ class ModuleController extends Controller
     }
 
     /**
+     * Save or update a CipherKey for an encrypted SWORD module.
+     */
+    public function setCipherKey(Request $request, string $moduleKey): JsonResponse
+    {
+        $validated = $request->validate([
+            'cipher_key' => ['required', 'string', 'max:255'],
+        ]);
+
+        $module = Module::where('key', $moduleKey)->firstOrFail();
+        $meta = is_array($module->meta) ? $module->meta : [];
+        $meta['cipher_key'] = $validated['cipher_key'];
+        $module->update(['meta' => $meta]);
+
+        return response()->json([
+            'success' => true,
+            'message' => "Cipher key saved for {$moduleKey}.",
+        ]);
+    }
+
+    /**
+     * Add a custom SWORD repository source.
+     */
+    public function storeSource(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'caption' => ['required', 'string', 'max:120'],
+            'type' => ['required', 'string', 'in:HTTP,HTTPS,FTP'],
+            'server' => ['required', 'string', 'max:255'],
+            'directory' => ['required', 'string', 'max:255'],
+        ]);
+
+        $source = \App\Models\ModuleSource::create([
+            'caption' => $validated['caption'],
+            'type' => $validated['type'],
+            'server' => $validated['server'],
+            'directory' => $validated['directory'],
+            'is_active' => true,
+        ]);
+
+        return response()->json(['success' => true, 'source' => $source], 201);
+    }
+
+    /**
+     * Delete a custom SWORD repository source.
+     */
+    public function destroySource(string $sourceId): JsonResponse
+    {
+        $source = \App\Models\ModuleSource::findOrFail($sourceId);
+        $source->delete();
+
+        return response()->json(['success' => true]);
+    }
+
+    /**
      * SSE endpoint — streams installation progress in real-time.
      * Mirrors HisWord's 50ms timer polling of PSStatusReporter.
      */

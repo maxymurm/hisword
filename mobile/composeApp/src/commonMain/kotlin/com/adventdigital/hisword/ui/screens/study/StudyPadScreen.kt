@@ -33,6 +33,8 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import com.adventdigital.hisword.ui.screens.bible.BibleReaderScreen
 import com.adventdigital.hisword.util.Ari
+import com.adventdigital.hisword.util.PlatformShareManager
+import org.koin.compose.koinInject
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -55,6 +57,8 @@ class StudyPadScreen : Screen {
         val navigator = LocalNavigator.currentOrThrow
         val screenModel = rememberScreenModel { StudyPadScreenModel() }
         val state by screenModel.state.collectAsState()
+        val shareManager: PlatformShareManager = koinInject()
+        var padSearch by remember { mutableStateOf("") }
 
         Scaffold(
             topBar = {
@@ -68,10 +72,21 @@ class StudyPadScreen : Screen {
                             TextButton(onClick = { screenModel.saveAndClose() }) {
                                 Text("< Back")
                             }
+                        } else {
+                            TextButton(onClick = { navigator.pop() }) {
+                                Text("\u2190")
+                            }
                         }
                     },
                     actions = {
                         if (state.editingPad != null) {
+                            val activePad = state.editingPad!!
+                            TextButton(onClick = {
+                                val html = "<!doctype html><html><head><meta charset=\"utf-8\"><title>${activePad.title}</title></head><body><h1>${activePad.title}</h1><pre>${activePad.content}</pre></body></html>"
+                                shareManager.shareText(html, "${activePad.title}.html")
+                            }) {
+                                Text("Export")
+                            }
                             TextButton(onClick = { screenModel.togglePreview() }) {
                                 Text(if (state.isPreview) "Edit" else "Preview")
                             }
@@ -124,17 +139,33 @@ class StudyPadScreen : Screen {
                         }
                     }
                 } else {
-                    LazyColumn(
-                        modifier = Modifier.padding(padding).fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(state.pads) { pad ->
-                            StudyPadCard(
-                                pad = pad,
-                                onClick = { screenModel.open(pad) },
-                                onDelete = { screenModel.delete(pad.id) },
-                            )
+                    val filteredPads = remember(state.pads, padSearch) {
+                        val q = padSearch.trim().lowercase()
+                        if (q.isEmpty()) state.pads
+                        else state.pads.filter {
+                            it.title.lowercase().contains(q) || it.content.lowercase().contains(q)
+                        }
+                    }
+                    Column(modifier = Modifier.padding(padding).fillMaxSize()) {
+                        OutlinedTextField(
+                            value = padSearch,
+                            onValueChange = { padSearch = it },
+                            placeholder = { Text("Search study pads & #tags...") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(filteredPads) { pad ->
+                                StudyPadCard(
+                                    pad = pad,
+                                    onClick = { screenModel.open(pad) },
+                                    onDelete = { screenModel.delete(pad.id) },
+                                )
+                            }
                         }
                     }
                 }

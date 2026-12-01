@@ -35,14 +35,16 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
 /**
- * Dual-pane split reader (PR.1):
- * - Parallel Bible + Bible OR Bible + Commentary side by side
- * - Optional synchronized scrolling between panes
- * - Book/chapter picker (GotoScreen) and Prev/Next chapter navigation
+ * Multi-pane Split & Interleaved Parallel Reader (PR.1 + PS.8):
+ * - 2-pane or 3-pane side-by-side Bible + Bible / Bible + Commentary
+ * - Interleaved verse-by-verse mode optimized for narrow phone screens
+ * - Bidirectional synchronized scrolling across all active panes
  */
 class SplitReaderScreen(
     private val bookId: Int = 1,
     private val chapter: Int = 1,
+    private val initialPaneCount: Int = 2,
+    private val initialInterleaved: Boolean = false,
 ) : Screen {
 
     @OptIn(ExperimentalMaterial3Api::class)
@@ -54,21 +56,47 @@ class SplitReaderScreen(
 
         val leftListState = rememberLazyListState()
         val rightListState = rememberLazyListState()
+        val thirdListState = rememberLazyListState()
 
         LaunchedEffect(Unit) {
-            viewModel.init(bookId, chapter)
+            viewModel.init(bookId, chapter, initialPaneCount.coerceIn(2, 3), initialInterleaved)
         }
 
-        // Synchronized scrolling when syncScroll is enabled
-        LaunchedEffect(state.syncScroll) {
-            if (!state.syncScroll) return@LaunchedEffect
-            snapshotFlow { leftListState.firstVisibleItemIndex to leftListState.firstVisibleItemScrollOffset }
-                .distinctUntilChanged()
-                .collect { (index, offset) ->
-                    if (!rightListState.isScrollInProgress) {
-                        rightListState.scrollToItem(index, offset)
+        // Bidirectional synchronized scrolling between panes
+        LaunchedEffect(state.syncScroll, state.paneCount, state.interleaved) {
+            if (!state.syncScroll || state.interleaved) return@LaunchedEffect
+            launch {
+                snapshotFlow { leftListState.firstVisibleItemIndex to leftListState.firstVisibleItemScrollOffset }
+                    .distinctUntilChanged()
+                    .collect { (idx, off) ->
+                        if (leftListState.isScrollInProgress) {
+                            if (!rightListState.isScrollInProgress) rightListState.scrollToItem(idx, off)
+                            if (state.paneCount >= 3 && !thirdListState.isScrollInProgress) thirdListState.scrollToItem(idx, off)
+                        }
                     }
+            }
+            launch {
+                snapshotFlow { rightListState.firstVisibleItemIndex to rightListState.firstVisibleItemScrollOffset }
+                    .distinctUntilChanged()
+                    .collect { (idx, off) ->
+                        if (rightListState.isScrollInProgress) {
+                            if (!leftListState.isScrollInProgress) leftListState.scrollToItem(idx, off)
+                            if (state.paneCount >= 3 && !thirdListState.isScrollInProgress) thirdListState.scrollToItem(idx, off)
+                        }
+                    }
+            }
+            if (state.paneCount >= 3) {
+                launch {
+                    snapshotFlow { thirdListState.firstVisibleItemIndex to thirdListState.firstVisibleItemScrollOffset }
+                        .distinctUntilChanged()
+                        .collect { (idx, off) ->
+                            if (thirdListState.isScrollInProgress) {
+                                if (!leftListState.isScrollInProgress) leftListState.scrollToItem(idx, off)
+                                if (!rightListState.isScrollInProgress) rightListState.scrollToItem(idx, off)
+                            }
+                        }
                 }
+            }
         }
 
         Scaffold(
@@ -94,8 +122,16 @@ class SplitReaderScreen(
                         TextButton(onClick = { navigator.pop() }) { Text("Back") }
                     },
                     actions = {
-                        TextButton(onClick = { viewModel.toggleSyncScroll() }) {
-                            Text(if (state.syncScroll) "Sync: On" else "Sync: Off")
+                        TextButton(onClick = { viewModel.toggleInterleaved() }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                            Text(if (state.interleaved) "Split" else "Interleave")
+                        }
+                        if (!state.interleaved) {
+                            TextButton(onClick = { viewModel.toggleThirdPane() }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                                Text(if (state.paneCount == 3) "2-Pane" else "3-Pane")
+                            }
+                            TextButton(onClick = { viewModel.toggleSyncScroll() }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                                Text(if (state.syncScroll) "Sync" else "Free")
+                            }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -126,28 +162,95 @@ class SplitReaderScreen(
                 }
             },
         ) { padding ->
-            Row(modifier = Modifier.padding(padding).fillMaxSize()) {
-                // Left pane (Bible module)
-                SplitPane(
-                    modifier = Modifier.weight(1f),
-                    listState = leftListState,
-                    verses = state.leftVerses,
-                    moduleName = state.leftModuleName,
-                    modules = state.modules,
-                    onModuleSelect = { viewModel.selectLeftModule(it) },
+            if (state.interleaved) {
+                InterleavedParallelView(
+                    modifier = Modifier.padding(padding).fillMaxSize(),
+                    state = state,
                 )
+            } else {
+                Row(modifier = Modifier.padding(padding).fillMaxSize()) {
+                    SplitPane(
+                        modifier = Modifier.weight(1f),
+                        listState = leftListState,
+                        verses = state.leftVerses,
+                        moduleName = state.leftModuleName,
+                        modules = state.modules,
+                        onModuleSelect = { viewModel.selectLeftModule(it) },
+                    )
+                    VerticalDivider()
+                    SplitPane(
+                        modifier = Modifier.weight(1f),
+                        listState = rightListState,
+                        verses = state.rightVerses,
+                        moduleName = state.rightModuleName,
+                        modules = state.modules + state.commentaryModules,
+                        onModuleSelect = { viewModel.selectRightModule(it) },
+                    )
+                    if (state.paneCount >= 3) {
+                        VerticalDivider()
+                        SplitPane(
+                            modifier = Modifier.weight(1f),
+                            listState = thirdListState,
+                            verses = state.thirdVerses,
+                            moduleName = state.thirdModuleName,
+                            modules = state.modules + state.commentaryModules,
+                            onModuleSelect = { viewModel.selectThirdModule(it) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
-                VerticalDivider()
+@Composable
+private fun InterleavedParallelView(
+    modifier: Modifier,
+    state: SplitState,
+) {
+    val rightByVerse = remember(state.rightVerses) { state.rightVerses.associateBy { it.verse } }
+    val thirdByVerse = remember(state.thirdVerses) { state.thirdVerses.associateBy { it.verse } }
 
-                // Right pane (Bible module OR Commentary module)
-                SplitPane(
-                    modifier = Modifier.weight(1f),
-                    listState = rightListState,
-                    verses = state.rightVerses,
-                    moduleName = state.rightModuleName,
-                    modules = state.modules + state.commentaryModules,
-                    onModuleSelect = { viewModel.selectRightModule(it) },
-                )
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items(state.leftVerses, key = { it.ari }) { left ->
+            val right = rightByVerse[left.verse]
+            val third = if (state.paneCount >= 3) thirdByVerse[left.verse] else null
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "${state.leftModuleKey.uppercase()} · v.${left.verse}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(left.textWithoutFormatting ?: left.text, style = MaterialTheme.typography.bodyMedium)
+
+                    if (right != null) {
+                        HorizontalDivider()
+                        Text(
+                            state.rightModuleKey.uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                        Text(right.textWithoutFormatting ?: right.text, style = MaterialTheme.typography.bodyMedium)
+                    }
+
+                    if (third != null) {
+                        HorizontalDivider()
+                        Text(
+                            state.thirdModuleKey.uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.tertiary,
+                        )
+                        Text(third.textWithoutFormatting ?: third.text, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
             }
         }
     }
@@ -167,8 +270,8 @@ private fun SplitPane(
     Column(modifier = modifier) {
         AssistChip(
             onClick = { showPicker = !showPicker },
-            label = { Text(moduleName.ifEmpty { "Select module" }.take(18)) },
-            modifier = Modifier.padding(8.dp),
+            label = { Text(moduleName.ifEmpty { "Select" }.take(14)) },
+            modifier = Modifier.padding(6.dp),
         )
 
         if (showPicker) {
@@ -214,6 +317,8 @@ data class SplitState(
     val bookId: Int = 1,
     val chapter: Int = 1,
     val syncScroll: Boolean = true,
+    val paneCount: Int = 2,
+    val interleaved: Boolean = false,
     val leftModuleKey: String = "",
     val leftModuleName: String = "",
     val leftEngine: String = "sword",
@@ -222,6 +327,10 @@ data class SplitState(
     val rightModuleName: String = "",
     val rightEngine: String = "sword",
     val rightVerses: List<Verse> = emptyList(),
+    val thirdModuleKey: String = "",
+    val thirdModuleName: String = "",
+    val thirdEngine: String = "sword",
+    val thirdVerses: List<Verse> = emptyList(),
     val modules: List<ModuleInfo> = emptyList(),
     val commentaryModules: List<ModuleInfo> = emptyList(),
 )
@@ -234,8 +343,8 @@ class SplitReaderViewModel : ScreenModel, KoinComponent {
     private val _state = MutableStateFlow(SplitState())
     val state: StateFlow<SplitState> = _state.asStateFlow()
 
-    fun init(bookId: Int, chapter: Int) {
-        _state.value = _state.value.copy(bookId = bookId, chapter = chapter)
+    fun init(bookId: Int, chapter: Int, paneCount: Int = 2, interleaved: Boolean = false) {
+        _state.value = _state.value.copy(bookId = bookId, chapter = chapter, paneCount = paneCount, interleaved = interleaved)
         screenModelScope.launch {
             versionRepo.refreshModules()
             val coms = swordManager.getCommentaryModules().map { (key, cfg) ->
@@ -262,6 +371,13 @@ class SplitReaderViewModel : ScreenModel, KoinComponent {
                         modules.isNotEmpty() -> selectRightModule(modules[0])
                     }
                 }
+                if (_state.value.thirdModuleKey.isEmpty()) {
+                    when {
+                        coms.isNotEmpty() -> selectThirdModule(coms[0])
+                        modules.size >= 3 -> selectThirdModule(modules[2])
+                        modules.isNotEmpty() -> selectThirdModule(modules[0])
+                    }
+                }
             }
         }
     }
@@ -270,9 +386,21 @@ class SplitReaderViewModel : ScreenModel, KoinComponent {
         _state.value = _state.value.copy(syncScroll = !_state.value.syncScroll)
     }
 
+    fun toggleInterleaved() {
+        _state.value = _state.value.copy(interleaved = !_state.value.interleaved)
+    }
+
+    fun toggleThirdPane() {
+        val next = if (_state.value.paneCount == 3) 2 else 3
+        _state.value = _state.value.copy(paneCount = next)
+        if (next == 3 && _state.value.thirdModuleKey.isNotEmpty()) {
+            loadPane("third", _state.value.thirdModuleKey, _state.value.thirdEngine)
+        }
+    }
+
     fun navigateTo(bookId: Int, chapter: Int) {
         _state.value = _state.value.copy(bookId = bookId, chapter = chapter)
-        reloadBothPanes()
+        reloadAllPanes()
     }
 
     fun nextChapter() {
@@ -296,27 +424,25 @@ class SplitReaderViewModel : ScreenModel, KoinComponent {
     }
 
     fun selectLeftModule(module: ModuleInfo) {
-        _state.value = _state.value.copy(
-            leftModuleKey = module.key,
-            leftModuleName = module.name,
-            leftEngine = module.engine,
-        )
+        _state.value = _state.value.copy(leftModuleKey = module.key, leftModuleName = module.name, leftEngine = module.engine)
         loadPane("left", module.key, module.engine)
     }
 
     fun selectRightModule(module: ModuleInfo) {
-        _state.value = _state.value.copy(
-            rightModuleKey = module.key,
-            rightModuleName = module.name,
-            rightEngine = module.engine,
-        )
+        _state.value = _state.value.copy(rightModuleKey = module.key, rightModuleName = module.name, rightEngine = module.engine)
         loadPane("right", module.key, module.engine)
     }
 
-    private fun reloadBothPanes() {
+    fun selectThirdModule(module: ModuleInfo) {
+        _state.value = _state.value.copy(thirdModuleKey = module.key, thirdModuleName = module.name, thirdEngine = module.engine)
+        loadPane("third", module.key, module.engine)
+    }
+
+    private fun reloadAllPanes() {
         val s = _state.value
         if (s.leftModuleKey.isNotEmpty()) loadPane("left", s.leftModuleKey, s.leftEngine)
         if (s.rightModuleKey.isNotEmpty()) loadPane("right", s.rightModuleKey, s.rightEngine)
+        if (s.paneCount >= 3 && s.thirdModuleKey.isNotEmpty()) loadPane("third", s.thirdModuleKey, s.thirdEngine)
     }
 
     private fun loadPane(side: String, moduleKey: String, engine: String) {
@@ -327,7 +453,7 @@ class SplitReaderViewModel : ScreenModel, KoinComponent {
                 if (def != null) {
                     swordManager.readCommentaryChapter(moduleKey, def.osisId, s.chapter).map { (v, text) ->
                         Verse(
-                            bibleVersionId = 0,
+                            bibleVersionId = 0L,
                             ari = Ari.encode(s.bookId, s.chapter, v),
                             bookId = s.bookId,
                             chapter = s.chapter,
@@ -340,10 +466,10 @@ class SplitReaderViewModel : ScreenModel, KoinComponent {
             } else {
                 readerFactory.readerFor(engine).readChapter(moduleKey, s.bookId, s.chapter)
             }
-            _state.value = if (side == "left") {
-                _state.value.copy(leftVerses = verses)
-            } else {
-                _state.value.copy(rightVerses = verses)
+            _state.value = when (side) {
+                "left" -> _state.value.copy(leftVerses = verses)
+                "right" -> _state.value.copy(rightVerses = verses)
+                else -> _state.value.copy(thirdVerses = verses)
             }
         }
     }

@@ -8,8 +8,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.adventdigital.hisword.ui.theme.HighlightYellow
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
@@ -52,6 +57,7 @@ class CompareScreen(private val data: CompareScreenData) : Screen {
         val state by screenModel.state.collectAsState()
         val (bookId, chapter, verse) = Ari.decode(data.ari)
         val bookName = BibleReaderViewModel.getBookName(bookId)
+        var highlightDiffs by remember { mutableStateOf(true) }
 
         Scaffold(
             topBar = {
@@ -59,6 +65,11 @@ class CompareScreen(private val data: CompareScreenData) : Screen {
                     title = { Text("Compare — $bookName $chapter:$verse") },
                     navigationIcon = {
                         TextButton(onClick = { navigator.pop() }) { Text("Back") }
+                    },
+                    actions = {
+                        TextButton(onClick = { highlightDiffs = !highlightDiffs }) {
+                            Text(if (highlightDiffs) "Diff: On" else "Diff: Off")
+                        }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -88,12 +99,39 @@ class CompareScreen(private val data: CompareScreenData) : Screen {
                     }
                 }
                 else -> {
+                    val baseWords = remember(state.comparisons) {
+                        state.comparisons.firstOrNull()?.text
+                            ?.lowercase()
+                            ?.split(Regex("[^\\p{L}\\p{N}]+"))
+                            ?.filter { it.isNotBlank() }
+                            ?.toSet()
+                            ?: emptySet()
+                    }
                     LazyColumn(
                         modifier = Modifier.padding(padding).fillMaxSize(),
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(state.comparisons, key = { it.moduleKey }) { comparison ->
+                            val isBase = comparison.moduleKey == state.comparisons.firstOrNull()?.moduleKey
+                            val renderedText: AnnotatedString = remember(comparison.text, highlightDiffs, isBase, baseWords) {
+                                buildAnnotatedString {
+                                    if (!highlightDiffs || isBase || baseWords.isEmpty()) {
+                                        append(comparison.text)
+                                    } else {
+                                        val regex = Regex("\\S+|\\s+")
+                                        for (m in regex.findAll(comparison.text)) {
+                                            val tok = m.value
+                                            val norm = tok.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
+                                            val start = length
+                                            append(tok)
+                                            if (norm.isNotBlank() && norm !in baseWords) {
+                                                addStyle(SpanStyle(background = HighlightYellow, color = Color.Black), start, length)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -121,7 +159,7 @@ class CompareScreen(private val data: CompareScreenData) : Screen {
                                     }
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Text(
-                                        text = comparison.text,
+                                        text = renderedText,
                                         style = MaterialTheme.typography.bodyLarge,
                                     )
                                 }

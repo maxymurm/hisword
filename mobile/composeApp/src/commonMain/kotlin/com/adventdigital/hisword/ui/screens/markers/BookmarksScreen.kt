@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import com.adventdigital.hisword.data.repository.BookmarkFolder
+import com.adventdigital.hisword.data.repository.BookmarkFolderRepository
 import com.adventdigital.hisword.domain.model.Label
 import com.adventdigital.hisword.domain.model.Marker
 import com.adventdigital.hisword.domain.repository.MarkerRepository
@@ -30,6 +32,7 @@ import com.adventdigital.hisword.ui.screens.bible.BibleReaderScreen
 import com.adventdigital.hisword.ui.screens.bible.BibleReaderViewModel
 import com.adventdigital.hisword.ui.theme.*
 import com.adventdigital.hisword.util.Ari
+import org.koin.compose.koinInject
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -44,8 +47,15 @@ class BookmarksScreen : Screen {
 
         var selectedTab by remember { mutableStateOf(0) }
         var showCreateLabelDialog by remember { mutableStateOf(false) }
+        var showCreateFolderDialog by remember { mutableStateOf(false) }
         var showEditMarkerDialog by remember { mutableStateOf<Marker?>(null) }
         var showSortMenu by remember { mutableStateOf(false) }
+        val folderRepo: BookmarkFolderRepository = koinInject()
+        var folders by remember { mutableStateOf(folderRepo.getAllFolders()) }
+        var selectedFolderId by remember { mutableStateOf<Long?>(null) }
+        val folderMarkerIds = remember(selectedFolderId, folders) {
+            selectedFolderId?.let { folderRepo.getMarkerIdsInFolder(it) }
+        }
 
         Scaffold(
             topBar = {
@@ -135,6 +145,35 @@ class BookmarksScreen : Screen {
                         },
                         text = { Text("Highlights") },
                     )
+                }
+
+                // Bookmark Folders row on Bookmarks tab (PS.10)
+                if (selectedTab == 0) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        item {
+                            FilterChip(
+                                selected = selectedFolderId == null,
+                                onClick = { selectedFolderId = null },
+                                label = { Text("All Folders") },
+                            )
+                        }
+                        items(folders, key = { it.id }) { folder ->
+                            FilterChip(
+                                selected = selectedFolderId == folder.id,
+                                onClick = { selectedFolderId = if (selectedFolderId == folder.id) null else folder.id },
+                                label = { Text(folder.name) },
+                            )
+                        }
+                        item {
+                            AssistChip(
+                                onClick = { showCreateFolderDialog = true },
+                                label = { Text("+ Folder") },
+                            )
+                        }
+                    }
                 }
 
                 // Highlight 8-color filter chips on Highlights tab
@@ -227,12 +266,17 @@ class BookmarksScreen : Screen {
                         }
                     }
                 } else {
+                    val visibleMarkers = if (folderMarkerIds != null && selectedTab == 0) {
+                        state.markers.filter { it.id in folderMarkerIds }
+                    } else {
+                        state.markers
+                    }
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(state.markers, key = { it.id }) { marker ->
+                        items(visibleMarkers, key = { it.id }) { marker ->
                             MarkerCard(
                                 marker = marker,
                                 onNavigate = { navigator.push(BibleReaderScreen(initialAri = it.ari)) },
@@ -242,6 +286,37 @@ class BookmarksScreen : Screen {
                         }
                     }
                 }
+            }
+
+            if (showCreateFolderDialog) {
+                var folderName by remember { mutableStateOf("") }
+                var folderColor by remember { mutableStateOf("#4F46E5") }
+                AlertDialog(
+                    onDismissRequest = { showCreateFolderDialog = false },
+                    title = { Text("New Bookmark Folder") },
+                    text = {
+                        OutlinedTextField(
+                            value = folderName,
+                            onValueChange = { folderName = it },
+                            label = { Text("Folder Name") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            enabled = folderName.isNotBlank(),
+                            onClick = {
+                                folderRepo.createFolder(folderName, folderColor, selectedFolderId)
+                                folders = folderRepo.getAllFolders()
+                                showCreateFolderDialog = false
+                            },
+                        ) { Text("Create") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showCreateFolderDialog = false }) { Text("Cancel") }
+                    },
+                )
             }
 
             // Create Label Dialog

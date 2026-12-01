@@ -22,11 +22,8 @@ import com.adventdigital.hisword.util.Ari
 import org.koin.compose.koinInject
 
 /**
- * Reading Progress Marks / Pins screen backed by SQLDelight `progress_marks`
- * and `progress_mark_history` via [ProgressRepository].
- *
- * Supports 5 quick-jump reading pins (Morning Reading, Study, Sermon Prep,
- * Family Worship, Personal) that track where the user left off across books.
+ * Reading Progress Marks / Pins screen (PS.10 upgraded):
+ * Supports up to 50 custom reading pins synced via [ProgressRepository].
  */
 class PinsScreen(
     private val currentAri: Int = Ari.encode(1, 1, 1),
@@ -52,10 +49,15 @@ class PinsScreen(
         var editingPreset by remember { mutableStateOf<Int?>(null) }
         var captionInput by remember { mutableStateOf("") }
 
+        // Always show presets 0..4 plus any custom pins created up to 50 total
+        val displayedPresets = remember(marks) {
+            ((0 until 5) + marks.map { it.preset }).distinct().sorted().take(MAX_PINS)
+        }
+
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("Pins & Progress Marks") },
+                    title = { Text("Pins (${marks.size}/$MAX_PINS)") },
                     navigationIcon = {
                         IconButton(onClick = { navigator.pop() }) {
                             Text("\u2190", style = MaterialTheme.typography.titleLarge)
@@ -67,6 +69,19 @@ class PinsScreen(
                     ),
                 )
             },
+            floatingActionButton = {
+                if (displayedPresets.size < MAX_PINS) {
+                    ExtendedFloatingActionButton(
+                        onClick = {
+                            val nextPreset = (0 until MAX_PINS).firstOrNull { it !in marksByPreset.keys } ?: return@ExtendedFloatingActionButton
+                            captionInput = "Pin ${nextPreset + 1}"
+                            editingPreset = nextPreset
+                        },
+                    ) {
+                        Text("+ Add Pin")
+                    }
+                }
+            },
         ) { padding ->
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding),
@@ -75,16 +90,17 @@ class PinsScreen(
             ) {
                 item {
                     Text(
-                        "Keep up to 5 reading place-holders synced with your study. Tap a pin to jump directly to its passage, or update it to your current location.",
+                        "Keep up to $MAX_PINS custom reading pins across your Bible study. Tap any active pin to jump straight to its passage.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(4.dp))
                 }
 
-                items((0 until 5).toList(), key = { it }) { preset ->
+                items(displayedPresets, key = { it }) { preset ->
                     val mark = marksByPreset[preset]
-                    val title = mark?.caption?.takeIf { it.isNotBlank() } ?: defaultPresetNames[preset]
+                    val fallbackName = defaultPresetNames.getOrNull(preset) ?: "Pin ${preset + 1}"
+                    val title = mark?.caption?.takeIf { it.isNotBlank() } ?: fallbackName
                     val refText = mark?.let { m ->
                         val book = BibleReaderViewModel.getBookName(Ari.decodeBook(m.ari))
                         "$book ${Ari.decodeChapter(m.ari)}:${Ari.decodeVerse(m.ari)}"
@@ -101,30 +117,19 @@ class PinsScreen(
                             modifier = Modifier.padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = "\uD83D\uDCCC",
-                                style = MaterialTheme.typography.titleLarge,
-                            )
+                            Text(text = "#${preset + 1}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
+                                Text(text = title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                 Text(
                                     text = refText,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = if (mark != null) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
+                                    color = if (mark != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             TextButton(
                                 onClick = {
-                                    captionInput = mark?.caption ?: defaultPresetNames[preset]
+                                    captionInput = mark?.caption ?: fallbackName
                                     editingPreset = preset
                                 },
                             ) {
@@ -132,9 +137,7 @@ class PinsScreen(
                             }
                             if (mark != null) {
                                 TextButton(
-                                    onClick = {
-                                        scope.launch { progressRepo.deleteProgressMark(mark.id) }
-                                    },
+                                    onClick = { scope.launch { progressRepo.deleteProgressMark(mark.id) } },
                                 ) {
                                     Text("Clear", color = MaterialTheme.colorScheme.error)
                                 }
@@ -153,15 +156,11 @@ class PinsScreen(
                 title = { Text("Set Pin ${targetPreset + 1}") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            "Position: $targetRef",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        Text("Position: $targetRef", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         OutlinedTextField(
                             value = captionInput,
                             onValueChange = { captionInput = it },
-                            label = { Text("Label") },
+                            label = { Text("Pin Label") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -175,22 +174,22 @@ class PinsScreen(
                                     ProgressMark(
                                         preset = targetPreset,
                                         ari = currentAri,
-                                        caption = captionInput.trim().ifBlank { defaultPresetNames[targetPreset] },
+                                        caption = captionInput.trim().ifBlank { "Pin ${targetPreset + 1}" },
                                     ),
                                 )
                                 editingPreset = null
                             }
                         },
-                    ) {
-                        Text("Save Pin")
-                    }
+                    ) { Text("Save Pin") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { editingPreset = null }) {
-                        Text("Cancel")
-                    }
+                    TextButton(onClick = { editingPreset = null }) { Text("Cancel") }
                 },
             )
         }
+    }
+
+    companion object {
+        const val MAX_PINS = 50
     }
 }

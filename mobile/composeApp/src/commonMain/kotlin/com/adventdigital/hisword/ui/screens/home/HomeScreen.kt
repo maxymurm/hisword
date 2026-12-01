@@ -43,6 +43,7 @@ import com.adventdigital.hisword.ui.screens.songs.SongsScreen
 import com.adventdigital.hisword.ui.screens.study.DictionaryScreen
 import com.adventdigital.hisword.ui.screens.study.GenBookScreen
 import com.adventdigital.hisword.ui.screens.study.ParallelPassagesScreen
+import com.adventdigital.hisword.ui.screens.study.StudyHubScreen
 import com.adventdigital.hisword.ui.screens.study.StudyPadScreen
 import com.adventdigital.hisword.ui.screens.study.WordStudyScreen
 import com.adventdigital.hisword.ui.screens.versions.ModuleCatalogScreen
@@ -269,9 +270,27 @@ class HomeScreen : Screen {
                     )
                     QuickActionCard(
                         title = "Pins &\nProgress",
-                        subtitle = "5 quick-jump pins",
+                        subtitle = "Up to 50 pins",
                         modifier = Modifier.weight(1f),
                         onClick = { navigator.push(PinsScreen()) },
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    QuickActionCard(
+                        title = "Study &\nReference Hub",
+                        subtitle = "Memorize, Atlas, TSK, Stats",
+                        modifier = Modifier.weight(1f),
+                        onClick = { navigator.push(StudyHubScreen()) },
+                    )
+                    QuickActionCard(
+                        title = "Module\nCatalog",
+                        subtitle = "Download SWORD",
+                        modifier = Modifier.weight(1f),
+                        onClick = { navigator.push(ModuleCatalogScreen()) },
                     )
                 }
 
@@ -286,10 +305,10 @@ class HomeScreen : Screen {
                         onClick = { navigator.push(ParallelPassagesScreen()) },
                     )
                     QuickActionCard(
-                        title = "Module\nCatalog",
-                        subtitle = "Download SWORD",
+                        title = "Reading\nHistory",
+                        subtitle = "Recent chapters",
                         modifier = Modifier.weight(1f),
-                        onClick = { navigator.push(ModuleCatalogScreen()) },
+                        onClick = { navigator.push(HistoryScreen()) },
                     )
                 }
 
