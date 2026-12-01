@@ -176,7 +176,60 @@ private val SepiaColorScheme = lightColorScheme(
     error = Color(0xFFBA1A1A),
 )
 
-enum class ThemeMode { SYSTEM, LIGHT, DARK, NIGHT, SEPIA }
+// Pure AMOLED dark mode
+private val AmoledColorScheme = darkColorScheme(
+    primary = Color(0xFFA5D6A7),
+    onPrimary = Color(0xFF002204),
+    primaryContainer = Color(0xFF0A1F0D),
+    onPrimaryContainer = Color(0xFFC8E6C9),
+    secondary = Color(0xFFB5CCB7),
+    onSecondary = Color(0xFF102014),
+    secondaryContainer = Color(0xFF121C14),
+    onSecondaryContainer = Color(0xFFD0E8D2),
+    tertiary = Color(0xFFA2CED9),
+    onTertiary = Color(0xFF01363F),
+    background = Color(0xFF000000),
+    onBackground = Color(0xFFE8E8E2),
+    surface = Color(0xFF000000),
+    onSurface = Color(0xFFE8E8E2),
+    surfaceVariant = Color(0xFF0E0E0E),
+    onSurfaceVariant = Color(0xFFB8B8B2),
+    error = Color(0xFFFFB4AB),
+)
+
+enum class ThemeMode(val label: String) {
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("Dark"),
+    NIGHT("Night"),
+    SEPIA("Sepia"),
+    AMOLED("AMOLED Black"),
+}
+
+/**
+ * Global reactive theme state persisted in multiplatform Settings.
+ * Observed at the root `App()` composable so changing theme in SettingsScreen
+ * or ReaderThemeScreen updates the entire application immediately.
+ */
+object AppThemeState {
+    const val KEY_THEME_MODE = "app_theme_mode"
+
+    private val _themeMode = kotlinx.coroutines.flow.MutableStateFlow(ThemeMode.SYSTEM)
+    val themeMode: kotlinx.coroutines.flow.StateFlow<ThemeMode> = _themeMode
+
+    fun load(settings: com.russhwolf.settings.Settings) {
+        val saved = settings.getStringOrNull(KEY_THEME_MODE)
+        val parsed = ThemeMode.entries.firstOrNull { it.name.equals(saved, ignoreCase = true) }
+        if (parsed != null) {
+            _themeMode.value = parsed
+        }
+    }
+
+    fun setThemeMode(mode: ThemeMode, settings: com.russhwolf.settings.Settings? = null) {
+        _themeMode.value = mode
+        settings?.putString(KEY_THEME_MODE, mode.name)
+    }
+}
 
 @Composable
 fun AndroidBibleTheme(
@@ -189,6 +242,7 @@ fun AndroidBibleTheme(
         ThemeMode.DARK -> DarkColorScheme
         ThemeMode.NIGHT -> NightColorScheme
         ThemeMode.SEPIA -> SepiaColorScheme
+        ThemeMode.AMOLED -> AmoledColorScheme
         ThemeMode.SYSTEM -> if (darkTheme) DarkColorScheme else LightColorScheme
     }
 

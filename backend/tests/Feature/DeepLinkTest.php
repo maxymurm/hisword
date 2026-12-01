@@ -81,7 +81,7 @@ class DeepLinkTest extends TestCase
 
         $this->assertStringContains('/read/KJV/Gen/1', $response->json('links.web'));
         $this->assertStringContains('verse=1', $response->json('links.web'));
-        $this->assertStringContains('HisWord://read/KJV/Gen/1/1', $response->json('links.app'));
+        $this->assertStringContains('hisword://read/KJV/Gen/1/1', $response->json('links.app'));
         $this->assertEquals('Gen 1:1 (KJV)', $response->json('text'));
     }
 
@@ -109,7 +109,7 @@ class DeepLinkTest extends TestCase
         ]);
 
         $response->assertStatus(200);
-        $this->assertStringStartsWith('HisWord://', $response->json('preferred'));
+        $this->assertStringStartsWith('hisword://', $response->json('preferred'));
     }
 
     public function test_share_link_validates_required_fields(): void
@@ -148,7 +148,7 @@ class DeepLinkTest extends TestCase
             'links' => ['web', 'app', 'universal'],
         ]);
         $this->assertStringContains("/bookmarks/{$folderId}", $response->json('links.web'));
-        $this->assertStringContains("HisWord://bookmarks/{$folderId}", $response->json('links.app'));
+        $this->assertStringContains("hisword://bookmarks/{$folderId}", $response->json('links.app'));
     }
 
     public function test_bookmark_link_validates_folder_id(): void

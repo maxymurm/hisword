@@ -85,6 +85,12 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 clearModuleCache:
 DELETE FROM verse_cache WHERE module_key = ?;
 
+clearAllVerseCache:
+DELETE FROM verse_cache;
+
+countAllCachedVerses:
+SELECT COUNT(*) FROM verse_cache;
+
 countCachedVersesForModule:
 SELECT COUNT(*) FROM verse_cache WHERE module_key = ?;
 

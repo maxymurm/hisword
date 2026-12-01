@@ -282,10 +282,74 @@ These are the highest-leverage fixes because several already-built features cann
 - [x] **DECISION 2 (`SW.5` — Starter SWORD Modules):** Implemented Hybrid (lean store APK with one-tap Onboarding Starter Pack downloader + optional offline `assets/sword/` drop-in). See `docs/STARTER_MODULES.md`.
 - [x] **DECISION 3 (`PL.5` — Desktop Target):** Recommended **NativePHP** wrapping `hisword/backend/` (zero UI duplication, 100% offline SWORD + SQLite FTS5, Firebase JS sync). See `docs/DESKTOP_STRATEGY.md`.
 - [x] **DECISION 4 (`PL.7` — Kotlin Package Namespace):** Refactored completely to `com.adventdigital.hisword.*` across all 145 mobile files.
-- [ ] **DECISION 5 (`PL.6` / `EX.7` / `EX.8` — Store Console & Firebase Deployment Steps):**
-  - Firebase project **`hisword-144`** (`google-services.json`, `GoogleService-Info.plist`, and `credentials.md` — all gitignored) is now wired into Android (`com.google.gms.google-services` + Google Play `BillingClient 7.1.1`), iOS (`StoreKit2Bridge.swift` + `GoogleService-Info.plist` loader), and Firebase Cloud Functions (`firebase/functions/src/index.ts`).
-  - Remaining external console actions (when ready to publish):
-    1. Run `cd firebase && firebase login && firebase deploy --only firestore:rules,firestore:indexes,functions` (after setting `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` secret).
-    2. Enable **Email/Password**, **Google**, and **Apple** sign-in providers in Firebase Auth Console (and add Android SHA-1 to populate Web OAuth Client ID in `google-services.json`).
-    3. Create `hisword_sync_monthly` & `hisword_sync_yearly` subscriptions in Google Play Console & App Store Connect.
-    4. Optional later: NativePHP desktop wrapper (`PL.5`), Sentry DSNs (`EX.8`), Glance/WidgetKit home widgets (`EX.7`).
+- [ ] **DECISION 5 (`PL.6` / `EX.7` / `EX.8` — Deferred Until Final Release Phase):**
+  - **Firebase Auth & Firestore (`hisword-144`):** Email/Password, Google, and Apple sign-in are enabled; Firestore rules & indexes configured in `firebase/`; secret files (`credentials.md`, `google-services.json`, `GoogleService-Info.plist`) safely gitignored.
+  - **Billing / Payments (DEFERRED TO FINAL RELEASE PHASE per user direction):** Play Console & App Store Connect subscription SKUs (`hisword_sync_monthly`, `hisword_sync_yearly`), `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` secret, and `firebase deploy --only functions` will be configured last before public launch.
+  - **Optional later:** NativePHP desktop wrapper (`PL.5`), Sentry DSNs (`EX.8`), Glance/WidgetKit home widgets (`EX.7`).
+
+---
+
+## 5. PocketSword Complete Parity Audit & Implementation Tracker (`PS.*`)
+
+> **Audit Scope:** Exhaustive file-by-file comparison of **Classic PocketSword iOS** (`pocketsword/Classes/`, `Resources/`, `Settings.bundle/`, `*.lproj/`), **`pocketsword/backend`**, and **`pocketsword/mobile`** against **`hisword`**.  
+> **Backend Verdict:** `hisword/backend` is already a strict superset of `pocketsword/backend` (0 missing files); minor wiring & brand polish bugs are tracked below in `PS.1`.  
+> **Classic iOS + Mobile KMP Verdict:** Every gap uncovered across all 3 audits is itemized below and tracked one-by-one.
+
+### Phase A — Critical Wiring Fixes & Brand Polish
+- [x] **PS.1 — Fix 6 Disconnected Wiring Bugs & Leftover Branding (Backend + Web + Mobile)** *(Completed & verified: aligned Web `Settings.tsx` with `Reader.tsx` `reader_*` keys + Reset Defaults; fixed `LanguageSelector.tsx`/`SetLocale.php` `lang` param; replaced mocked `Web/WordStudyController.php` with real SWORD lexicon lookup & occurrence stats; fixed `SwordSearcher.php` FTS5 Boolean/wildcard parsing & added Strong's/Commentary search in `Web/SearchController.php`; cleaned `offline.html`/`ar.json`/`DeepLinkController.php` branding; wired reactive `AppThemeState` (`SYSTEM`/`LIGHT`/`DARK`/`NIGHT`/`SEPIA`/`AMOLED`) into Mobile `App.kt` & `SettingsScreen.kt` + real `clearCache()` & Reset All Settings; fixed `BookmarksScreen.kt` book names/8-color filter/tap-to-read; upgraded `WordStudyScreen.kt` with clickable occurrences & book distribution chart; added `ModDrv.Z_LD` to `SwordManager.getDictionaryKeys()`)*
+  - **Web Settings ↔ Reader key sync:** Align `Settings.tsx` (`ps-*` keys) with `Reader.tsx` (`reader_*` keys) + add Reset All Settings button.
+  - **Web Language Selector:** Fix `LanguageSelector.tsx` (`locale` → `lang`) and accept both `lang` and `locale` in `SetLocale.php`.
+  - **Real Web Word Study:** Replace hardcoded 4-entry mock in `Web/WordStudyController.php` with real SWORD lexicon (`StrongsRealHebrew`/`StrongsRealGreek`) lookup + real Bible occurrence scan & book distribution counts.
+  - **Fix Web Boolean/Wildcard/Strong's/Commentary Search:** Fix `SwordSearcher.php` & `Web/SearchController.php` so `OR`, `AND`, `-exclude`, `*` wildcards, Strong's numbers (`G####`/`H####`), and Commentary search work end-to-end.
+  - **Brand & DeepLink cleanup:** Fix `public/offline.html` (`HisWord`), `lang/ar.json` (`HisWord`), and `DeepLinkController.php` (`com.adventdigital.hisword`, `hisword://` / `bible://`).
+  - **Mobile Theme, Settings, Bookmarks, WordStudy & ZLD fixes:**
+    - Wire live `ThemeMode` (`SYSTEM`/`LIGHT`/`DARK`/`NIGHT`/`SEPIA`/`AMOLED`) into `App.kt` so theme switching works immediately.
+    - Align `SettingsScreen` font size key (`reader_font_size`) with `BibleReaderViewModel` & implement real `clearCache()`.
+    - Fix `BookmarksScreen.kt` (real book names, 8-color parity, tap-to-navigate to `BibleReaderScreen(initialAri)` + separate Edit button + Highlights color filter chips).
+    - Fix `WordStudyScreen.kt` (clickable occurrence cards navigating to `BibleReaderScreen(initialAri)` + horizontal Book Distribution bar chart).
+    - Fix `SwordManager.getDictionaryKeys()` to return keys for compressed `ModDrv.Z_LD` modules (`ZLDReader.getAllKeys()`).
+
+### Phase B — Complete SWORD Display Options, Typography, Fonts & Reader UX
+- [ ] **PS.2 — Full SWORD Display Toggles & Per-Module Overrides (Backend, Web & Mobile)**
+  - Wire toggles for **Red Letter**, **Strong's**, **Morphology** (inline badges + Robinson/OSHM parse), **Footnotes**, **Cross-References**, **Headings/Pericopes** (preserving canonical Psalm titles), **Glosses/Ruby (`<ruby>`)**, **Hebrew Vowel Points (Niqqud)** strip/show, **Hebrew Cantillation Marks (Ta'amim)** strip/show, **Greek Accents** strip/show, **RTL module directionality**, and **Poetry `<lg>`/`<l>` indentation**.
+  - Support **Per-Module Preference Overrides** (font family, font size, display toggles per module key) + **Quick-Toggle Bar** + **Default Study Lexicon selectors** (Greek Strong's, Hebrew Strong's, Greek Morphology).
+- [ ] **PS.3 — Reader Theme & Typography Studio + Custom Fonts + Device Controls**
+  - Serve bundled SIL/Biblical fonts (`GentiumPlus-R.ttf`, `SILEOT.ttf`, `CharisSILR.ttf`, `Padauk.ttf`) in Web `backend/public/fonts/` + `@font-face` in `app.css` + font family, line height & margin selectors in Web `Reader.tsx` & `Settings.tsx`.
+  - Build Mobile `ReaderPreferences.kt` + `ReaderThemeScreen.kt` (6 presets: Default, Sepia, Night, AMOLED, Forest, Ocean; Font family System/Serif/Monospace; Horizontal margin slider `0–48dp`; Text alignment Start/Center/Justify; Custom Text/BG/Verse colors; Reset Theme).
+  - Add **Paragraph Mode vs Verse-by-Verse toggle**, **Pinch-to-Zoom font size**, **Fullscreen / Distraction-Free toggle**, **Horizontal Chapter Swipe**, and **Keep Screen On** (`FLAG_KEEP_SCREEN_ON` Android / `isIdleTimerDisabled` iOS) in `BibleReaderScreen.kt`.
+- [ ] **PS.4 — 3-Level Book/Chapter/Verse Picker, Reading History & Back/Forward Nav, `sword://` & Universal Deep Links**
+  - Upgrade Web `Reader.tsx` BookSelector and Mobile `GotoScreen.kt` to 3-level **Book → Chapter → Verse** picker with book search filter, current book/chapter highlight, and quick `1:1` jump.
+  - Add Mobile `history` SQLDelight table + `HistoryRepository` + `HistoryScreen.kt` (date-grouped Today/Yesterday/Earlier, delete single & Clear All, Reading Streak & Most-Read Books cards on `HomeScreen.kt`) + Back/Forward navigation buttons in `BibleReaderScreen.kt` & Web `Reader.tsx`.
+  - Upgrade Mobile `DeepLink.kt` to parse `sword://`, `bible://`, `hisword://`, and HTTPS Universal Links (`/read`, `/bookmarks`, `/search`, `/plans`).
+- [ ] **PS.5 — Morphology Legend Dialog, Enhanced Verse Action Sheet, Copy/Share Formats & Full Verse Image Studio**
+  - Add Mobile `MorphologyDecoder.kt` (Robinson's Greek & OSHM Hebrew) + `MorphologyLegendDialog.kt` wired from inline morph clicks.
+  - Upgrade Mobile `VerseActionsBar` with Copy format picker (Plain / With Reference / With Translation), Share Text, Pin, Explicit Remove Highlight, and "View in Commentary" jump.
+  - Upgrade `VerseImageCardDialog.kt` with 16 solid colors + 6 gradients, Serif/Sans/Mono font selector, font size slider, and `1:1` / `9:16` Stories / `16:9` aspect ratios.
+
+### Phase C — Search, Upgraded TTS/Audio, Study Tools & Reference Screens
+- [ ] **PS.6 — Mobile Boolean + Fuzzy Search Engine & Polished Search UI**
+  - Implement `SearchEngine.kt` (Boolean `AND`/`OR`/`NOT`/`-exclude`, exact phrase `"..."`, wildcard `*`, Levenshtein fuzzy match) and upgrade `EngineSearchScreen.kt` with 300ms debounce, Current Book scope, Commentary search, Strong's lemma search, inline query highlighting, recent search history, and search tips.
+- [ ] **PS.7 — Upgraded TTS Engine + Dedicated `TtsPlayerScreen` + Recorded Audio Bible Bar**
+  - Upgrade `BibleTtsPlayer` (Android + iOS) with `pause()`, `resume()`, live `setRate(0.5x–2.5x)`, `availableVoices`, `setVoice()`, `TtsState`, and proper iOS `AVSpeechSynthesizerDelegateProtocol` progress tracking.
+  - Add `TtsPlayerScreen.kt` (auto-scrolling highlighted current verse, progress bar, speed slider, voice selector, prev/next verse skip) wired from `BibleReaderScreen.kt`.
+- [ ] **PS.8 — Memorization Mode, Verse Statistics, Word-Diff Comparison, Interleaved Parallel & Workspaces**
+  - Add `MemorizationScreen.kt` (Full Text, First-Letter mask, progressive Word-Blur 0–100% with tap-to-reveal, Flashcard mode).
+  - Add `VerseStatisticsAnalyzer.kt` + `VerseStatisticsScreen.kt` (word/unique/char/sentence stats + frequency chart with stop-word filter).
+  - Add word-level diff highlighting to Mobile `CompareScreen.kt` & Web `VerseCompareModal`.
+  - Upgrade `SplitReaderScreen.kt` with **interleaved verse-by-verse mode for phones** + up to 3 parallel panes + bidirectional scroll sync + `WorkspaceScreen.kt` multi-pane presets.
+- [ ] **PS.9 — Reference & Study Hub (Nave's Topical, Bible Geography Atlas, TSK Reverse Refs, Reading Stats & Goals, ePub Reader)**
+  - Add `NavesTopicalBible.kt` + `NavesTopicalScreen.kt`, `BibleGeography.kt` + `BibleGeographyScreen.kt`, `TskReverseIndex.kt` + `TskScreen.kt` (with reverse cross-refs), `ReadingStatsScreen.kt` (daily goals, streaks, weekly bar chart), `EpubParser.kt` + `EpubReaderScreen.kt`, and `StudyHubScreen.kt` entry point on `HomeScreen.kt`.
+- [ ] **PS.10 — Standalone Web Dictionary & About Pages, Devotional Calendar & Scripture Links, Hierarchical Bookmark Folders, 50 Pins & Rich Notes**
+  - Web: Standalone `/dictionaries` browser (`Dictionaries/Index.tsx`, `Show.tsx`), `/about` page (CrossWire credits, OFL font licenses, diagnostics), Bookmark Folder create/edit/delete/color UI in `Bookmarks.tsx`, Cipher Key unlock & Custom SWORD Sources UI in `Modules.tsx`, Devotional calendar date picker + clickable scripture refs.
+  - Mobile: SQLDelight `bookmark_folders` table + nested folder tree & color picker (auto-highlighting bookmarked verses in Bible text), expand Pins to 50 custom pins, rich selection-aware `NoteEditorSheet` (Title, Public/Private, Bold/Italic/Heading/Bullet/Numbered/Quote), StudyPad search/tags/HTML export, and Devotional calendar picker + clickable scripture links + "Today" button.
+
+### Phase D — Module Management, Connectivity, Accessibility, i18n, Vector Icons & Store Assets
+- [ ] **PS.11 — Multi-Source SWORD Manager, Local ZIP Sideload UI, Module Details/About/3-Verse Cipher Preview, Cache Manager & Bundled Offline Assets**
+  - Add `ImportModuleScreen.kt` (local `.zip` sideload UI), `ModuleSourceScreen.kt` (add/remove custom HTTP/FTP SWORD repository sources), `ModuleDetailScreen.kt` (RTF-decoded About, Copyright, License, Version, 17 SWORD features checklist, live 3-verse CipherKey decryption preview), `CacheManager.kt`, and bundle offline starter SWORD ZIPs (`KJV`, `MHCC`, `Robinson`, `strongsrealgreek`, `strongsrealhebrew`) into Android `assets/sword/` so fresh offline installs work out of the box.
+- [ ] **PS.12 — Material Icons Extended + WCAG Accessibility + 17-Language Localization + Compose Stability**
+  - Add `compose.materialIconsExtended` and replace raw emoji nav/action icons with Material vector icons + `semantics`/`contentDescription` (`AccessibilityUtils.kt`).
+  - Add `LocalizationUtils.kt` (17 locales + RTL support matching Web `lang/*.json`), `PerformanceUtils.kt`, and `compose-stability.conf`.
+- [ ] **PS.13 — Native Network Monitor, Conflict Resolution UI, Notification Center & Device Management**
+  - Add `NetworkMonitor.kt` (Android `ConnectivityManager` + iOS `NWPathMonitor`), `ConflictResolutionScreen.kt`, `NotificationCenterScreen.kt`, and `DeviceManagementScreen.kt`.
+- [ ] **PS.14 — Release Security, Splash Screen, Static Analysis & Fastlane Store Automation**
+  - Add Android `network_security_config.xml`, `core-splashscreen`, release signing config & AAB splits, `detekt.yml`, iOS `ExportOptions.plist` & `LaunchScreen.storyboard`, and `mobile/fastlane/` store metadata adapted for `com.adventdigital.hisword` / HisWord.

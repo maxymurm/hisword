@@ -157,26 +157,41 @@ class SwordSearcher
     }
 
     /**
-     * Build an FTS5-compatible query string.
-     *
-     * If the input looks like a phrase (multiple words), wrap in quotes.
-     * Single words are searched as-is with implicit prefix matching.
+     * Build an FTS5-compatible query string supporting:
+     * - Exact phrases: "living water"
+     * - Boolean operators: AND, OR, NOT
+     * - Exclusion prefix: -word -> NOT word
+     * - Prefix wildcards: faith*
+     * - Proximity: NEAR/n
      */
     private function buildFtsQuery(string $query): string
     {
         $query = trim($query);
-
-        // If already quoted, use as-is
-        if (str_starts_with($query, '"') && str_ends_with($query, '"')) {
-            return $query;
+        if ($query === '') {
+            return '""';
         }
 
-        // Multiple words → phrase search on text column
-        if (str_contains($query, ' ')) {
-            return 'text : "' . str_replace('"', '', $query) . '"';
+        // Convert leading `-word` exclusions to FTS5 `NOT word`
+        $normalized = preg_replace('/(?<=^|\s)-([A-Za-z0-9_"\*]+)/', 'NOT $1', $query) ?? $query;
+
+        // If user explicitly used quotes, Boolean operators, NEAR, or wildcard *, preserve FTS5 syntax
+        if (
+            (str_starts_with($normalized, '"') && str_ends_with($normalized, '"')) ||
+            preg_match('/\b(AND|OR|NOT|NEAR(\/\d+)?)\b/', $normalized) ||
+            str_contains($normalized, '*') ||
+            str_contains($normalized, '"')
+        ) {
+            return $normalized;
+        }
+
+        // Multi-word default: match all terms (implicit AND) with prefix support
+        if (str_contains($normalized, ' ')) {
+            $terms = preg_split('/\s+/', $normalized) ?: [];
+            $safe = array_filter(array_map(fn ($t) => preg_replace('/[^A-Za-z0-9_\'\-]/', '', $t), $terms));
+            return $safe ? implode(' AND ', array_map(fn ($t) => "text : {$t}", $safe)) : 'text : "' . str_replace('"', '', $normalized) . '"';
         }
 
         // Single word — prefix match on text column
-        return 'text : ' . str_replace('"', '', $query) . '*';
+        return 'text : ' . str_replace('"', '', $normalized) . '*';
     }
 }

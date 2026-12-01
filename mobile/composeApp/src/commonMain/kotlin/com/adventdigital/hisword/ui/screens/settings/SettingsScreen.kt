@@ -3,6 +3,8 @@ package com.adventdigital.hisword.ui.screens.settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -14,10 +16,13 @@ import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import com.russhwolf.settings.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import com.adventdigital.hisword.data.local.AndroidBibleDatabase
+import com.adventdigital.hisword.data.sword.SwordManager
 import com.adventdigital.hisword.data.sync.SyncManager
 import com.adventdigital.hisword.data.sync.SyncState
 import com.adventdigital.hisword.domain.repository.AuthRepository
@@ -25,6 +30,8 @@ import com.adventdigital.hisword.domain.repository.UserPreferenceRepository
 import com.adventdigital.hisword.domain.usecase.MarkerExportService
 import com.adventdigital.hisword.ui.screens.auth.LoginScreen
 import com.adventdigital.hisword.ui.screens.subscription.SyncPaywallScreen
+import com.adventdigital.hisword.ui.theme.AppThemeState
+import com.adventdigital.hisword.ui.theme.ThemeMode
 import com.adventdigital.hisword.util.PlatformShareManager
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -39,6 +46,7 @@ class SettingsScreen : Screen {
         val state by screenModel.state.collectAsState()
         var showLicensesDialog by remember { mutableStateOf(false) }
         var showImportDialog by remember { mutableStateOf(false) }
+        var showResetDialog by remember { mutableStateOf(false) }
         var importJsonText by remember { mutableStateOf("") }
         var backupStatusMessage by remember { mutableStateOf<String?>(null) }
 
@@ -126,15 +134,21 @@ class SettingsScreen : Screen {
                 }
 
                 item {
-                    ListItem(
-                        headlineContent = { Text("Dark Mode") },
-                        trailingContent = {
-                            Switch(
-                                checked = state.isDarkMode,
-                                onCheckedChange = { screenModel.setDarkMode(it) },
-                            )
-                        },
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("App Theme", style = MaterialTheme.typography.bodyLarge)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(ThemeMode.entries) { mode ->
+                                FilterChip(
+                                    selected = state.themeMode == mode,
+                                    onClick = { screenModel.setThemeMode(mode) },
+                                    label = { Text(mode.label) },
+                                )
+                            }
+                        }
+                    }
                 }
 
                 item { HorizontalDivider() }
@@ -276,8 +290,18 @@ class SettingsScreen : Screen {
                 item {
                     ListItem(
                         headlineContent = { Text("Clear Cache") },
-                        supportingContent = { Text("Free up storage space") },
-                        modifier = Modifier.clickable { screenModel.clearCache() },
+                        supportingContent = { Text("Clear offline verse & SWORD caches (${state.cachedVerseCount} verses cached)") },
+                        modifier = Modifier.clickable {
+                            screenModel.clearCache { msg -> backupStatusMessage = msg }
+                        },
+                    )
+                }
+
+                item {
+                    ListItem(
+                        headlineContent = { Text("Reset All Settings") },
+                        supportingContent = { Text("Restore reader typography, display toggles, and theme to defaults") },
+                        modifier = Modifier.clickable { showResetDialog = true },
                     )
                 }
 
@@ -397,6 +421,27 @@ class SettingsScreen : Screen {
             )
         }
 
+        if (showResetDialog) {
+            AlertDialog(
+                onDismissRequest = { showResetDialog = false },
+                title = { Text("Reset All Settings") },
+                text = { Text("Reset font size, theme, and SWORD display preferences back to defaults? Your bookmarks, highlights, and notes will not be affected.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        screenModel.resetAllSettings { msg -> backupStatusMessage = msg }
+                        showResetDialog = false
+                    }) {
+                        Text("Reset")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showResetDialog = false }) {
+                        Text("Cancel")
+                    }
+                },
+            )
+        }
+
         if (showLicensesDialog) {
             AlertDialog(
                 onDismissRequest = { showLicensesDialog = false },
@@ -438,7 +483,8 @@ data class SettingsState(
     val userName: String = "",
     val userEmail: String = "",
     val fontSize: Int = 16,
-    val isDarkMode: Boolean = false,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val cachedVerseCount: Long = 0L,
     val pendingSyncItems: Int = 0,
     val syncState: SyncState = SyncState.IDLE,
     val lastSyncTime: String? = null,
@@ -452,6 +498,9 @@ class SettingsScreenModel : ScreenModel, KoinComponent {
     private val prefRepo: UserPreferenceRepository by inject()
     private val exportService: MarkerExportService by inject()
     private val shareManager: PlatformShareManager by inject()
+    private val settings: Settings by inject()
+    private val db: AndroidBibleDatabase by inject()
+    private val swordManager: SwordManager by inject()
 
     private val _state = MutableStateFlow(SettingsState())
     val state: StateFlow<SettingsState> = _state.asStateFlow()
@@ -487,14 +536,23 @@ class SettingsScreenModel : ScreenModel, KoinComponent {
                 _state.value = _state.value.copy(lastSyncTime = time)
             }
         }
+        screenModelScope.launch {
+            AppThemeState.themeMode.collect { mode ->
+                _state.value = _state.value.copy(themeMode = mode)
+            }
+        }
         loadPreferences()
     }
 
     private fun loadPreferences() {
         screenModelScope.launch {
-            val fontSize = prefRepo.get("font_size")?.toIntOrNull() ?: 16
-            val isDarkMode = prefRepo.get("dark_mode")?.toBooleanStrictOrNull() ?: false
-            _state.value = _state.value.copy(fontSize = fontSize, isDarkMode = isDarkMode)
+            val fontSize = settings.getInt("reader_font_size", prefRepo.get("reader_font_size")?.toIntOrNull() ?: 16)
+            val cachedCount = runCatching { db.bibleQueries.countAllCachedVerses().executeAsOne() }.getOrDefault(0L)
+            _state.value = _state.value.copy(
+                fontSize = fontSize,
+                themeMode = AppThemeState.themeMode.value,
+                cachedVerseCount = cachedCount,
+            )
         }
     }
 
@@ -505,16 +563,19 @@ class SettingsScreenModel : ScreenModel, KoinComponent {
     }
 
     fun setFontSize(size: Int) {
-        _state.value = _state.value.copy(fontSize = size)
+        val clamped = size.coerceIn(12, 32)
+        _state.value = _state.value.copy(fontSize = clamped)
+        settings.putInt("reader_font_size", clamped)
         screenModelScope.launch {
-            prefRepo.set("font_size", size.toString())
+            prefRepo.set("reader_font_size", clamped.toString())
         }
     }
 
-    fun setDarkMode(enabled: Boolean) {
-        _state.value = _state.value.copy(isDarkMode = enabled)
+    fun setThemeMode(mode: ThemeMode) {
+        AppThemeState.setThemeMode(mode, settings)
+        _state.value = _state.value.copy(themeMode = mode)
         screenModelScope.launch {
-            prefRepo.set("dark_mode", enabled.toString())
+            prefRepo.set(AppThemeState.KEY_THEME_MODE, mode.name)
         }
     }
 
@@ -524,8 +585,42 @@ class SettingsScreenModel : ScreenModel, KoinComponent {
         }
     }
 
-    fun clearCache() {
-        // Clear local cache / offline data as needed
+    fun clearCache(onResult: (String) -> Unit = {}) {
+        screenModelScope.launch {
+            val previous = runCatching { db.bibleQueries.countAllCachedVerses().executeAsOne() }.getOrDefault(0L)
+            runCatching { db.bibleQueries.clearAllVerseCache() }
+            runCatching { swordManager.clearAllCaches() }
+            _state.value = _state.value.copy(cachedVerseCount = 0L)
+            onResult("Cleared $previous cached verses and SWORD decompression caches.")
+        }
+    }
+
+    fun resetAllSettings(onResult: (String) -> Unit = {}) {
+        screenModelScope.launch {
+            listOf(
+                "reader_font_size",
+                "reader_line_spacing",
+                "reader_show_strongs",
+                "reader_show_morph",
+                "reader_show_red_letter",
+                "reader_show_footnotes",
+                "reader_show_xrefs",
+                "reader_show_headings",
+                "reader_paragraph_mode",
+                "reader_font_family",
+                "reader_margin_dp",
+                "reader_keep_screen_on",
+                "reader_strip_hvp",
+                "reader_strip_cantillation",
+                "reader_strip_greek_accents",
+                AppThemeState.KEY_THEME_MODE,
+            ).forEach { settings.remove(it) }
+            AppThemeState.setThemeMode(ThemeMode.SYSTEM, settings)
+            _state.value = _state.value.copy(fontSize = 16, themeMode = ThemeMode.SYSTEM)
+            prefRepo.set("reader_font_size", "16")
+            prefRepo.set(AppThemeState.KEY_THEME_MODE, ThemeMode.SYSTEM.name)
+            onResult("All reader & display settings reset to defaults.")
+        }
     }
 
     fun exportBackupJson(onResult: (String) -> Unit) {

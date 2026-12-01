@@ -32,7 +32,7 @@ export default function LanguageSelector({ className = '', compact = false }: La
 
         // Reload the page with the new locale
         router.reload({
-            data: { locale: newLocale },
+            data: { lang: newLocale },
             only: ['locale', 'dir', 'availableLocales', 'translations'],
         });
     }

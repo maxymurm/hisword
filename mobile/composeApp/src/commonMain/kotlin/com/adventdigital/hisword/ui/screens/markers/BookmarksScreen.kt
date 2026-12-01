@@ -17,6 +17,8 @@ import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,6 +26,8 @@ import kotlinx.coroutines.launch
 import com.adventdigital.hisword.domain.model.Label
 import com.adventdigital.hisword.domain.model.Marker
 import com.adventdigital.hisword.domain.repository.MarkerRepository
+import com.adventdigital.hisword.ui.screens.bible.BibleReaderScreen
+import com.adventdigital.hisword.ui.screens.bible.BibleReaderViewModel
 import com.adventdigital.hisword.ui.theme.*
 import com.adventdigital.hisword.util.Ari
 import org.koin.core.component.KoinComponent
@@ -34,6 +38,7 @@ class BookmarksScreen : Screen {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
+        val navigator = LocalNavigator.currentOrThrow
         val screenModel = rememberScreenModel { BookmarksScreenModel() }
         val state by screenModel.state.collectAsState()
 
@@ -46,6 +51,11 @@ class BookmarksScreen : Screen {
             topBar = {
                 TopAppBar(
                     title = { Text("Bookmarks & Notes") },
+                    navigationIcon = {
+                        TextButton(onClick = { navigator.pop() }) {
+                            Text("\u2190")
+                        }
+                    },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                     ),
@@ -127,6 +137,41 @@ class BookmarksScreen : Screen {
                     )
                 }
 
+                // Highlight 8-color filter chips on Highlights tab
+                if (selectedTab == 2) {
+                    val colorNames = mapOf(
+                        1 to "Yellow", 2 to "Green", 3 to "Blue", 4 to "Pink",
+                        5 to "Purple", 6 to "Orange", 7 to "Red", 8 to "Teal",
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        item {
+                            FilterChip(
+                                selected = state.selectedColor == null,
+                                onClick = { screenModel.filterByColor(null) },
+                                label = { Text("All Colors") },
+                            )
+                        }
+                        items(HighlightPalette) { (colorIdx, colorValue) ->
+                            FilterChip(
+                                selected = state.selectedColor == colorIdx,
+                                onClick = { screenModel.filterByColor(colorIdx) },
+                                leadingIcon = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .clip(CircleShape)
+                                            .background(colorValue),
+                                    )
+                                },
+                                label = { Text(colorNames[colorIdx] ?: "Color $colorIdx") },
+                            )
+                        }
+                    }
+                }
+
                 // Label filter chips
                 if (state.labels.isNotEmpty()) {
                     LazyRow(
@@ -190,6 +235,7 @@ class BookmarksScreen : Screen {
                         items(state.markers, key = { it.id }) { marker ->
                             MarkerCard(
                                 marker = marker,
+                                onNavigate = { navigator.push(BibleReaderScreen(initialAri = it.ari)) },
                                 onDelete = { screenModel.deleteMarker(it) },
                                 onEdit = { showEditMarkerDialog = it },
                             )
@@ -232,10 +278,12 @@ class BookmarksScreen : Screen {
 @Composable
 fun MarkerCard(
     marker: Marker,
+    onNavigate: (Marker) -> Unit = {},
     onDelete: (Long) -> Unit = {},
     onEdit: (Marker) -> Unit = {},
 ) {
     val (book, chapter, verse) = Ari.decode(marker.ari)
+    val bookName = BibleReaderViewModel.getBookName(book)
     val kindLabel = when (marker.kind) {
         Marker.KIND_BOOKMARK -> "Bookmark"
         Marker.KIND_NOTE -> "Note"
@@ -243,20 +291,12 @@ fun MarkerCard(
         else -> "Unknown"
     }
 
-    val highlightColor = when (marker.color) {
-        1 -> HighlightYellow
-        2 -> HighlightGreen
-        3 -> HighlightBlue
-        4 -> HighlightPink
-        5 -> HighlightOrange
-        6 -> HighlightPurple
-        else -> null
-    }
+    val highlightColor = highlightColorForIndex(marker.color)
 
     var showMenu by remember { mutableStateOf(false) }
 
     Card(
-        modifier = Modifier.fillMaxWidth().clickable { onEdit(marker) },
+        modifier = Modifier.fillMaxWidth().clickable { onNavigate(marker) },
     ) {
         Row(modifier = Modifier.padding(16.dp)) {
             // Color indicator for highlights
@@ -276,7 +316,7 @@ fun MarkerCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "Book $book, $chapter:$verse",
+                        text = "$bookName $chapter:$verse",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -416,6 +456,7 @@ data class BookmarksState(
     val isLoading: Boolean = false,
     val currentKind: Int? = null,
     val selectedLabelId: Long? = null,
+    val selectedColor: Int? = null,
     val searchQuery: String = "",
     val sortOrder: SortOrder = SortOrder.NEWEST,
 )
@@ -443,8 +484,16 @@ class BookmarksScreenModel : ScreenModel, KoinComponent {
     }
 
     fun filterByKind(kind: Int) {
-        _state.value = _state.value.copy(currentKind = kind)
+        _state.value = _state.value.copy(
+            currentKind = kind,
+            selectedColor = if (kind == Marker.KIND_HIGHLIGHT) _state.value.selectedColor else null,
+        )
         loadMarkers(kind)
+    }
+
+    fun filterByColor(color: Int?) {
+        _state.value = _state.value.copy(selectedColor = color)
+        loadMarkers(_state.value.currentKind)
     }
 
     fun filterByLabel(labelId: Long?) {
@@ -496,7 +545,9 @@ class BookmarksScreenModel : ScreenModel, KoinComponent {
         _state.value = _state.value.copy(isLoading = true)
         screenModelScope.launch {
             markerRepo.getMarkers(kind).collect { markers ->
-                _state.value = _state.value.copy(markers = applySorting(markers), isLoading = false)
+                val color = _state.value.selectedColor
+                val filtered = if (color != null) markers.filter { it.color == color } else markers
+                _state.value = _state.value.copy(markers = applySorting(filtered), isLoading = false)
             }
         }
     }

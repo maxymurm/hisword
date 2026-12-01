@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { router } from '@inertiajs/react';
 import AppLayout from '@/layouts/AppLayout';
 import { useSync, SyncStatus } from '@/hooks/useSync';
 import { isPushSupported, isSubscribed, subscribeToPush, unsubscribeFromPush } from '@/services/pushNotifications';
@@ -10,24 +11,81 @@ interface Props {
     laravelVersion: string;
 }
 
+const READER_SETTING_KEYS = [
+    'reader_font_size',
+    'reader_paragraph_mode',
+    'reader_show_strongs',
+    'reader_show_morph',
+    'reader_show_red_letter',
+    'reader_show_footnotes',
+    'reader_show_xrefs',
+    'reader_show_headings',
+    'reader_show_glosses',
+    'reader_font_family',
+    'reader_line_height',
+    'reader_margins',
+    'reader_strip_hvp',
+    'reader_strip_cantillation',
+    'reader_strip_greek_accents',
+    'reader_show_commentary',
+    'theme',
+];
+
+function applyDocumentTheme(mode: 'system' | 'light' | 'dark' | 'sepia') {
+    const html = document.documentElement;
+    html.classList.remove('dark', 'theme-sepia');
+    if (mode === 'dark') {
+        html.classList.add('dark');
+    } else if (mode === 'sepia') {
+        html.classList.add('theme-sepia');
+    } else if (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        html.classList.add('dark');
+    }
+}
+
 export default function Settings({ user, appVersion, phpVersion, laravelVersion }: Props) {
     const { status: syncStatus, pendingCount, lastSync, syncNow } = useSync();
-    const [fontSize, setFontSize] = useState(() => parseInt(localStorage.getItem('ps-font-size') || '18', 10));
-    const [viewMode, setViewMode] = useState<'verse' | 'paragraph'>(() =>
-        (localStorage.getItem('ps-view-mode') as 'verse' | 'paragraph') || 'verse'
+
+    // Aligned with Reader.tsx `reader_*` localStorage keys (with legacy `ps-*` fallback)
+    const [fontSize, setFontSize] = useState(() =>
+        parseInt(localStorage.getItem('reader_font_size') || localStorage.getItem('ps-font-size') || '18', 10)
     );
-    const [showStrongs, setShowStrongs] = useState(() => localStorage.getItem('ps-show-strongs') === 'true');
-    const [showRedLetters, setShowRedLetters] = useState(() => localStorage.getItem('ps-red-letters') !== 'false');
-    const [theme, setTheme] = useState<'system' | 'light' | 'dark'>(() =>
-        (localStorage.getItem('ps-theme') as 'system' | 'light' | 'dark') || 'system'
+    const [paragraphMode, setParagraphMode] = useState(() =>
+        localStorage.getItem('reader_paragraph_mode') === 'true' || localStorage.getItem('ps-view-mode') === 'paragraph'
     );
-    const [language, setLanguage] = useState(() => localStorage.getItem('ps-language') || 'en');
+    const [fontFamily, setFontFamily] = useState(() =>
+        localStorage.getItem('reader_font_family') || 'system'
+    );
+    const [lineHeight, setLineHeight] = useState(() =>
+        parseFloat(localStorage.getItem('reader_line_height') || '1.8')
+    );
+    const [margins, setMargins] = useState(() =>
+        parseInt(localStorage.getItem('reader_margins') || '16', 10)
+    );
+
+    // SWORD Display Toggles (aligned with Reader.tsx)
+    const [showStrongs, setShowStrongs] = useState(() => localStorage.getItem('reader_show_strongs') !== 'false');
+    const [showMorph, setShowMorph] = useState(() => localStorage.getItem('reader_show_morph') === 'true');
+    const [showRedLetters, setShowRedLetters] = useState(() => localStorage.getItem('reader_show_red_letter') !== 'false');
+    const [showFootnotes, setShowFootnotes] = useState(() => localStorage.getItem('reader_show_footnotes') !== 'false');
+    const [showXrefs, setShowXrefs] = useState(() => localStorage.getItem('reader_show_xrefs') !== 'false');
+    const [showHeadings, setShowHeadings] = useState(() => localStorage.getItem('reader_show_headings') !== 'false');
+    const [showGlosses, setShowGlosses] = useState(() => localStorage.getItem('reader_show_glosses') === 'true');
+    const [stripHvp, setStripHvp] = useState(() => localStorage.getItem('reader_strip_hvp') === 'true');
+    const [stripCantillation, setStripCantillation] = useState(() => localStorage.getItem('reader_strip_cantillation') === 'true');
+    const [stripGreekAccents, setStripGreekAccents] = useState(() => localStorage.getItem('reader_strip_greek_accents') === 'true');
+
+    // Appearance & Language
+    const [theme, setTheme] = useState<'system' | 'light' | 'dark' | 'sepia'>(() =>
+        (localStorage.getItem('theme') as 'system' | 'light' | 'dark' | 'sepia') || 'system'
+    );
+    const [language, setLanguage] = useState(() => localStorage.getItem('locale') || 'en');
     const [cacheSize, setCacheSize] = useState<string>('Calculating...');
     const [pushEnabled, setPushEnabled] = useState(false);
+    const [statusMessage, setStatusMessage] = useState<string | null>(null);
     const pushSupported = isPushSupported();
 
     useEffect(() => {
-        // Calculate cache size
         if ('caches' in window) {
             caches.keys().then(async (names) => {
                 let total = 0;
@@ -42,7 +100,6 @@ export default function Settings({ user, appVersion, phpVersion, laravelVersion 
             setCacheSize('Not available');
         }
 
-        // Check push subscription status
         if (pushSupported) {
             isSubscribed().then(setPushEnabled);
         }
@@ -57,26 +114,123 @@ export default function Settings({ user, appVersion, phpVersion, laravelVersion 
             const names = await caches.keys();
             await Promise.all(names.map(name => caches.delete(name)));
             setCacheSize('0 cached items');
+            setStatusMessage('Offline cache cleared.');
         }
+    };
+
+    const resetAllSettings = () => {
+        READER_SETTING_KEYS.forEach(k => localStorage.removeItem(k));
+        ['ps-font-size', 'ps-view-mode', 'ps-show-strongs', 'ps-red-letters', 'ps-theme', 'ps-language'].forEach(k =>
+            localStorage.removeItem(k)
+        );
+        setFontSize(18);
+        setParagraphMode(false);
+        setFontFamily('system');
+        setLineHeight(1.8);
+        setMargins(16);
+        setShowStrongs(true);
+        setShowMorph(false);
+        setShowRedLetters(true);
+        setShowFootnotes(true);
+        setShowXrefs(true);
+        setShowHeadings(true);
+        setShowGlosses(false);
+        setStripHvp(false);
+        setStripCantillation(false);
+        setStripGreekAccents(false);
+        setTheme('system');
+        applyDocumentTheme('system');
+        setStatusMessage('All reader and appearance settings reset to defaults.');
+    };
+
+    const handleLanguageChange = (newLang: string) => {
+        setLanguage(newLang);
+        saveSetting('locale', newLang);
+        router.post('/locale', { lang: newLang }, { preserveScroll: true });
     };
 
     return (
         <AppLayout title="Settings">
             <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
-                <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-8">Settings</h1>
+                <div className="flex items-center justify-between mb-6">
+                    <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Settings</h1>
+                    <button
+                        onClick={resetAllSettings}
+                        className="rounded-lg border border-gray-300 dark:border-gray-700 px-3 py-1.5 text-xs font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                    >
+                        Reset Defaults
+                    </button>
+                </div>
 
-                {/* Reader Settings */}
-                <SettingsSection title="Reader" icon="📖">
+                {statusMessage && (
+                    <div className="mb-6 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 px-4 py-2.5 text-sm text-indigo-700 dark:text-indigo-300">
+                        {statusMessage}
+                    </div>
+                )}
+
+                {/* Reader Typography */}
+                <SettingsSection title="Reader Typography" icon="📖">
                     <SettingsRow label="Font Size" description={`${fontSize}px`}>
                         <input
                             type="range"
-                            min={14}
-                            max={28}
+                            min={12}
+                            max={32}
                             value={fontSize}
                             onChange={e => {
                                 const v = parseInt(e.target.value, 10);
                                 setFontSize(v);
-                                saveSetting('ps-font-size', String(v));
+                                saveSetting('reader_font_size', String(v));
+                            }}
+                            className="w-32 accent-indigo-600"
+                        />
+                    </SettingsRow>
+
+                    <SettingsRow label="Font Family" description="Includes SIL Biblical Greek, Hebrew & Myanmar fonts">
+                        <select
+                            value={fontFamily}
+                            onChange={e => {
+                                setFontFamily(e.target.value);
+                                saveSetting('reader_font_family', e.target.value);
+                            }}
+                            className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-1.5 text-sm"
+                        >
+                            <option value="system">System Sans</option>
+                            <option value="serif">Serif (Georgia)</option>
+                            <option value="gentium">Gentium Plus (Polytonic Greek)</option>
+                            <option value="ezra">Ezra SIL (Biblical Hebrew)</option>
+                            <option value="charis">Charis SIL (Serif Study)</option>
+                            <option value="padauk">Padauk (Myanmar)</option>
+                            <option value="mono">Monospace</option>
+                        </select>
+                    </SettingsRow>
+
+                    <SettingsRow label="Line Height" description={`${lineHeight.toFixed(1)}×`}>
+                        <input
+                            type="range"
+                            min={1.2}
+                            max={2.6}
+                            step={0.1}
+                            value={lineHeight}
+                            onChange={e => {
+                                const v = parseFloat(e.target.value);
+                                setLineHeight(v);
+                                saveSetting('reader_line_height', String(v));
+                            }}
+                            className="w-32 accent-indigo-600"
+                        />
+                    </SettingsRow>
+
+                    <SettingsRow label="Reading Margins" description={`${margins}px`}>
+                        <input
+                            type="range"
+                            min={0}
+                            max={64}
+                            step={4}
+                            value={margins}
+                            onChange={e => {
+                                const v = parseInt(e.target.value, 10);
+                                setMargins(v);
+                                saveSetting('reader_margins', String(v));
                             }}
                             className="w-32 accent-indigo-600"
                         />
@@ -84,11 +238,11 @@ export default function Settings({ user, appVersion, phpVersion, laravelVersion 
 
                     <SettingsRow label="View Mode">
                         <select
-                            value={viewMode}
+                            value={paragraphMode ? 'paragraph' : 'verse'}
                             onChange={e => {
-                                const v = e.target.value as 'verse' | 'paragraph';
-                                setViewMode(v);
-                                saveSetting('ps-view-mode', v);
+                                const isPara = e.target.value === 'paragraph';
+                                setParagraphMode(isPara);
+                                saveSetting('reader_paragraph_mode', String(isPara));
                             }}
                             className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-1.5 text-sm"
                         >
@@ -96,13 +250,39 @@ export default function Settings({ user, appVersion, phpVersion, laravelVersion 
                             <option value="paragraph">Paragraph</option>
                         </select>
                     </SettingsRow>
+                </SettingsSection>
 
-                    <SettingsRow label="Strong's Numbers">
-                        <Toggle checked={showStrongs} onChange={v => { setShowStrongs(v); saveSetting('ps-show-strongs', String(v)); }} />
-                    </SettingsRow>
-
+                {/* SWORD Display Toggles */}
+                <SettingsSection title="SWORD Text Display" icon="📜">
                     <SettingsRow label="Red Letters (Words of Christ)">
-                        <Toggle checked={showRedLetters} onChange={v => { setShowRedLetters(v); saveSetting('ps-red-letters', String(v)); }} />
+                        <Toggle checked={showRedLetters} onChange={v => { setShowRedLetters(v); saveSetting('reader_show_red_letter', String(v)); }} />
+                    </SettingsRow>
+                    <SettingsRow label="Strong's Numbers" description="Show clickable H/G lexical tags">
+                        <Toggle checked={showStrongs} onChange={v => { setShowStrongs(v); saveSetting('reader_show_strongs', String(v)); }} />
+                    </SettingsRow>
+                    <SettingsRow label="Morphology Codes" description="Show Robinson / OSHM grammar tags">
+                        <Toggle checked={showMorph} onChange={v => { setShowMorph(v); saveSetting('reader_show_morph', String(v)); }} />
+                    </SettingsRow>
+                    <SettingsRow label="Footnotes">
+                        <Toggle checked={showFootnotes} onChange={v => { setShowFootnotes(v); saveSetting('reader_show_footnotes', String(v)); }} />
+                    </SettingsRow>
+                    <SettingsRow label="Cross-References">
+                        <Toggle checked={showXrefs} onChange={v => { setShowXrefs(v); saveSetting('reader_show_xrefs', String(v)); }} />
+                    </SettingsRow>
+                    <SettingsRow label="Section Headings / Pericopes" description="Canonical Psalm titles are always preserved">
+                        <Toggle checked={showHeadings} onChange={v => { setShowHeadings(v); saveSetting('reader_show_headings', String(v)); }} />
+                    </SettingsRow>
+                    <SettingsRow label="Glosses / Ruby Annotations">
+                        <Toggle checked={showGlosses} onChange={v => { setShowGlosses(v); saveSetting('reader_show_glosses', String(v)); }} />
+                    </SettingsRow>
+                    <SettingsRow label="Hide Hebrew Vowel Points (Niqqud)">
+                        <Toggle checked={stripHvp} onChange={v => { setStripHvp(v); saveSetting('reader_strip_hvp', String(v)); }} />
+                    </SettingsRow>
+                    <SettingsRow label="Hide Hebrew Cantillation Marks">
+                        <Toggle checked={stripCantillation} onChange={v => { setStripCantillation(v); saveSetting('reader_strip_cantillation', String(v)); }} />
+                    </SettingsRow>
+                    <SettingsRow label="Hide Greek Polytonic Accents">
+                        <Toggle checked={stripGreekAccents} onChange={v => { setStripGreekAccents(v); saveSetting('reader_strip_greek_accents', String(v)); }} />
                     </SettingsRow>
                 </SettingsSection>
 
@@ -112,25 +292,24 @@ export default function Settings({ user, appVersion, phpVersion, laravelVersion 
                         <select
                             value={theme}
                             onChange={e => {
-                                const v = e.target.value as 'system' | 'light' | 'dark';
+                                const v = e.target.value as 'system' | 'light' | 'dark' | 'sepia';
                                 setTheme(v);
-                                saveSetting('ps-theme', v);
+                                saveSetting('theme', v);
+                                applyDocumentTheme(v);
                             }}
                             className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-1.5 text-sm"
                         >
                             <option value="system">System</option>
                             <option value="light">Light</option>
                             <option value="dark">Dark</option>
+                            <option value="sepia">Sepia</option>
                         </select>
                     </SettingsRow>
 
                     <SettingsRow label="Language">
                         <select
                             value={language}
-                            onChange={e => {
-                                setLanguage(e.target.value);
-                                saveSetting('ps-language', e.target.value);
-                            }}
+                            onChange={e => handleLanguageChange(e.target.value)}
                             className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-1.5 text-sm"
                         >
                             <option value="en">English</option>
@@ -215,6 +394,11 @@ export default function Settings({ user, appVersion, phpVersion, laravelVersion 
                     <SettingsRow label="Laravel">
                         <span className="text-sm text-gray-500 dark:text-gray-400">{laravelVersion}</span>
                     </SettingsRow>
+                    <SettingsRow label="Credits & Licenses">
+                        <a href="/about" className="text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline">
+                            View About & Licenses →
+                        </a>
+                    </SettingsRow>
                 </SettingsSection>
             </div>
         </AppLayout>
@@ -236,12 +420,12 @@ function SettingsSection({ title, icon, children }: { title: string; icon: strin
 
 function SettingsRow({ label, description, children }: { label: string; description?: string; children: React.ReactNode }) {
     return (
-        <div className="flex items-center justify-between px-4 py-3.5">
+        <div className="flex items-center justify-between px-4 py-3.5 gap-4">
             <div>
                 <div className="text-sm font-medium text-gray-900 dark:text-white">{label}</div>
                 {description && <div className="text-xs text-gray-500 dark:text-gray-400">{description}</div>}
             </div>
-            <div>{children}</div>
+            <div className="shrink-0">{children}</div>
         </div>
     );
 }

@@ -16,7 +16,7 @@ class DeepLinkController extends Controller
      */
     public function assetLinks(): JsonResponse
     {
-        $packageName = config('app.android_package', 'com.HisWord.app');
+        $packageName = config('app.android_package', 'com.adventdigital.hisword');
         $fingerprint = config('app.android_sha256', 'AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99');
 
         return response()->json([
@@ -39,7 +39,7 @@ class DeepLinkController extends Controller
      */
     public function appleAppSiteAssociation(): JsonResponse
     {
-        $appId = config('app.apple_app_id', 'TEAMID.com.HisWord.app');
+        $appId = config('app.apple_app_id', 'TEAMID.com.adventdigital.hisword');
 
         return response()->json([
             'applinks' => [
@@ -102,7 +102,7 @@ class DeepLinkController extends Controller
         $links['web'] = url($webPath);
 
         // App scheme URL
-        $appPath = "HisWord://read/{$module}/{$book}/{$chapter}";
+        $appPath = "hisword://read/{$module}/{$book}/{$chapter}";
         if ($verse) {
             $appPath .= "/{$verse}";
         }
@@ -150,7 +150,7 @@ class DeepLinkController extends Controller
         return response()->json([
             'links' => [
                 'web' => url("/bookmarks/{$validated['folder_id']}"),
-                'app' => "HisWord://bookmarks/{$validated['folder_id']}",
+                'app' => "hisword://bookmarks/{$validated['folder_id']}",
                 'universal' => url("/bookmarks/{$validated['folder_id']}"),
             ],
         ]);
@@ -176,7 +176,7 @@ class DeepLinkController extends Controller
         return response()->json([
             'links' => [
                 'web' => url("/search?{$queryString}"),
-                'app' => "HisWord://search?{$queryString}",
+                'app' => "hisword://search?{$queryString}",
                 'universal' => url("/search?{$queryString}"),
             ],
         ]);

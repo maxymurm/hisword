@@ -55,8 +55,8 @@ class SetLocale
 
     private function resolveLocale(Request $request): string
     {
-        // 1. Query parameter (highest priority)
-        if ($lang = $request->query('lang')) {
+        // 1. Query parameter (highest priority — supports both ?lang= and ?locale=)
+        if ($lang = ($request->query('lang') ?? $request->query('locale'))) {
             $locale = $this->normalize($lang);
             if ($locale) {
                 session(['locale' => $locale]);

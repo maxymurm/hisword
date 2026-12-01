@@ -1,21 +1,25 @@
 package com.adventdigital.hisword.ui.screens.study
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.adventdigital.hisword.data.sword.SwordManager
+import com.adventdigital.hisword.ui.screens.bible.BibleReaderScreen
 import com.adventdigital.hisword.util.Ari
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -48,6 +53,7 @@ class WordStudyScreen(
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
+        val navigator = LocalNavigator.currentOrThrow
         val screenModel = rememberScreenModel { WordStudyScreenModel() }
         val state by screenModel.state.collectAsState()
 
@@ -61,6 +67,11 @@ class WordStudyScreen(
             topBar = {
                 TopAppBar(
                     title = { Text("Word Study") },
+                    navigationIcon = {
+                        TextButton(onClick = { navigator.pop() }) {
+                            Text("\u2190")
+                        }
+                    },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                     ),
@@ -163,13 +174,65 @@ class WordStudyScreen(
                                 )
                             }
 
-                            // Occurrences
+                            // Book distribution chart + occurrences
                             if (state.occurrences.isNotEmpty()) {
+                                val distribution = state.occurrences
+                                    .groupingBy { it.bookName }
+                                    .eachCount()
+                                    .entries
+                                    .sortedByDescending { it.value }
+                                    .take(10)
+                                val maxCount = distribution.firstOrNull()?.value?.coerceAtLeast(1) ?: 1
+
                                 item {
                                     HorizontalDivider()
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Text(
-                                        "Occurrences (${state.occurrences.size})",
+                                        "Book Distribution (Top ${distribution.size})",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        distribution.forEach { (bookName, count) ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Text(
+                                                    text = bookName,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    modifier = Modifier.width(104.dp),
+                                                    maxLines = 1,
+                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .height(10.dp)
+                                                        .clip(RoundedCornerShape(5.dp))
+                                                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxHeight()
+                                                            .fillMaxWidth(count.toFloat() / maxCount.toFloat())
+                                                            .clip(RoundedCornerShape(5.dp))
+                                                            .background(MaterialTheme.colorScheme.primary),
+                                                    )
+                                                }
+                                                Text(
+                                                    text = count.toString(),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    modifier = Modifier.width(32.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Text(
+                                        "Occurrences (${state.occurrences.size}) — tap to read",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                     )
@@ -177,7 +240,11 @@ class WordStudyScreen(
 
                                 items(state.occurrences.take(100)) { occ ->
                                     Card(
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                navigator.push(BibleReaderScreen(initialAri = occ.ari))
+                                            },
                                     ) {
                                         Column(modifier = Modifier.padding(12.dp)) {
                                             Text(

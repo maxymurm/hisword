@@ -32,6 +32,13 @@ class SearchController extends Controller
                 ->get(['id', 'key', 'name', 'language'])
         );
 
+        $commentaryModules = $this->cache->installedModules('commentary_search', fn () =>
+            Module::where('is_installed', true)
+                ->where('type', 'commentary')
+                ->orderBy('name')
+                ->get(['id', 'key', 'name', 'language'])
+        );
+
         $books = collect(config('bible.osis_to_name', []))
             ->map(fn($name, $osis) => [
                 'osis_id' => $osis,
@@ -56,6 +63,7 @@ class SearchController extends Controller
 
         return Inertia::render('Search', [
             'modules' => $modules,
+            'commentaryModules' => $commentaryModules,
             'books' => $books,
             'initialQuery' => $query,
             'initialResults' => $results,
@@ -98,7 +106,16 @@ class SearchController extends Controller
         int $page,
         int $perPage
     ): array {
-        // Try SWORD FTS5 search first
+        // Strong's number query support (e.g. H1254, G26, H0430)
+        $trimmed = trim($q);
+        if (preg_match('/^[HG]\d{1,5}$/i', $trimmed)) {
+            $strongsHits = $this->performStrongsSearch(strtoupper($trimmed), $module, $scope, $book, $page, $perPage);
+            if ($strongsHits['meta']['total'] > 0) {
+                return $strongsHits;
+            }
+        }
+
+        // Try SWORD FTS5 search first (supports Bible and Commentary modules)
         if ($module) {
             $moduleModel = Module::where('key', $module)->where('is_installed', true)->first();
             if ($moduleModel && $this->searcher->hasIndex($moduleModel)) {
@@ -108,6 +125,71 @@ class SearchController extends Controller
 
         // DB fallback
         return $this->performDbSearch($q, $module, $scope, $book, $page, $perPage);
+    }
+
+    /**
+     * Search verses tagged with a Strong's number (H#### / G####).
+     */
+    private function performStrongsSearch(
+        string $strongsNum,
+        ?string $module,
+        string $scope,
+        ?string $book,
+        int $page,
+        int $perPage,
+    ): array {
+        $query = Verse::query()->with('module:id,key,name');
+        if ($module) {
+            $moduleModel = Module::where('key', $module)->first();
+            if ($moduleModel) {
+                $query->where('module_id', $moduleModel->id);
+            }
+        }
+        match ($scope) {
+            'ot' => $query->whereIn('book_osis_id', config('bible.ot_books', [])),
+            'nt' => $query->whereIn('book_osis_id', config('bible.nt_books', [])),
+            'book' => $book ? $query->where('book_osis_id', $book) : null,
+            default => null,
+        };
+
+        $likeOp = config('database.default') === 'pgsql' ? 'ILIKE' : 'LIKE';
+        $unpadded = substr($strongsNum, 0, 1) . ltrim(substr($strongsNum, 1), '0');
+        $query->where(function ($sub) use ($likeOp, $strongsNum, $unpadded) {
+            $sub->where('text_raw', $likeOp, "%{$strongsNum}%")
+                ->orWhere('text_raw', $likeOp, "%{$unpadded}%")
+                ->orWhere('strongs_data', $likeOp, "%{$strongsNum}%")
+                ->orWhere('strongs_data', $likeOp, "%{$unpadded}%");
+        });
+
+        $total = (clone $query)->count();
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $verses = $query->orderBy('book_osis_id')->orderBy('chapter_number')->orderBy('verse_number')
+            ->skip(($page - 1) * $perPage)->take($perPage)->get();
+
+        $bookNames = config('bible.osis_to_name', []);
+        $hits = $verses->map(fn ($v) => [
+            'id' => $v->id,
+            'reference' => ($bookNames[$v->book_osis_id] ?? $v->book_osis_id) . ' ' . $v->chapter_number . ':' . $v->verse_number,
+            'book_osis_id' => $v->book_osis_id,
+            'book_name' => $bookNames[$v->book_osis_id] ?? $v->book_osis_id,
+            'chapter_number' => $v->chapter_number,
+            'verse_number' => $v->verse_number,
+            'text' => strip_tags($v->text_raw),
+            'highlight' => $this->highlightText(strip_tags($v->text_raw), $strongsNum),
+            'module_key' => $v->module?->key ?? '',
+            'module_name' => $v->module?->name ?? '',
+        ]);
+
+        return [
+            'hits' => $hits,
+            'meta' => [
+                'query' => $strongsNum,
+                'current_page' => $page,
+                'per_page' => $perPage,
+                'total' => $total,
+                'last_page' => $lastPage,
+            ],
+        ];
     }
 
     /**

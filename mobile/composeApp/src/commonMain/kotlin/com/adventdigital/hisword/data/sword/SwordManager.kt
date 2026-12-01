@@ -249,6 +249,7 @@ class SwordManager(
         return when (config.modDrv) {
             SwordModuleConfig.ModDrv.RAW_LD4,
             SwordModuleConfig.ModDrv.RAW_LD -> getRawLD4Reader(moduleKey)?.getAllKeys() ?: emptyList()
+            SwordModuleConfig.ModDrv.Z_LD -> getZLDReader(moduleKey)?.getAllKeys() ?: emptyList()
             SwordModuleConfig.ModDrv.RAW_GEN_BOOK -> getRawGenBookReader(moduleKey)?.getAllKeys() ?: emptyList()
             else -> emptyList()
         }
@@ -379,7 +380,7 @@ class SwordManager(
         return reader
     }
 
-    private fun clearAllCaches() {
+    fun clearAllCaches() {
         zTextReaders.values.forEach { it.clearCache() }
         zComReaders.values.forEach { it.clearCache() }
         rawLD4Readers.values.forEach { it.clearCache() }
