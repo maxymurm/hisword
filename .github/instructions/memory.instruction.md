@@ -75,11 +75,12 @@ All sibling folders in the workspace are **reference/inspiration only**:
 - Readers: `ZTextReader`, `RawTextReader`, `ZComReader`, `RawComReader`, `ZLDReader`, `RawLD4Reader`, `RawGenBookReader`
 - Filters: `OsisFilter`, `GbfFilter`, `ThmlFilter`, `TeiFilter`, `PlainFilter`
 
-### Kotlin Mobile (`mobile/composeApp/src/commonMain/kotlin/org/androidbible/`)
-- `data/sword/` — `SwordManager`, `SwordModuleConfig`, `SwordVersification`, `SwordModuleInitializer`, readers (`ZTextReader`, `RawTextReader`, `ZComReader`, `RawComReader`, `RawLD4Reader`, `ZLDReader`, `RawGenBookReader`), filters (`OsisTextFilter` with rich segments/footnotes/cross-refs/Strong's, `GbfTextFilter`, `ThmlTextFilter`, `TeiTextFilter`)
+### Kotlin Mobile (`mobile/composeApp/src/commonMain/kotlin/com/adventdigital/hisword/`)
+- `data/sword/` — `SwordManager`, `SwordModuleConfig`, `SwordVersification`, `SwordVersificationRegistry`, `SwordModuleInitializer`, `ParallelPassageRegistry`, readers (`ZTextReader`, `RawTextReader`, `ZComReader`, `RawComReader`, `RawLD4Reader`, `ZLDReader`, `RawGenBookReader`), filters (`OsisTextFilter` with rich segments/footnotes/cross-refs/Strong's, `GbfTextFilter`, `ThmlTextFilter`, `TeiTextFilter`)
+- `data/billing/` — `SubscriptionManager`, `BillingPlatformBridge` (Google Play / StoreKit 2 paid sync paywall gate)
+- `data/sync/` — `FirestoreSyncClient` (strictly gated by `SubscriptionManager.isCloudSyncAllowed`), `SyncEngine`, `ReverbClient`
 - `data/repository/SwordBibleReader.kt` — Implements `BibleReader` with SQLite `verse_cache` offline search index + binary fallback
-- `domain/repository/BibleReader.kt` — `BibleReader` interface & `BibleReaderFactory`
-- `di/AppModule.kt` — Koin DI wiring `HisWordApiClient`, `ReverbClient` (`private-sync.{userId}`), `SyncConflictResolver`, `SyncEngine`, `SyncManager`
+- `di/AppModule.kt` — Koin DI wiring `SubscriptionManager`, `FirestoreSyncClient`, `HisWordApiClient`, `ReverbClient`, `SyncConflictResolver`, `SyncEngine`, `SyncManager`
 
 ---
 

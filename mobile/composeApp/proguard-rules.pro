@@ -12,13 +12,13 @@
 -dontnote kotlinx.serialization.AnnotationsKt
 -keepclassmembers class kotlinx.serialization.json.** { *** Companion; }
 -keepclasseswithmembers class kotlinx.serialization.json.** { kotlinx.serialization.KSerializer serializer(...); }
--keep,includedescriptorclasses class org.androidbible.**$$serializer { *; }
--keepclassmembers class org.androidbible.** { *** Companion; }
--keepclasseswithmembers class org.androidbible.** { kotlinx.serialization.KSerializer serializer(...); }
+-keep,includedescriptorclasses class com.adventdigital.hisword.**$$serializer { *; }
+-keepclassmembers class com.adventdigital.hisword.** { *** Companion; }
+-keepclasseswithmembers class com.adventdigital.hisword.** { kotlinx.serialization.KSerializer serializer(...); }
 
 # SQLDelight
 -keep class app.cash.sqldelight.** { *; }
--keep class org.androidbible.data.local.** { *; }
+-keep class com.adventdigital.hisword.data.local.** { *; }
 
 # Koin DI
 -keep class org.koin.** { *; }
@@ -27,7 +27,7 @@
 }
 
 # WorkManager & Background Sync
--keep class org.androidbible.data.sync.** { *; }
+-keep class com.adventdigital.hisword.data.sync.** { *; }
 -keep class * extends androidx.work.CoroutineWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
@@ -38,4 +38,4 @@
 -dontwarn com.google.android.libraries.identity.googleid.**
 
 # Voyager Navigation Screens (Parcelable / Serializable)
--keep class org.androidbible.ui.screens.** { *; }
+-keep class com.adventdigital.hisword.ui.screens.** { *; }

@@ -122,6 +122,11 @@ Route::prefix('v1')->group(function () {
         Route::get('devotionals/{module}/today', [\App\Http\Controllers\Api\V1\DevotionalController::class, 'today']);
         Route::get('devotionals/{module}/entry/{date}', [\App\Http\Controllers\Api\V1\DevotionalController::class, 'forDate']);
 
+        // Songs & Hymns
+        Route::get('song-books', [\App\Http\Controllers\Api\V1\SongController::class, 'index']);
+        Route::get('song-books/{songBook}/songs', [\App\Http\Controllers\Api\V1\SongController::class, 'songs']);
+        Route::get('songs/search', [\App\Http\Controllers\Api\V1\SongController::class, 'search']);
+
         // Verse of the Day
         Route::get('verse-of-the-day', [\App\Http\Controllers\Api\V1\VerseOfDayController::class, 'today']);
         Route::get('verse-of-the-day/{date}', [\App\Http\Controllers\Api\V1\VerseOfDayController::class, 'forDate']);

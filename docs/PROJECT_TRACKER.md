@@ -33,7 +33,7 @@ Legend: **Done** = implemented & wired end-to-end | **Partial** = core exists, g
 | **Reading Plans** | **Done** (`ReadingPlanController`) | **Done** (`Plans/Index`, `Show`) | **Done** (`ReadingPlanScreen` clickable passages + offline starter plans) | — |
 | **Daily Devotionals** | **Done** (SWORD `readDictionaryEntry`) | **Done** (`Devotionals/Index`, `Show`) | **Done** (Offline SWORD `MM.DD` + API fallback) | — |
 | **Word Study (Strong's / Morph)** | **Done** (`WordStudyController`) | **Done** (`WordStudyPanel` + Robinson/OSHM morph popup) | **Done** (Inline clickable Strong's + `WordStudyScreen`) | — |
-| **Songs & Hymns** | **Missing** | **Missing** | **Partial** (`SongsScreen`) | Needs decision (`EX.2` in Decision TODOs) |
+| **Songs & Hymns** | **Done** (`SongBook`/`Song` + `HymnalSeeder` + API) | **Done** (`Songs/Index`, `Show` + SWORD GenBooks) | **Done** (`SongsScreen` hybrid SQLDelight + SWORD + offline starter hymns) | See `docs/SONGS_AND_HYMNS.md` |
 | **Audio Bible & TTS** | **Done** (`AudioController`) | **Done** (`AudioPlayer.tsx`) | **Done** (`BibleTtsPlayer` Android TTS & iOS AVSpeechSynthesizer) | — |
 | **Verse Image Cards** | **Done** (`VerseImageController`) | **Done** (`VerseImageModal.tsx`) | **Done** (`VerseImageCardDialog` + Android PNG `FileProvider` / iOS share) | — |
 | **Export & Print** | **Done** (MD, HTML, real OOXML `.docx`, print-PDF) | **Done** (`Export.tsx`, `PrintController`) | **Done** (`MarkerExportService` JSON/Text export + JSON import in `SettingsScreen`) | — |
@@ -179,7 +179,7 @@ These are the highest-leverage fixes because several already-built features cann
   - Build a CrossWire catalog browser screen on Mobile (fetching `mods.d.tar.gz` directly or via backend `/api/v1/modules` + `/api/v1/module-sources`), with category tabs (Bibles, Commentaries, Dictionaries/Lexicons, Devotionals, GenBooks), language filter, download progress bar, ZIP extraction via `SwordModuleInitializer.installFromZip()`, and module uninstall/storage cleanup.
 - [x] **SW.4 — Encrypted (Cipher) Module Unlock UI** *(Added locked-module detection, CipherKey unlock dialog, and persistent key reload in Mobile `VersionsScreen.kt`)*
   - Both backend (`ConfParser`/`CipherUtils`) and mobile (`CipherUtils.kt`) support Sapphire II cipher decryption, but neither Web nor Mobile has a UI prompt for users to enter/save a module unlock key (`CipherKey`).
-- [ ] **SW.5 — Bundled Starter SWORD Modules for First-Launch Offline Experience**
+- [x] **SW.5 — Bundled Starter SWORD Modules for First-Launch Offline Experience** *(Implemented hybrid strategy in `OnboardingScreen.kt` — one-tap Starter Study Pack downloader for `KJV` + `StrongsGreek` + `StrongsHebrew` + optional `MHCC`/`Spurgeon` + automatic bundled `assets/sword/` detection; thoroughly documented in `docs/STARTER_MODULES.md`)*
   - Decide on bundled asset strategy for Android (`composeApp/src/androidMain/assets/sword/`) and iOS (`iosApp` bundle) — e.g. bundle `KJV.zip` + `StrongsRealGreek.zip` + `StrongsRealHebrew.zip` (or prompt one-tap starter pack download during `OnboardingScreen` so first launch has immediate readable Bible text!).
 
 ---
@@ -220,7 +220,7 @@ These are the highest-leverage fixes because several already-built features cann
   - **Backend:** Add `GenBookController` + routes (`/api/v1/genbooks`, `/api/v1/genbooks/{module}/tree`, `/api/v1/genbooks/{module}/entry`, plus Web `/books/{module}`) wrapping `RawGenBookReader.php`.
   - **Web:** Build `GenBooks/Index.tsx` & `GenBooks/Show.tsx` with collapsible Table-of-Contents tree sidebar and rendered chapter/section reader.
   - **Mobile:** Build `GenBookScreen.kt` with hierarchical tree navigator using `SwordManager.getGenBookKeys()` / `readGenBookEntry()` (supporting Classics, Confessions, Catechisms, Josephus, etc.).
-- [ ] **EX.2 — Songs & Hymns Strategy**
+- [x] **EX.2 — Songs & Hymns Strategy** *(Implemented Hybrid Architecture: Backend `song_books`/`songs` migration, `SongBook`/`Song` models, `HymnalSeeder`, `/api/v1/song-books` + `/api/v1/songs/search`, Web `Songs/Index.tsx` & `Show.tsx` + SWORD GenBook hymnal discovery, Mobile offline starter hymns + SQLDelight + SWORD GenBooks; documented in `docs/SONGS_AND_HYMNS.md` & verified in `SongApiTest`)*
   - Decide whether to back `SongsScreen.kt` exclusively with SWORD GenBook hymnal modules or add backend `/api/v1/song-books` + `/api/v1/songs` endpoints + Web Hymnal page.
 - [x] **EX.3 — Audio Bible & Text-to-Speech (Mobile)** *(Implemented native `BibleTtsPlayer` `expect`/`actual` — Android `TextToSpeech` & iOS `AVSpeechSynthesizer` — wired into `PlatformModule` & `BibleReaderScreen` TopAppBar Listen toggle)*
   - Implement Audio Bible streaming/offline playback (consuming backend `/api/v1/audio/{module}/{book}/{chapter}`) and/or native platform TTS (`TextToSpeech` on Android, `AVSpeechSynthesizer` on iOS) with verse-by-verse auto-scroll highlighting.
@@ -256,12 +256,11 @@ These are the highest-leverage fixes because several already-built features cann
   - Configure `ApiConfig.GOOGLE_WEB_CLIENT_ID`, `ApiConfig.BASE_URL` / `WS_URL` via build flavors / `BuildConfig` (instead of hardcoded `10.0.2.2`).
   - Add `proguard-rules.pro` rules for Ktor, kotlinx.serialization, SQLDelight, Koin, WorkManager, and Credential Manager; verify `:composeApp:assembleRelease`.
   - Set up Android release signing & Play Console Internal Track CI job.
-- [ ] **PL.5 — Desktop Target (Optional)**
+- [x] **PL.5 — Desktop Target Strategy** *(Recommended **NativePHP** wrapping `hisword/backend/` + existing Web PWA; full architectural trade-off comparison documented in `docs/DESKTOP_STRATEGY.md`)*
   - Decide whether to add a Compose Multiplatform `jvm("desktop")` target in `mobile/composeApp/build.gradle.kts` (currently Android + iOS only) or keep Desktop served via Web PWA.
-- [ ] **PL.6 — Production Backend Deployment Verification**
-  - Verify Laravel Forge server provisioning, PostgreSQL 16 + Redis 7 + Meilisearch + Reverb + Horizon supervisor processes, automated PostgreSQL backups, `.env.production` secrets, and Sentry error reporting.
-- [ ] **PL.7 — Package Namespace Cleanup (Low Priority / Optional)**
-  - Mobile Kotlin source files still live under `package org.androidbible.*` (inherited from scaffold) while Android `applicationId`/`namespace` is `com.adventdigital.hisword`. Decide whether to keep `org.androidbible` internally or refactor package names to `com.adventdigital.hisword`.
+- [ ] **PL.6 — Firebase Paid Cloud Sync & App Store Billing Deployment** *(Architecture, `firebase/firestore.rules`, `firestore.indexes.json`, `SubscriptionManager`, `BillingPlatformBridge`, `FirestoreSyncClient`, `SyncPaywallScreen`, and `SubscriptionGateTest` implemented — see `docs/FIREBASE_PAID_SYNC_ARCHITECTURE.md`; awaiting live Firebase project files `google-services.json` / `GoogleService-Info.plist` & Play Console / App Store Connect subscription IDs)*
+  - Verify Firebase Auth + Cloud Firestore rules deployment (`firebase deploy --only firestore:rules,firestore:indexes`), Google Play Billing / StoreKit 2 (or RevenueCat) receipt validation Cloud Function setting `sync_active: true`, and Sentry DSNs.
+- [x] **PL.7 — Package Namespace Cleanup** *(Refactored all 145 mobile Kotlin, SQLDelight, Gradle, ProGuard, and manifest files from `org.androidbible.*` → `com.adventdigital.hisword.*`, verified green with `:composeApp:testDebugUnitTest` & `:composeApp:assembleDebug`)*
 
 ---
 
@@ -277,22 +276,15 @@ These are the highest-leverage fixes because several already-built features cann
 
 ---
 
-## 4. Needs Your Advice (Decision TODOs)
+## 4. Resolved Decisions & Remaining External Credentials
 
-The following items need your product or infrastructure input before implementation/deployment so we don't make the wrong long-term choice:
-
-- [ ] **DECISION 1 (`EX.2` — Songs & Hymns Strategy):**
-  - Should HisWord back `SongsScreen` exclusively with **SWORD GenBook hymnal modules** (100% offline, zero custom backend maintenance), OR build a dedicated **Backend `/api/v1/song-books` & `/api/v1/songs` API + Web Hymnal page** (allows custom church hymnals like SDA Hymnal / Swahili Nyimbo za Kristo)?
-- [ ] **DECISION 2 (`SW.5` — Starter SWORD Modules Bundling):**
-  - Should we bundle starter SWORD ZIPs (`KJV.zip` ~8.5 MB + `StrongsRealGreek` + `StrongsRealHebrew`) directly inside the Android APK / iOS IPA for instant offline first launch, OR keep the app binary small (<25 MB) and prompt a one-tap starter pack download during `OnboardingScreen`?
-- [ ] **DECISION 3 (`PL.5` — Desktop Target):**
-  - Do you want a native Compose Multiplatform `jvm("desktop")` target (Windows/macOS/Linux installers), OR should Desktop users be served via the existing **Web PWA** (`hisword/backend`)?
-- [ ] **DECISION 4 (`PL.7` — Internal Kotlin Package Namespace):**
-  - Mobile Android `applicationId` / `namespace` is already `com.adventdigital.hisword`, while Kotlin source packages are still `org.androidbible.*`. Do you want a bulk refactor to `com.adventdigital.hisword.*`, or keep `org.androidbible.*` internally to avoid git churn?
-- [ ] **DECISION 5 (`PL.3` / `PL.4` / `PL.6` — Production Credentials & Domains):**
-  - Before enabling release builds & production sync, please provide (via secrets/env, not committed):
-    1. Production API `BASE_URL` and Reverb `WS_URL` (replacing `10.0.2.2` defaults in `ApiConfig`).
-    2. Google OAuth Web Client ID (`ApiConfig.GOOGLE_WEB_CLIENT_ID` & backend `GOOGLE_CLIENT_ID`).
-    3. Apple Developer Team ID & Sign in with Apple Service ID (`APPLE_CLIENT_ID`) for iOS Xcode / TestFlight.
-    4. Sentry DSNs (Backend, Web, Mobile) if enabling `EX.8` crash reporting.
-    5. Laravel Forge server / PostgreSQL / Redis / Meilisearch deployment details (`PL.6`).
+- [x] **DECISION 1 (`EX.2` — Songs & Hymns):** Implemented Hybrid (Dedicated Backend API + Web Hymnal + SWORD GenBooks + offline starter hymns). See `docs/SONGS_AND_HYMNS.md`.
+- [x] **DECISION 2 (`SW.5` — Starter SWORD Modules):** Implemented Hybrid (lean store APK with one-tap Onboarding Starter Pack downloader + optional offline `assets/sword/` drop-in). See `docs/STARTER_MODULES.md`.
+- [x] **DECISION 3 (`PL.5` — Desktop Target):** Recommended **NativePHP** wrapping `hisword/backend/` (zero UI duplication, 100% offline SWORD + SQLite FTS5, Firebase JS sync). See `docs/DESKTOP_STRATEGY.md`.
+- [x] **DECISION 4 (`PL.7` — Kotlin Package Namespace):** Refactored completely to `com.adventdigital.hisword.*` across all 145 mobile files.
+- [ ] **DECISION 5 (`PL.6` / `EX.7` / `EX.8` — Firebase & App Store Production Credentials):**
+  - Pivoted cloud sync from Laravel Forge/Reverb to **Firebase (Auth + Firestore)** gated strictly behind **App Store / Google Play Paid Subscriptions** (offline reading & annotations stay 100% free forever — see `docs/FIREBASE_PAID_SYNC_ARCHITECTURE.md`).
+  - Remaining external items requiring your account credentials (never commit secrets):
+    1. Create Firebase project, add `google-services.json` (`mobile/composeApp/`) & `GoogleService-Info.plist` (`mobile/iosApp/iosApp/`), and run `firebase deploy --only firestore:rules,firestore:indexes`.
+    2. Create subscription products `hisword_sync_monthly` & `hisword_sync_yearly` in Google Play Console & App Store Connect (and confirm whether you want direct Play Billing/StoreKit 2 Cloud Functions or RevenueCat).
+    3. Provide optional Sentry DSNs (`EX.8`) and confirm if you want NativePHP scaffolded next + Android Glance / iOS WidgetKit home widgets (`EX.7`).

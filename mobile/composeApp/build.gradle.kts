@@ -162,7 +162,7 @@ android {
 sqldelight {
     databases {
         create("AndroidBibleDatabase") {
-            packageName.set("org.androidbible.data.local")
+            packageName.set("com.adventdigital.hisword.data.local")
             srcDirs("src/commonMain/sqldelight")
         }
     }

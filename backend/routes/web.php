@@ -26,6 +26,7 @@ use App\Http\Controllers\Web\HistoryController;
 use App\Http\Controllers\Web\VerseOfDayController;
 use App\Http\Controllers\Web\DevotionalController;
 use App\Http\Controllers\Web\GenBookController;
+use App\Http\Controllers\Web\SongController;
 use App\Http\Controllers\Web\DataTransferController;
 use App\Http\Controllers\Web\AdminController;
 use Illuminate\Support\Facades\Route;
@@ -131,6 +132,10 @@ Route::get('/devotionals/{module}', [DevotionalController::class, 'show'])->name
 // ── General Books (SWORD GenBooks) ──────────────────────────────
 Route::get('/books', [GenBookController::class, 'index'])->name('books');
 Route::get('/books/{module}', [GenBookController::class, 'show'])->name('books.show');
+
+// ── Songs & Hymns ───────────────────────────────────────────────
+Route::get('/songs', [SongController::class, 'index'])->name('songs');
+Route::get('/songs/{slug}', [SongController::class, 'show'])->name('songs.show');
 
 // ── Deep Links & Universal Links ────────────────────────────────
 Route::get('/.well-known/assetlinks.json', [DeepLinkController::class, 'assetLinks']);
