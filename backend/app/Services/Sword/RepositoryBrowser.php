@@ -181,11 +181,36 @@ class RepositoryBrowser
     }
 
     /**
-     * Upsert a module record from parsed metadata.
+     * Upsert a module record from parsed metadata with version-aware cross-repo deduplication
+     * (never downgrades a newer version or overwrites a stable module with a beta source).
      */
     private function upsertModule(array $metadata, ModuleSource $source): Module
     {
         $bundled = in_array($metadata['key'], config('bible.bundled_modules', []), true);
+        $incomingVersion = mb_substr($metadata['version'] ?? '1.0', 0, 20);
+        $isIncomingBeta = str_contains(strtolower($source->caption . ' ' . $source->directory), 'beta');
+
+        $existing = Module::where('key', $metadata['key'])->first();
+        if ($existing) {
+            $existingVersion = $existing->version ?? '0.0';
+            $isExistingBeta = str_contains(strtolower((string) $existing->source_url), 'beta');
+
+            // Prevent beta repo from replacing a stable module unless newer AND existing is also beta
+            if ($isIncomingBeta && !$isExistingBeta) {
+                return $existing;
+            }
+            // Prevent older version from overwriting a newer version across mirrors
+            if (version_compare($incomingVersion, $existingVersion, '<')) {
+                return $existing;
+            }
+        }
+
+        $confData = $metadata['conf_data'] ?? [];
+        if ($existing && $existing->is_installed) {
+            $installedVer = $existing->conf_data['installed_version'] ?? $existing->version ?? '1.0';
+            $confData['installed_version'] = $installedVer;
+            $confData['upgrade_available'] = version_compare($incomingVersion, $installedVer, '>');
+        }
 
         return Module::updateOrCreate(
             ['key' => $metadata['key']],
@@ -194,7 +219,7 @@ class RepositoryBrowser
                 'description' => mb_substr($metadata['description'], 0, 1000),
                 'type' => $metadata['type'],
                 'language' => mb_substr($metadata['language'], 0, 10),
-                'version' => mb_substr($metadata['version'] ?? '1.0', 0, 20),
+                'version' => $incomingVersion,
                 'mod_drv' => $metadata['mod_drv'],
                 'data_path' => $metadata['data_path'],
                 'source_type_format' => $metadata['source_type'],
@@ -209,12 +234,38 @@ class RepositoryBrowser
                 'about' => mb_substr($metadata['description'], 0, 65535),
                 'features' => $metadata['features'],
                 'global_option_filters' => $metadata['global_option_filters'],
-                'conf_data' => $metadata['conf_data'],
+                'conf_data' => $confData,
                 'is_bundled' => $bundled,
                 'module_source_id' => $source->id,
                 'source_url' => rtrim($source->server, '/') . '/' . ltrim($source->directory, '/'),
             ]
         );
+    }
+
+    /**
+     * Check all installed modules for available version upgrades (UPGRADE_AVAILABLE).
+     *
+     * @return array<int, array{key: string, name: string, installed_version: string, available_version: string}>
+     */
+    public function checkUpgrades(): array
+    {
+        $installed = Module::where('is_installed', true)->get();
+        $upgrades = [];
+
+        foreach ($installed as $mod) {
+            $installedVer = (string) ($mod->conf_data['installed_version'] ?? $mod->version ?? '1.0');
+            $availableVer = (string) ($mod->version ?? '1.0');
+            if (version_compare($availableVer, $installedVer, '>')) {
+                $upgrades[] = [
+                    'key' => $mod->key,
+                    'name' => $mod->name,
+                    'installed_version' => $installedVer,
+                    'available_version' => $availableVer,
+                ];
+            }
+        }
+
+        return $upgrades;
     }
 
     /**

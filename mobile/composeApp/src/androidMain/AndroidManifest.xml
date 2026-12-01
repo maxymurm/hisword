@@ -31,6 +31,7 @@
                 <data android:scheme="bible" />
                 <data android:scheme="sword" />
                 <data android:scheme="hisword" />
+                <data android:scheme="andbible" />
             </intent-filter>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />

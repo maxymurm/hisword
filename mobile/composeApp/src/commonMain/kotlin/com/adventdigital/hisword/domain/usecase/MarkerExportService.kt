@@ -1,7 +1,15 @@
 package com.adventdigital.hisword.domain.usecase
 
+import com.adventdigital.hisword.data.andbible.AndBibleStore
+import com.adventdigital.hisword.data.andbible.GenericBookmark
+import com.adventdigital.hisword.data.andbible.LabelStyleConfig
+import com.adventdigital.hisword.data.andbible.SpeakBookmarkItem
+import com.adventdigital.hisword.data.andbible.StudyPadEntryItem
+import com.adventdigital.hisword.data.andbible.UserDocumentItem
+import com.adventdigital.hisword.data.andbible.WorkspaceEntity
 import com.adventdigital.hisword.data.repository.BookmarkFolderRepository
 import com.adventdigital.hisword.data.repository.HistoryRepository
+import com.russhwolf.settings.Settings
 import com.adventdigital.hisword.domain.model.Label
 import com.adventdigital.hisword.domain.model.Marker
 import com.adventdigital.hisword.domain.model.ProgressMark
@@ -40,7 +48,7 @@ data class BackupHistoryRecord(
 
 @Serializable
 data class HisWordBackupBundle(
-    val formatVersion: Int = 2,
+    val formatVersion: Int = 3,
     val exportedAt: String = "",
     val markers: List<Marker> = emptyList(),
     val labels: List<Label> = emptyList(),
@@ -48,6 +56,13 @@ data class HisWordBackupBundle(
     val bookmarkFolders: List<BackupFolderRecord> = emptyList(),
     val progressMarks: List<ProgressMark> = emptyList(),
     val readingHistory: List<BackupHistoryRecord> = emptyList(),
+    // v3 AndBible Parity Data Sections (AN.14)
+    val labelStyles: List<LabelStyleConfig> = emptyList(),
+    val genericBookmarks: List<GenericBookmark> = emptyList(),
+    val workspaces: List<WorkspaceEntity> = emptyList(),
+    val studyPadEntries: List<StudyPadEntryItem> = emptyList(),
+    val speakBookmarks: List<SpeakBookmarkItem> = emptyList(),
+    val userDocuments: List<UserDocumentItem> = emptyList(),
 )
 
 data class BackupPreview(
@@ -138,7 +153,7 @@ class MarkerExportService(
         }
 
         val bundle = HisWordBackupBundle(
-            formatVersion = 2,
+            formatVersion = 3,
             exportedAt = Clock.System.now().toString(),
             markers = markers,
             labels = labels,
@@ -146,6 +161,12 @@ class MarkerExportService(
             bookmarkFolders = folders,
             progressMarks = pins,
             readingHistory = history,
+            labelStyles = AndBibleStore.labelStyles.value.values.toList(),
+            genericBookmarks = AndBibleStore.genericBookmarks.value,
+            workspaces = AndBibleStore.workspaces.value,
+            studyPadEntries = AndBibleStore.studyPadEntries.value,
+            speakBookmarks = AndBibleStore.speakBookmarks.value,
+            userDocuments = AndBibleStore.userDocuments.value,
         )
         return json.encodeToString(bundle)
     }

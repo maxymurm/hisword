@@ -27,9 +27,20 @@ import com.adventdigital.hisword.data.sync.SyncManager
 import com.adventdigital.hisword.data.sync.SyncState
 import com.adventdigital.hisword.domain.repository.AuthRepository
 import com.adventdigital.hisword.domain.repository.UserPreferenceRepository
+import com.adventdigital.hisword.data.andbible.AndBibleStore
+import com.adventdigital.hisword.data.sync.WebDavConfig
+import com.adventdigital.hisword.data.sync.WebDavSyncClient
 import com.adventdigital.hisword.domain.usecase.BackupConflictStrategy
 import com.adventdigital.hisword.domain.usecase.BackupPreview
+import com.adventdigital.hisword.domain.usecase.BookmarkCsvService
 import com.adventdigital.hisword.domain.usecase.MarkerExportService
+import com.adventdigital.hisword.domain.repository.MarkerRepository
+import com.adventdigital.hisword.util.CrashDiagnosticsManager
+import com.adventdigital.hisword.util.DiscreteModeStateHolder
+import com.adventdigital.hisword.util.PlatformDiscreteModeBridge
+import com.adventdigital.hisword.util.rememberFilePickerLauncher
+import com.adventdigital.hisword.util.rememberFileSaverLauncher
+import org.koin.compose.koinInject
 import com.adventdigital.hisword.ui.screens.auth.LoginScreen
 import com.adventdigital.hisword.ui.screens.notifications.NotificationCenterScreen
 import com.adventdigital.hisword.ui.screens.subscription.SyncPaywallScreen
@@ -55,11 +66,40 @@ class SettingsScreen : Screen {
         var showImportDialog by remember { mutableStateOf(false) }
         var showResetDialog by remember { mutableStateOf(false) }
         var showFeedbackDialog by remember { mutableStateOf(false) }
+        var showDiscreteDialog by remember { mutableStateOf(false) }
+        var showWebDavDialog by remember { mutableStateOf(false) }
+        var showPerSectionResetDialog by remember { mutableStateOf(false) }
         var importJsonText by remember { mutableStateOf("") }
         var importPreview by remember { mutableStateOf<BackupPreview?>(null) }
         var importPreviewError by remember { mutableStateOf<String?>(null) }
         var importStrategy by remember { mutableStateOf(BackupConflictStrategy.MERGE) }
         var backupStatusMessage by remember { mutableStateOf<String?>(null) }
+
+        val settings: Settings = koinInject()
+        val discreteState by DiscreteModeStateHolder.state.collectAsState()
+        val discreteBridge: PlatformDiscreteModeBridge = koinInject()
+        val crashDiagnostics: CrashDiagnosticsManager = koinInject()
+        val webDavClient: WebDavSyncClient = koinInject()
+        val markerRepo: MarkerRepository = koinInject()
+        val scope = rememberCoroutineScope()
+
+        val launchJsonBackupPicker = rememberFilePickerLauncher(
+            mimeTypes = arrayOf("application/json", "text/plain", "*/*"),
+        ) { _, bytes ->
+            importJsonText = bytes.decodeToString()
+            showImportDialog = true
+        }
+        val launchCsvImportPicker = rememberFilePickerLauncher(
+            mimeTypes = arrayOf("text/csv", "text/plain", "*/*"),
+        ) { _, bytes ->
+            scope.launch {
+                val report = BookmarkCsvService.importCsv(markerRepo, bytes.decodeToString())
+                backupStatusMessage = "CSV imported: ${report.created} bookmarks, ${report.labelsCreated} labels created (${report.errors} errors)."
+            }
+        }
+        val launchFileSaver = rememberFileSaverLauncher(
+            mimeType = "application/json",
+        ) { _, msg -> backupStatusMessage = msg }
 
         Scaffold(
             topBar = {
@@ -331,8 +371,15 @@ class SettingsScreen : Screen {
 
                 item {
                     ListItem(
-                        headlineContent = { Text("Export Full Backup (JSON)") },
-                        supportingContent = { Text("Export markers, labels, folders, pins & history as JSON") },
+                        headlineContent = { Text("Export Full Backup v3 (Save to Device / Share)") },
+                        supportingContent = { Text("Markers, labels, styles, workspaces, StudyPads, generic bookmarks, pins & history") },
+                        trailingContent = {
+                            TextButton(onClick = {
+                                screenModel.generateBackupPayload { payload ->
+                                    launchFileSaver("hisword-backup-v3.json", payload.encodeToByteArray())
+                                }
+                            }) { Text("Save File") }
+                        },
                         modifier = Modifier.clickable {
                             screenModel.exportBackupJson { msg -> backupStatusMessage = msg }
                         },
@@ -351,14 +398,79 @@ class SettingsScreen : Screen {
 
                 item {
                     ListItem(
-                        headlineContent = { Text("Import Backup (JSON)") },
-                        supportingContent = { Text("Preview & restore markers, labels, folders, pins & history") },
+                        headlineContent = { Text("Bookmark CSV (18 Columns — Export / Import)") },
+                        supportingContent = { Text("AndBible semicolon-delimited CSV with auto-label creation") },
+                        trailingContent = {
+                            Row {
+                                TextButton(onClick = { launchCsvImportPicker() }) { Text("Import") }
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        val csv = BookmarkCsvService.exportCsv(markerRepo)
+                                        screenModel.shareRawText(csv, "HisWord Bookmarks (CSV)")
+                                        backupStatusMessage = "Exported 18-column CSV (${csv.length} bytes)."
+                                    }
+                                }) { Text("Export") }
+                            }
+                        },
+                    )
+                }
+
+                item {
+                    ListItem(
+                        headlineContent = { Text("Import Backup (JSON / Device File)") },
+                        supportingContent = { Text("Pick a JSON file or paste backup to preview & restore") },
+                        trailingContent = {
+                            TextButton(onClick = { launchJsonBackupPicker() }) { Text("Pick File") }
+                        },
                         modifier = Modifier.clickable {
                             importJsonText = ""
                             importPreview = null
                             importPreviewError = null
                             importStrategy = BackupConflictStrategy.MERGE
                             showImportDialog = true
+                        },
+                    )
+                }
+
+                item {
+                    ListItem(
+                        headlineContent = { Text("BYO-Cloud NextCloud / WebDAV Sync") },
+                        supportingContent = { Text("Self-hosted WebDAV backup sync with per-category toggles") },
+                        trailingContent = { Text("\u2192") },
+                        modifier = Modifier.clickable { showWebDavDialog = true },
+                    )
+                }
+
+                item {
+                    ListItem(
+                        headlineContent = { Text("Discrete / Calculator Stealth Mode") },
+                        supportingContent = {
+                            Text(
+                                if (discreteState.enabled) "ACTIVE (PIN protected · FLAG_SECURE enabled)"
+                                else "Calculator disguise, PIN lock, FLAG_SECURE & launcher icon camouflage",
+                            )
+                        },
+                        trailingContent = { Text("\u2192") },
+                        modifier = Modifier.clickable { showDiscreteDialog = true },
+                    )
+                }
+
+                item {
+                    ListItem(
+                        headlineContent = { Text("Reset Individual Data Sections") },
+                        supportingContent = { Text("Reset Workspaces, StudyPads, Generic Bookmarks, MyDocuments, or AI Cache") },
+                        modifier = Modifier.clickable { showPerSectionResetDialog = true },
+                    )
+                }
+
+                item {
+                    ListItem(
+                        headlineContent = { Text("Export Crash Diagnostics & Logcat Bundle") },
+                        supportingContent = { Text("Share stacktrace, memory/storage stats & SWORD diagnostics") },
+                        modifier = Modifier.clickable {
+                            val bundle = crashDiagnostics.loadDiagnosticBundle(screenModel.installedModuleKeys())
+                            screenModel.shareRawText(bundle.diagnosticsSummary, "HisWord Crash Diagnostics")
+                            backupStatusMessage = "Diagnostic report ready (${bundle.crashCountLastHour} crashes in last hour)."
                         },
                     )
                 }
@@ -627,6 +739,155 @@ class SettingsScreen : Screen {
             )
         }
 
+        if (showDiscreteDialog) {
+            var enabled by remember { mutableStateOf(discreteState.enabled) }
+            var showCalc by remember { mutableStateOf(discreteState.showCalculator) }
+            var pin by remember { mutableStateOf(discreteState.pin) }
+            AlertDialog(
+                onDismissRequest = { showDiscreteDialog = false },
+                title = { Text("Discrete / Calculator Stealth Mode") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "Protects privacy with a working Calculator screen, FLAG_SECURE screenshot blocking, stealth notifications, and Calculator launcher icon.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("Enable Discrete Mode")
+                            Switch(checked = enabled, onCheckedChange = { enabled = it })
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("Require Calculator PIN on Launch/Resume")
+                            Switch(checked = showCalc, onCheckedChange = { showCalc = it })
+                        }
+                        OutlinedTextField(
+                            value = pin,
+                            onValueChange = { pin = it.filter { c -> c.isDigit() } },
+                            label = { Text("Numeric Unlock PIN (default 1234)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        DiscreteModeStateHolder.update(settings, enabled, showCalc, pin)
+                        discreteBridge.applyLauncherCamouflage(enabled)
+                        backupStatusMessage = if (enabled) "Discrete Mode enabled (PIN: ${pin.ifBlank { "1234" }})." else "Discrete Mode disabled."
+                        showDiscreteDialog = false
+                    }) { Text("Save") }
+                },
+                dismissButton = { TextButton(onClick = { showDiscreteDialog = false }) { Text("Cancel") } },
+            )
+        }
+
+        if (showWebDavDialog) {
+            var cfg by remember { mutableStateOf(webDavClient.loadConfig()) }
+            AlertDialog(
+                onDismissRequest = { showWebDavDialog = false },
+                title = { Text("NextCloud / WebDAV BYO-Cloud Sync") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = cfg.serverUrl,
+                            onValueChange = { cfg = cfg.copy(serverUrl = it) },
+                            label = { Text("WebDAV Server URL") },
+                            placeholder = { Text("https://cloud.example.com/remote.php/dav/files/user") },
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = cfg.username,
+                            onValueChange = { cfg = cfg.copy(username = it) },
+                            label = { Text("Username") },
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = cfg.password,
+                            onValueChange = { cfg = cfg.copy(password = it) },
+                            label = { Text("App Password") },
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = cfg.remotePath,
+                            onValueChange = { cfg = cfg.copy(remotePath = it) },
+                            label = { Text("Remote Backup Path") },
+                            singleLine = true,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(selected = cfg.syncBookmarks, onClick = { cfg = cfg.copy(syncBookmarks = !cfg.syncBookmarks) }, label = { Text("Bookmarks") })
+                            FilterChip(selected = cfg.syncWorkspaces, onClick = { cfg = cfg.copy(syncWorkspaces = !cfg.syncWorkspaces) }, label = { Text("Workspaces") })
+                            FilterChip(selected = cfg.syncStudyPads, onClick = { cfg = cfg.copy(syncStudyPads = !cfg.syncStudyPads) }, label = { Text("StudyPads") })
+                        }
+                    }
+                },
+                confirmButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = {
+                            webDavClient.saveConfig(cfg.copy(enabled = true))
+                            scope.launch {
+                                val res = webDavClient.downloadBackup()
+                                backupStatusMessage = res.fold(
+                                    onSuccess = { jsonText ->
+                                        screenModel.importBackupJson(jsonText, BackupConflictStrategy.MERGE) { msg -> backupStatusMessage = msg }
+                                        "Restoring WebDAV backup..."
+                                    },
+                                    onFailure = { it.message ?: "WebDAV pull failed" },
+                                )
+                                showWebDavDialog = false
+                            }
+                        }) { Text("Pull") }
+                        Button(onClick = {
+                            webDavClient.saveConfig(cfg.copy(enabled = true))
+                            screenModel.generateBackupPayload { payload ->
+                                scope.launch {
+                                    val res = webDavClient.uploadBackup(payload)
+                                    backupStatusMessage = res.fold(onSuccess = { it }, onFailure = { it.message ?: "WebDAV push failed" })
+                                    showWebDavDialog = false
+                                }
+                            }
+                        }) { Text("Save & Push") }
+                    }
+                },
+                dismissButton = { TextButton(onClick = { showWebDavDialog = false }) { Text("Close") } },
+            )
+        }
+
+        if (showPerSectionResetDialog) {
+            AlertDialog(
+                onDismissRequest = { showPerSectionResetDialog = false },
+                title = { Text("Reset Individual Data Section") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            "workspaces" to "Workspaces & Windows",
+                            "studypads" to "Label StudyPads",
+                            "generic_bookmarks" to "Generic Bookmarks",
+                            "my_documents" to "My Documents",
+                            "ai_cache" to "Offline AI Study Cache",
+                        ).forEach { (key, label) ->
+                            OutlinedButton(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    AndBibleStore.resetSection(settings, key)
+                                    backupStatusMessage = "Reset $label."
+                                    showPerSectionResetDialog = false
+                                },
+                            ) { Text("Reset $label") }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showPerSectionResetDialog = false }) { Text("Close") } },
+            )
+        }
+
         if (showResetDialog) {
             AlertDialog(
                 onDismissRequest = { showResetDialog = false },
@@ -835,6 +1096,18 @@ class SettingsScreenModel : ScreenModel, KoinComponent {
             onResult("All reader & display settings reset to defaults.")
         }
     }
+
+    fun generateBackupPayload(onPayload: (String) -> Unit) {
+        screenModelScope.launch {
+            runCatching { exportService.exportFullBackupJson() }.onSuccess(onPayload)
+        }
+    }
+
+    fun shareRawText(text: String, title: String) {
+        shareManager.shareText(text, title)
+    }
+
+    fun installedModuleKeys(): List<String> = swordManager.getModules().keys.toList()
 
     fun exportBackupJson(onResult: (String) -> Unit) {
         screenModelScope.launch {

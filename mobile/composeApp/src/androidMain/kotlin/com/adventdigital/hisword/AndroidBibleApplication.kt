@@ -50,6 +50,13 @@ class AndroidBibleApplication : Application() {
         val crashReporter: CrashReporter = get()
         crashReporter.initialize(ApiConfig.SENTRY_DSN)
 
+        val crashDiagnostics: com.adventdigital.hisword.util.CrashDiagnosticsManager = get()
+        crashDiagnostics.installHandler()
+
+        val settings: com.russhwolf.settings.Settings = get()
+        com.adventdigital.hisword.data.andbible.AndBibleStore.hydrate(settings)
+        com.adventdigital.hisword.util.DiscreteModeStateHolder.hydrate(settings)
+
         val initializer: SwordModuleInitializer = get()
         val swordManager: SwordManager = get()
         val syncScheduler: BackgroundSyncScheduler = get()

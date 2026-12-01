@@ -82,6 +82,8 @@ val appModule = module {
 
     // Backup & Export Service
     single { MarkerExportService(markerRepo = get(), progressRepo = get(), historyRepo = get(), folderRepo = get()) }
+    single { com.adventdigital.hisword.data.sync.WebDavSyncClient(httpClient = get(), settings = get()) }
+    single { com.adventdigital.hisword.data.andbible.AiStudyService(httpClient = get(), settings = get()) }
 
     // Firebase Auth + Paid Cloud Sync Subscription Gate + Cloud Firestore Sync
     single {

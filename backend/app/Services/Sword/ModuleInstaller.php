@@ -742,7 +742,8 @@ class ModuleInstaller
     }
 
     /**
-     * Resolve the download URL for a module's ZIP package.
+     * Resolve the download URL for a module's ZIP package across CrossWire, eBible,
+     * AndBible, Lockman, Wycliffe, STEP Bible, IBT, and custom repositories.
      */
     private function resolveDownloadUrl(Module $module): string
     {
@@ -750,20 +751,28 @@ class ModuleInstaller
 
         if ($source) {
             $base = rtrim($source->server, '/');
-            $dir = $source->directory;
+            $dir = '/' . trim($source->directory, '/') . '/';
+            $lowerBase = strtolower($base);
 
-            // Convert /raw/ path to /packages/rawzip/
-            if (str_contains($dir, '/raw/')) {
+            if (str_contains($dir, '/betaraw/')) {
+                $dir = str_replace('/betaraw/', '/betapackages/rawzip/', $dir);
+            } elseif (str_contains($dir, '/lockmanraw/')) {
+                $dir = str_replace('/lockmanraw/', '/lockmanpackages/rawzip/', $dir);
+            } elseif (str_contains($dir, '/wyclifferaw/')) {
+                $dir = str_replace('/wyclifferaw/', '/wycliffepackages/rawzip/', $dir);
+            } elseif (str_contains($dir, '/raw/')) {
                 $dir = str_replace('/raw/', '/packages/rawzip/', $dir);
-            } elseif (!str_contains($dir, '/rawzip/')) {
-                // Fallback: construct from server base
-                $dir = '/ftpmirror/pub/sword/packages/rawzip/';
+            } elseif (str_contains($lowerBase, 'ebible.org')) {
+                $dir = str_contains($dir, '/zip/') ? $dir : rtrim($dir, '/') . '/zip/';
+            } elseif (str_contains($lowerBase, 'andbible.github.io') || str_contains($lowerBase, 'stepbible.org')) {
+                $dir = str_contains($dir, '/packages/') ? $dir : rtrim($dir, '/') . '/packages/';
+            } elseif (!str_contains($dir, '/rawzip/') && !str_contains($dir, '/zip/') && !str_contains($dir, '/packages/')) {
+                $dir = rtrim($dir, '/') . '/packages/rawzip/';
             }
 
-            return $base . '/' . ltrim($dir, '/') . $module->key . '.zip';
+            return $base . $dir . $module->key . '.zip';
         }
 
-        // Default CrossWire URL
         return "https://crosswire.org/ftpmirror/pub/sword/packages/rawzip/{$module->key}.zip";
     }
 

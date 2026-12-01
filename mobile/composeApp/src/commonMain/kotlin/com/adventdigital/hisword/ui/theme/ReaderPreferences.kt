@@ -59,6 +59,12 @@ enum class VolumeNavMode(val id: String, val label: String) {
     PAGE("page", "Scroll by Page"),
 }
 
+enum class StrongsDisplayMode(val id: String, val label: String) {
+    HIDDEN_CLICKABLE("hidden", "Hidden (Word Clickable)"),
+    LINKS("links", "Explicit Tags (H1234 / G26)"),
+    INLINE_DOTTED("inline", "Inline Dotted Underline"),
+}
+
 data class ReaderPreferences(
     val preset: ReaderThemePreset = ReaderThemePreset.DEFAULT,
     val useCustomColors: Boolean = false,
@@ -111,9 +117,29 @@ data class ReaderPreferences(
     val defaultGreekStrongs: String = "StrongsRealGreek",
     val defaultHebrewStrongs: String = "StrongsRealHebrew",
     val defaultGreekMorph: String = "Robinson",
+    // AndBible Advanced Display & E-Ink / Sensor Controls (AN.8)
+    val strongsDisplayMode: StrongsDisplayMode = StrongsDisplayMode.HIDDEN_CLICKABLE,
+    val nonStrongsWordItalic: Boolean = false,
+    val showFootNotesInline: Boolean = false,
+    val expandXrefs: Boolean = false,
+    val showNonCanonical: Boolean = true,
+    val makeNonCanonicalItalic: Boolean = false,
+    val showMyNotes: Boolean = true,
+    val eInkMonochromeMode: Boolean = false,
+    val disableAnimations: Boolean = false,
+    val dayPaperNoise: Int = 0,
+    val nightPaperNoise: Int = 0,
+    val topMarginDp: Int = 8,
+    val maxWidthDp: Int = 0, // 0 = full width
+    val globalFontScalePercent: Int = 100, // 50..500%
+    val customCss: String = "",
+    val tiltToScroll: Boolean = false,
+    val ambientLightAutoNight: Boolean = false,
+    val continuousScroll: Boolean = false,
 ) {
     val effectiveBgColor: Color
         get() = when {
+            eInkMonochromeMode -> Color.White
             isNightQuickMode -> Color(if (useCustomColors) nightBgArgb else ReaderThemePreset.NIGHT.bgArgb)
             useCustomColors -> Color(customBgArgb)
             else -> Color(preset.bgArgb)
@@ -121,6 +147,7 @@ data class ReaderPreferences(
 
     val effectiveTextColor: Color
         get() = when {
+            eInkMonochromeMode -> Color.Black
             isNightQuickMode -> Color(if (useCustomColors) nightTextArgb else ReaderThemePreset.NIGHT.textArgb)
             useCustomColors -> Color(customTextArgb)
             else -> Color(preset.textArgb)
@@ -128,6 +155,7 @@ data class ReaderPreferences(
 
     val effectiveVerseNumColor: Color
         get() = when {
+            eInkMonochromeMode -> Color.DarkGray
             isNightQuickMode -> Color(if (useCustomColors) nightVerseNumArgb else ReaderThemePreset.NIGHT.verseNumberArgb)
             useCustomColors -> Color(customVerseNumArgb)
             else -> Color(preset.verseNumberArgb)
@@ -135,6 +163,7 @@ data class ReaderPreferences(
 
     val effectiveRedLetterColor: Color
         get() = when {
+            eInkMonochromeMode -> Color.Black
             isNightQuickMode -> Color(if (useCustomColors) nightRedLetterArgb else ReaderThemePreset.NIGHT.redLetterArgb)
             useCustomColors -> Color(customRedLetterArgb)
             else -> Color(preset.redLetterArgb)
@@ -205,6 +234,26 @@ object ReaderPreferencesStore {
             defaultGreekStrongs = settings.getString("default_greek_strongs", "StrongsRealGreek"),
             defaultHebrewStrongs = settings.getString("default_hebrew_strongs", "StrongsRealHebrew"),
             defaultGreekMorph = settings.getString("default_greek_morph", "Robinson"),
+            strongsDisplayMode = StrongsDisplayMode.entries.firstOrNull {
+                it.id == settings.getString("reader_strongs_mode", StrongsDisplayMode.HIDDEN_CLICKABLE.id)
+            } ?: StrongsDisplayMode.HIDDEN_CLICKABLE,
+            nonStrongsWordItalic = settings.getBoolean("reader_non_strongs_italic", false),
+            showFootNotesInline = settings.getBoolean("reader_footnotes_inline", false),
+            expandXrefs = settings.getBoolean("reader_expand_xrefs", false),
+            showNonCanonical = settings.getBoolean("reader_show_non_canonical", true),
+            makeNonCanonicalItalic = settings.getBoolean("reader_non_canonical_italic", false),
+            showMyNotes = settings.getBoolean("reader_show_my_notes", true),
+            eInkMonochromeMode = settings.getBoolean("reader_eink_monochrome", false),
+            disableAnimations = settings.getBoolean("reader_disable_animations", false),
+            dayPaperNoise = settings.getInt("reader_day_noise", 0),
+            nightPaperNoise = settings.getInt("reader_night_noise", 0),
+            topMarginDp = settings.getInt("reader_top_margin_dp", 8),
+            maxWidthDp = settings.getInt("reader_max_width_dp", 0),
+            globalFontScalePercent = settings.getInt("reader_font_scale_pct", 100),
+            customCss = settings.getString("reader_custom_css", ""),
+            tiltToScroll = settings.getBoolean("reader_tilt_to_scroll", false),
+            ambientLightAutoNight = settings.getBoolean("reader_light_auto_night", false),
+            continuousScroll = settings.getBoolean("reader_continuous_scroll", false),
         )
         _prefs.value = loaded
         return loaded
@@ -261,6 +310,24 @@ object ReaderPreferencesStore {
         settings.putString("default_greek_strongs", prefs.defaultGreekStrongs)
         settings.putString("default_hebrew_strongs", prefs.defaultHebrewStrongs)
         settings.putString("default_greek_morph", prefs.defaultGreekMorph)
+        settings.putString("reader_strongs_mode", prefs.strongsDisplayMode.id)
+        settings.putBoolean("reader_non_strongs_italic", prefs.nonStrongsWordItalic)
+        settings.putBoolean("reader_footnotes_inline", prefs.showFootNotesInline)
+        settings.putBoolean("reader_expand_xrefs", prefs.expandXrefs)
+        settings.putBoolean("reader_show_non_canonical", prefs.showNonCanonical)
+        settings.putBoolean("reader_non_canonical_italic", prefs.makeNonCanonicalItalic)
+        settings.putBoolean("reader_show_my_notes", prefs.showMyNotes)
+        settings.putBoolean("reader_eink_monochrome", prefs.eInkMonochromeMode)
+        settings.putBoolean("reader_disable_animations", prefs.disableAnimations)
+        settings.putInt("reader_day_noise", prefs.dayPaperNoise)
+        settings.putInt("reader_night_noise", prefs.nightPaperNoise)
+        settings.putInt("reader_top_margin_dp", prefs.topMarginDp)
+        settings.putInt("reader_max_width_dp", prefs.maxWidthDp)
+        settings.putInt("reader_font_scale_pct", prefs.globalFontScalePercent)
+        settings.putString("reader_custom_css", prefs.customCss)
+        settings.putBoolean("reader_tilt_to_scroll", prefs.tiltToScroll)
+        settings.putBoolean("reader_light_auto_night", prefs.ambientLightAutoNight)
+        settings.putBoolean("reader_continuous_scroll", prefs.continuousScroll)
     }
 
     fun reset(settings: Settings): ReaderPreferences {

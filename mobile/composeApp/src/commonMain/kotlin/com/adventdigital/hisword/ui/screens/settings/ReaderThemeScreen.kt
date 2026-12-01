@@ -317,6 +317,75 @@ class ReaderThemeScreen(
                 item { ToggleRow("Hide Hebrew Cantillation", "Strip Ta'amim cantillation marks", prefs.stripHebrewCantillation) { v -> update { it.copy(stripHebrewCantillation = v) } } }
                 item { ToggleRow("Hide Greek Accents", "Strip polytonic Greek diacritics", prefs.stripGreekAccents) { v -> update { it.copy(stripGreekAccents = v) } } }
 
+                // AndBible Advanced Display, E-Ink, Sensors & Custom CSS/Fonts (AN.8)
+                item {
+                    HorizontalDivider()
+                    Spacer(Modifier.height(8.dp))
+                    Text("Advanced Display, E-Ink & Sensors", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                item {
+                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                        Text("Strong's Display Mode", style = MaterialTheme.typography.labelMedium)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+                            items(com.adventdigital.hisword.ui.theme.StrongsDisplayMode.entries) { m ->
+                                FilterChip(
+                                    selected = prefs.strongsDisplayMode == m,
+                                    onClick = { update { it.copy(strongsDisplayMode = m, showStrongs = m != com.adventdigital.hisword.ui.theme.StrongsDisplayMode.HIDDEN_CLICKABLE) } },
+                                    label = { Text(m.label) },
+                                )
+                            }
+                        }
+                    }
+                }
+                item { ToggleRow("Italicize Non-Strong's Words", "Highlight translator-supplied words lacking Strong's", prefs.nonStrongsWordItalic) { v -> update { it.copy(nonStrongsWordItalic = v) } } }
+                item { ToggleRow("Inline Footnotes", "Render footnotes directly inside scripture text", prefs.showFootNotesInline) { v -> update { it.copy(showFootNotesInline = v) } } }
+                item { ToggleRow("Expand Cross-References", "Show cross-reference lists expanded inline", prefs.expandXrefs) { v -> update { it.copy(expandXrefs = v) } } }
+                item { ToggleRow("Show Non-Canonical Headings", "Include translator section headings", prefs.showNonCanonical) { v -> update { it.copy(showNonCanonical = v) } } }
+                item { ToggleRow("Italicize Non-Canonical Text", "Distinguish non-canonical additions in italics", prefs.makeNonCanonicalItalic) { v -> update { it.copy(makeNonCanonicalItalic = v) } } }
+                item { ToggleRow("Show MyNotes Indicators", "Display inline note markers in Bible text", prefs.showMyNotes) { v -> update { it.copy(showMyNotes = v) } } }
+                item { ToggleRow("E-Ink Monochrome Mode", "Pure high-contrast black-on-white palette for e-ink screens", prefs.eInkMonochromeMode) { v -> update { it.copy(eInkMonochromeMode = v) } } }
+                item { ToggleRow("Disable Animations", "Reduce motion for e-ink displays & accessibility", prefs.disableAnimations) { v -> update { it.copy(disableAnimations = v) } } }
+                item { ToggleRow("Continuous Multi-Chapter Scroll", "Auto-advance smoothly across chapter boundaries", prefs.continuousScroll) { v -> update { it.copy(continuousScroll = v) } } }
+                item { ToggleRow("Tilt-to-Scroll Sensor", "Scroll smoothly by tilting device forward/back", prefs.tiltToScroll) { v -> update { it.copy(tiltToScroll = v) } } }
+                item { ToggleRow("Ambient Light Auto-Night Mode", "Switch Day/Night automatically using light sensor", prefs.ambientLightAutoNight) { v -> update { it.copy(ambientLightAutoNight = v) } } }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Global Accessibility Font Scale: ${prefs.globalFontScalePercent}%", style = MaterialTheme.typography.labelMedium)
+                        Slider(
+                            value = prefs.globalFontScalePercent.toFloat(),
+                            onValueChange = { v -> update { it.copy(globalFontScalePercent = v.toInt()) } },
+                            valueRange = 50f..500f,
+                        )
+                        Text("Day Paper Texture Noise: ${prefs.dayPaperNoise}% · Top Margin: ${prefs.topMarginDp}dp", style = MaterialTheme.typography.labelSmall)
+                        Slider(
+                            value = prefs.dayPaperNoise.toFloat(),
+                            onValueChange = { v -> update { it.copy(dayPaperNoise = v.toInt()) } },
+                            valueRange = 0f..100f,
+                        )
+                        val pickFont = com.adventdigital.hisword.util.rememberFilePickerLauncher(
+                            mimeTypes = arrayOf("font/ttf", "font/otf", "application/octet-stream", "*/*"),
+                        ) { fileName, _ ->
+                            update { it.copy(customFontPath = fileName) }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { pickFont() }) {
+                                Text(if (prefs.customFontPath.isBlank()) "Import Custom .TTF/.OTF Font" else "Font: ${prefs.customFontPath}")
+                            }
+                            if (prefs.customFontPath.isNotBlank()) {
+                                TextButton(onClick = { update { it.copy(customFontPath = "") } }) { Text("Clear") }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = prefs.customCss,
+                            onValueChange = { v -> update { it.copy(customCss = v) } },
+                            label = { Text("Custom Reader CSS (optional)") },
+                            placeholder = { Text(".verse { letter-spacing: 0.02em; }") },
+                            minLines = 2,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+
                 // Default Study Lexicons
                 if (dictModules.isNotEmpty()) {
                     item {

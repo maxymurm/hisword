@@ -32,20 +32,22 @@ class StudyHubScreen : Screen {
         val navigator = LocalNavigator.currentOrThrow
 
         val tools = listOf(
-            StudyToolItem("Scripture Memorization", "Full, First-Letter, Word-Blur (0–100%) & Flashcard modes") { MemorizationScreen() },
+            StudyToolItem("Scripture Memorization", "Word Blur (2s peek), Word Scramble tiles, First-Letter, Type-In & Flashcards") { MemorizationScreen() },
+            StudyToolItem("Study Workspaces", "Unlimited named workspaces, N-pane Pin/Min/Links windows & 6 Sync Groups") { WorkspaceScreen() },
+            StudyToolItem("Label StudyPads", "Interleaved Bible & Generic bookmarks + rich notes, indent, cursor & search") { StudyPadScreen() },
+            StudyToolItem("My Documents", "Author custom multi-page books & sermon guides (Markdown / HTML / OSIS)") { MyDocumentsScreen() },
+            StudyToolItem("AI Study Assistant (BYO Key)", "Opt-in Gemini / OpenAI / Anthropic / Ollama prompts with offline cache") { AiStudyScreen() },
             StudyToolItem("Verse & Passage Statistics", "Word frequency chart, unique words & stop-word filter") { VerseStatisticsScreen() },
-            StudyToolItem("Study Workspaces", "Dual, 3-Pane, Interleaved Phone & Sermon Prep presets") { WorkspaceScreen() },
             StudyToolItem("Nave's Topical Bible", "Browse biblical themes with direct verse jump chips") { NavesTopicalScreen() },
-            StudyToolItem("Bible Geography Atlas", "Biblical places, coordinates, regions & scripture links") { BibleGeographyScreen() },
+            StudyToolItem("Bible Geography Atlas & Maps", "Biblical places, SWORD Maps modules, coordinates & scripture links") { BibleGeographyScreen() },
             StudyToolItem("TSK Cross-References", "Forward & reverse cross-reference scripture graph") { TskScreen() },
             StudyToolItem("Reading Stats & Goals", "Daily chapter goals, streak & 7-day reading bar chart") { ReadingStatsScreen() },
             StudyToolItem("Reading History", "Date-grouped chapter history with quick jump") { HistoryScreen() },
-            StudyToolItem("ePub & Literature Reader", "Read offline Christian classics & extracted ePub books") { EpubReaderScreen() },
+            StudyToolItem("ePub & Literature Reader", "Import .epub ZIPs with TOC, images, FTS search & generic bookmarks") { EpubReaderScreen() },
             StudyToolItem("Word Study (Strong's)", "Hebrew & Greek lexicons with book distribution chart") { WordStudyScreen() },
-            StudyToolItem("Dictionaries & Lexicons", "Browse all installed SWORD dictionaries") { DictionaryScreen() },
+            StudyToolItem("Dictionaries & Lexicons", "Multi-dictionary simultaneous word lookup & SWORD lexicons") { DictionaryScreen() },
             StudyToolItem("General Books (GenBooks)", "SWORD confessions, catechisms & historical works") { GenBookScreen() },
             StudyToolItem("Parallel Passages", "Gospel harmonies & synoptic parallels") { ParallelPassagesScreen() },
-            StudyToolItem("Study Pad", "Markdown research notebooks with [[verse]] backlinks") { StudyPadScreen() },
         )
 
         Scaffold(

@@ -6,13 +6,18 @@ import type { PageProps } from '@/types';
 
 interface VerseActionProps {
     selectedVerses: number[];
+    verseTexts?: Record<number, string>;
     bookOsis: string;
     chapter: number;
     moduleKey: string;
     existingHighlight?: string | null;
+    existingHighlightIds?: string[];
     onClose: () => void;
     onShareImage?: (verseText: string, reference: string) => void;
     onCompare?: (verse: number) => void;
+    onExtendSelection?: () => void;
+    onSpeakFromVerse?: (verse: number) => void;
+    onMemorize?: (verseText: string, reference: string) => void;
     position: { top: number; left: number };
 }
 
@@ -31,13 +36,18 @@ const HIGHLIGHT_COLORS = [
 
 export default function VerseActionPopover({
     selectedVerses,
+    verseTexts,
     bookOsis,
     chapter,
     moduleKey,
     existingHighlight,
+    existingHighlightIds,
     onClose,
     onShareImage,
     onCompare,
+    onExtendSelection,
+    onSpeakFromVerse,
+    onMemorize,
     position,
 }: VerseActionProps) {
     const { auth } = usePage<PageProps>().props;
@@ -106,10 +116,41 @@ export default function VerseActionPopover({
         router.reload({ only: ['highlights'] });
     };
 
+    const combinedVerseText = selectedVerses
+        .slice()
+        .sort((a, b) => a - b)
+        .map((v) => {
+            const t = verseTexts?.[v]?.trim();
+            return t ? (selectedVerses.length > 1 ? `${v} ${t}` : t) : null;
+        })
+        .filter(Boolean)
+        .join(' ');
+
     const handleRemoveHighlight = async () => {
-        // Would need highlight IDs — for now reload to clear
+        if (existingHighlightIds && existingHighlightIds.length > 0) {
+            for (const id of existingHighlightIds) {
+                await apiCall('DELETE', `/api/v1/highlights/${id}`);
+            }
+        } else {
+            try {
+                const resp = await fetch(`/api/v1/highlights?book_osis_id=${encodeURIComponent(bookOsis)}&chapter_number=${chapter}`, {
+                    headers: { Accept: 'application/json' },
+                    credentials: 'same-origin',
+                });
+                if (resp.ok) {
+                    const payload = await resp.json();
+                    const list: Array<{ id: string; verse_number: number }> = payload.data || [];
+                    for (const hl of list.filter((h) => selectedVerses.includes(h.verse_number))) {
+                        await apiCall('DELETE', `/api/v1/highlights/${hl.id}`);
+                    }
+                }
+            } catch {
+                // Ignore network failure and reload
+            }
+        }
+        setShowHighlightPicker(false);
         onClose();
-        router.reload();
+        router.reload({ only: ['highlights'] });
     };
 
     const handlePin = async () => {
@@ -125,7 +166,20 @@ export default function VerseActionPopover({
     };
 
     const handleCopy = () => {
-        navigator.clipboard.writeText(reference);
+        const textToCopy = combinedVerseText
+            ? `${combinedVerseText}\n— ${reference} (${moduleKey})`
+            : reference;
+        navigator.clipboard.writeText(textToCopy);
+        onClose();
+    };
+
+    const handleMemorize = () => {
+        const passage = combinedVerseText || reference;
+        if (onMemorize) {
+            onMemorize(passage, reference);
+        } else {
+            router.get('/memorize', { ref: reference, text: passage });
+        }
         onClose();
     };
 
@@ -137,11 +191,23 @@ export default function VerseActionPopover({
             {/* Header */}
             <div className="flex items-center justify-between px-4 py-2 border-b border-gray-100 dark:border-gray-800">
                 <span className="text-sm font-medium text-gray-900 dark:text-white">{reference}</span>
-                <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
-                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
-                    </svg>
-                </button>
+                <div className="flex items-center gap-1.5">
+                    {onExtendSelection && (
+                        <button
+                            type="button"
+                            onClick={onExtendSelection}
+                            title="Extend selection to next verse (+)"
+                            className="rounded px-1.5 py-0.5 text-xs font-bold bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100"
+                        >
+                            +
+                        </button>
+                    )}
+                    <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
+                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
             </div>
 
             {/* Main actions */}
@@ -154,8 +220,12 @@ export default function VerseActionPopover({
                     {onCompare && (
                         <ActionButton icon="⚖️" label="Compare translations" onClick={() => onCompare(verseStart)} shortcut="V" />
                     )}
-                    <ActionButton icon="📋" label="Copy reference" onClick={handleCopy} shortcut="C" />
-                    <ActionButton icon="🖼️" label="Share as image" onClick={() => onShareImage?.(reference, reference)} shortcut="I" />
+                    {onSpeakFromVerse && (
+                        <ActionButton icon="🔊" label="Speak from verse" onClick={() => { onSpeakFromVerse(verseStart); onClose(); }} shortcut="S" />
+                    )}
+                    <ActionButton icon="🧠" label="Memorize passage" onClick={handleMemorize} shortcut="M" />
+                    <ActionButton icon="📋" label={combinedVerseText ? 'Copy verse & reference' : 'Copy reference'} onClick={handleCopy} shortcut="C" />
+                    <ActionButton icon="🖼️" label="Share as image" onClick={() => onShareImage?.(combinedVerseText || reference, reference)} shortcut="I" />
                 </div>
             )}
 

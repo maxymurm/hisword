@@ -469,7 +469,7 @@ class ReadingPlanScreenModel : ScreenModel, KoinComponent {
                         totalDays = cp.days.size,
                     )
                 }
-                val combined = (if (dbPlans.isNotEmpty()) dbPlans else builtInStarterPlans()) + custom
+                val combined = (if (dbPlans.isNotEmpty()) dbPlans else (builtInStarterPlans() + com.adventdigital.hisword.data.andbible.ReadingPlanCatalog.SEVEN_CLASSIC_PLANS)) + custom
                 val progressMap = combined.associate { p -> p.id to countCompletedDays(p.id) }
                 _state.value = _state.value.copy(
                     plans = combined,
@@ -503,6 +503,14 @@ class ReadingPlanScreenModel : ScreenModel, KoinComponent {
                 )
             }
             _state.value = _state.value.copy(days = customDays, isLoading = false)
+            return
+        }
+
+        if (plan.id <= -10L && plan.id > -1000L) {
+            _state.value = _state.value.copy(
+                days = com.adventdigital.hisword.data.andbible.ReadingPlanCatalog.buildDaysForClassicPlan(plan.id),
+                isLoading = false,
+            )
             return
         }
 

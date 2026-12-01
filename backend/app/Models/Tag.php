@@ -18,12 +18,27 @@ class Tag extends Model
         'color',
         'description',
         'sort_order',
+        'favourite',
+        'custom_icon',
+        'marker_style',
+        'marker_style_whole_verse',
+        'underline_style',
+        'underline_style_whole_verse',
+        'hide_style',
+        'hide_style_whole_verse',
         'is_deleted',
         'vector_clock',
     ];
 
     protected $casts = [
         'sort_order' => 'integer',
+        'favourite' => 'boolean',
+        'marker_style' => 'boolean',
+        'marker_style_whole_verse' => 'boolean',
+        'underline_style' => 'boolean',
+        'underline_style_whole_verse' => 'boolean',
+        'hide_style' => 'boolean',
+        'hide_style_whole_verse' => 'boolean',
         'is_deleted' => 'boolean',
         'vector_clock' => 'array',
     ];

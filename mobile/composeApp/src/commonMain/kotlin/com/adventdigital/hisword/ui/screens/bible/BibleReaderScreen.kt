@@ -107,6 +107,15 @@ class BibleReaderScreen(
                 when (dir) {
                     com.adventdigital.hisword.util.HardwareNavDirection.PREVIOUS -> viewModel.previousChapter()
                     com.adventdigital.hisword.util.HardwareNavDirection.NEXT -> viewModel.nextChapter()
+                    com.adventdigital.hisword.util.HardwareNavDirection.OPEN_SEARCH ->
+                        navigator.push(com.adventdigital.hisword.ui.screens.search.EngineSearchScreen(currentBookId = state.bookId))
+                    com.adventdigital.hisword.util.HardwareNavDirection.OPEN_GOTO ->
+                        navigator.push(GotoScreen(onNavigate = { b, c -> viewModel.navigateTo(b, c) }))
+                    com.adventdigital.hisword.util.HardwareNavDirection.OPEN_WORKSPACES ->
+                        navigator.push(com.adventdigital.hisword.ui.screens.study.WorkspaceScreen())
+                    com.adventdigital.hisword.util.HardwareNavDirection.TOGGLE_SPEAK -> {
+                        if (ttsPlayer.isSpeaking.value) ttsPlayer.pause() else ttsPlayer.resume()
+                    }
                 }
             }
         }

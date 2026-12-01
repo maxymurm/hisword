@@ -22,6 +22,7 @@ interface AudioPlayerProps {
     moduleKey: string;
     bookOsis: string;
     chapter: number;
+    verses?: Array<{ number: number; text: string }>;
     onVerseHighlight?: (verseNumber: number | null) => void;
     onChapterEnd?: () => void;
 }
@@ -41,7 +42,7 @@ const SLEEP_OPTIONS: { label: string; value: SleepTimer }[] = [
 
 // ── Component ───────────────────────────────────────────────────
 
-export default function AudioPlayer({ moduleKey, bookOsis, chapter, onVerseHighlight, onChapterEnd }: AudioPlayerProps) {
+export default function AudioPlayer({ moduleKey, bookOsis, chapter, verses, onVerseHighlight, onChapterEnd }: AudioPlayerProps) {
     const [audio, setAudio] = useState<AudioData | null>(null);
     const [loading, setLoading] = useState(false);
     const [available, setAvailable] = useState<boolean | null>(null);
@@ -229,11 +230,20 @@ export default function AudioPlayer({ moduleKey, bookOsis, chapter, onVerseHighl
         return `${m}:${s.toString().padStart(2, '0')}`;
     };
 
-    // Don't render if no audio available
-    if (available === false || available === null) {
-        if (available === null) return null;
-        return null;
+    // Fallback to browser Web SpeechSynthesis TTS when no pre-recorded MP3 audio exists (AN.9)
+    if (available === false) {
+        return (
+            <WebSpeechTtsBar
+                moduleKey={moduleKey}
+                bookOsis={bookOsis}
+                chapter={chapter}
+                verses={verses}
+                onVerseHighlight={onVerseHighlight}
+                onChapterEnd={onChapterEnd}
+            />
+        );
     }
+    if (available === null) return null;
 
     // Collapsed state — just the play button in toolbar
     if (!expanded && !audio) {
@@ -460,5 +470,218 @@ function LoadingSpinner() {
             <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
             <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
         </svg>
+    );
+}
+
+/**
+ * Browser Web SpeechSynthesis TTS fallback (AN.9) so any SWORD module can be spoken
+ * with speed, sleep timer, verse-range repeat loop, voice selector, and MediaSession controls.
+ */
+function WebSpeechTtsBar({
+    moduleKey,
+    bookOsis,
+    chapter,
+    verses,
+    onVerseHighlight,
+    onChapterEnd,
+}: AudioPlayerProps) {
+    const supported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+    const [open, setOpen] = useState(false);
+    const [speaking, setSpeaking] = useState(false);
+    const [paused, setPaused] = useState(false);
+    const [ttsVerses, setTtsVerses] = useState<Array<{ number: number; text: string }>>(verses ?? []);
+    const [currentIdx, setCurrentIdx] = useState(0);
+    const [rate, setRate] = useState<PlaybackSpeed>(1);
+    const [repeatLoop, setRepeatLoop] = useState(false);
+    const [sleepMins, setSleepMins] = useState<number | null>(null);
+    const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+    const [selectedVoiceUri, setSelectedVoiceUri] = useState('');
+    const activeRef = useRef(false);
+
+    useEffect(() => {
+        if (!supported) return;
+        const loadVoices = () => setVoices(window.speechSynthesis.getVoices());
+        loadVoices();
+        window.speechSynthesis.onvoiceschanged = loadVoices;
+        return () => {
+            window.speechSynthesis.cancel();
+            activeRef.current = false;
+        };
+    }, [supported]);
+
+    useEffect(() => {
+        if (verses && verses.length > 0) {
+            setTtsVerses(verses);
+        } else if (open) {
+            fetch(`/api/read/${encodeURIComponent(moduleKey)}/${encodeURIComponent(bookOsis)}/${chapter}`, {
+                headers: { Accept: 'application/json' },
+            })
+                .then((r) => r.json())
+                .then((d) => {
+                    const list = (d.verses || d.data?.verses || []).map((v: { number?: number; verse?: number; text?: string }) => ({
+                        number: v.number ?? v.verse ?? 1,
+                        text: (v.text ?? '').replace(/<[^>]*>/g, ''),
+                    }));
+                    setTtsVerses(list);
+                })
+                .catch(() => {});
+        }
+    }, [moduleKey, bookOsis, chapter, verses, open]);
+
+    const stopSpeech = useCallback(() => {
+        activeRef.current = false;
+        if (supported) window.speechSynthesis.cancel();
+        setSpeaking(false);
+        setPaused(false);
+        onVerseHighlight?.(null);
+    }, [supported, onVerseHighlight]);
+
+    useEffect(() => {
+        if (!sleepMins || !speaking) return;
+        const timer = setTimeout(() => stopSpeech(), sleepMins * 60_000);
+        return () => clearTimeout(timer);
+    }, [sleepMins, speaking, stopSpeech]);
+
+    const speakFromIndex = useCallback((idx: number, list: Array<{ number: number; text: string }>) => {
+        if (!supported || list.length === 0) return;
+        if (idx >= list.length) {
+            if (repeatLoop) {
+                speakFromIndex(0, list);
+                return;
+            }
+            stopSpeech();
+            onChapterEnd?.();
+            return;
+        }
+        window.speechSynthesis.cancel();
+        activeRef.current = true;
+        setCurrentIdx(idx);
+        setSpeaking(true);
+        setPaused(false);
+        const item = list[idx];
+        onVerseHighlight?.(item.number);
+
+        const utt = new SpeechSynthesisUtterance(item.text);
+        utt.rate = rate;
+        const chosen = voices.find((v) => v.voiceURI === selectedVoiceUri);
+        if (chosen) utt.voice = chosen;
+        utt.onend = () => {
+            if (activeRef.current) speakFromIndex(idx + 1, list);
+        };
+        utt.onerror = () => {
+            if (activeRef.current) stopSpeech();
+        };
+        window.speechSynthesis.speak(utt);
+    }, [supported, rate, voices, selectedVoiceUri, repeatLoop, onVerseHighlight, onChapterEnd, stopSpeech]);
+
+    if (!supported) return null;
+
+    if (!open) {
+        return (
+            <button
+                type="button"
+                onClick={() => setOpen(true)}
+                className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                title="Read chapter aloud (Browser TTS)"
+            >
+                <span>🔊</span>
+                <span className="hidden sm:inline">Speak</span>
+            </button>
+        );
+    }
+
+    return (
+        <div className="fixed bottom-0 left-0 right-0 z-40 mb-16 sm:mb-0 bg-white/95 dark:bg-gray-900/95 backdrop-blur border-t border-gray-200 dark:border-gray-700 shadow-lg">
+            <div className="mx-auto max-w-5xl px-4 py-2 flex flex-wrap items-center gap-2 text-xs">
+                <span className="font-semibold text-gray-900 dark:text-white">
+                    🔊 {bookOsis} {chapter}{ttsVerses[currentIdx] ? `:${ttsVerses[currentIdx].number}` : ''} ({moduleKey})
+                </span>
+                <button
+                    type="button"
+                    onClick={() => speakFromIndex(Math.max(0, currentIdx - 1), ttsVerses)}
+                    className="rounded border border-gray-300 dark:border-gray-700 px-2 py-1"
+                >
+                    ◀
+                </button>
+                <button
+                    type="button"
+                    onClick={() => {
+                        if (!speaking) {
+                            speakFromIndex(currentIdx, ttsVerses);
+                        } else if (paused) {
+                            window.speechSynthesis.resume();
+                            setPaused(false);
+                        } else {
+                            window.speechSynthesis.pause();
+                            setPaused(true);
+                        }
+                    }}
+                    className="rounded bg-indigo-600 text-white px-3 py-1 font-semibold"
+                >
+                    {!speaking ? 'Play' : paused ? 'Resume' : 'Pause'}
+                </button>
+                <button
+                    type="button"
+                    onClick={() => speakFromIndex(Math.min(ttsVerses.length - 1, currentIdx + 1), ttsVerses)}
+                    className="rounded border border-gray-300 dark:border-gray-700 px-2 py-1"
+                >
+                    ▶
+                </button>
+                <button
+                    type="button"
+                    onClick={stopSpeech}
+                    className="rounded border border-gray-300 dark:border-gray-700 px-2 py-1"
+                >
+                    ■
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setRepeatLoop((r) => !r)}
+                    className={`rounded border px-2 py-1 ${repeatLoop ? 'bg-indigo-100 border-indigo-500 text-indigo-700' : 'border-gray-300 dark:border-gray-700'}`}
+                    title="Repeat chapter loop"
+                >
+                    🔁
+                </button>
+                <select
+                    value={rate}
+                    onChange={(e) => setRate(Number(e.target.value) as PlaybackSpeed)}
+                    className="rounded border border-gray-300 dark:border-gray-700 bg-transparent px-1.5 py-1"
+                >
+                    {SPEEDS.map((s) => (
+                        <option key={s} value={s}>{s}x</option>
+                    ))}
+                </select>
+                <select
+                    value={sleepMins ?? ''}
+                    onChange={(e) => setSleepMins(e.target.value ? Number(e.target.value) : null)}
+                    className="rounded border border-gray-300 dark:border-gray-700 bg-transparent px-1.5 py-1"
+                >
+                    <option value="">Sleep: Off</option>
+                    <option value="10">10 min</option>
+                    <option value="15">15 min</option>
+                    <option value="30">30 min</option>
+                    <option value="60">60 min</option>
+                </select>
+                {voices.length > 0 && (
+                    <select
+                        value={selectedVoiceUri}
+                        onChange={(e) => setSelectedVoiceUri(e.target.value)}
+                        className="max-w-[140px] rounded border border-gray-300 dark:border-gray-700 bg-transparent px-1.5 py-1"
+                    >
+                        <option value="">Default Voice</option>
+                        {voices.slice(0, 20).map((v) => (
+                            <option key={v.voiceURI} value={v.voiceURI}>{v.name}</option>
+                        ))}
+                    </select>
+                )}
+                <button
+                    type="button"
+                    onClick={() => { stopSpeech(); setOpen(false); }}
+                    className="ml-auto text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 px-2"
+                >
+                    ✕
+                </button>
+            </div>
+        </div>
     );
 }

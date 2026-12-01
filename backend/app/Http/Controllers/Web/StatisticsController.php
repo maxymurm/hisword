@@ -3,6 +3,11 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Models\Bookmark;
+use App\Models\Highlight;
+use App\Models\History;
+use App\Models\Note;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -61,54 +66,127 @@ class StatisticsController extends Controller
 
     private function getReadingStats(Request $request): array
     {
-        if (!$request->user()) {
+        $user = $request->user();
+        if (!$user) {
             return ['logged_in' => false];
         }
 
-        // Sample reading stats – in production, this queries the history table
+        $entries = History::where('user_id', $user->id)
+            ->where('is_deleted', false)
+            ->orderByDesc('created_at')
+            ->get(['book_osis_id', 'chapter_number', 'duration_seconds', 'created_at']);
+
+        $chaptersRead = $entries->unique(fn ($e) => $e->book_osis_id . ':' . $e->chapter_number)->count();
+        $totalDurationMinutes = (int) round($entries->sum('duration_seconds') / 60);
+        if ($totalDurationMinutes === 0 && $entries->isNotEmpty()) {
+            $totalDurationMinutes = $entries->count() * 3;
+        }
+        $versesReadEstimate = $chaptersRead * 26;
+
+        // Favorite book
+        $favoriteBook = $entries
+            ->groupBy('book_osis_id')
+            ->map->count()
+            ->sortDesc()
+            ->keys()
+            ->first() ?? '—';
+
+        // Compute current & longest daily reading streaks
+        $distinctDates = $entries
+            ->map(fn ($e) => $e->created_at ? Carbon::parse($e->created_at)->toDateString() : null)
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values();
+
+        $longestStreak = 0;
+        $run = 0;
+        $prev = null;
+        foreach ($distinctDates as $dateStr) {
+            $d = Carbon::parse($dateStr);
+            if ($prev !== null && $prev->diffInDays($d) === 1) {
+                $run++;
+            } else {
+                $run = 1;
+            }
+            $longestStreak = max($longestStreak, $run);
+            $prev = $d;
+        }
+
+        $currentStreak = 0;
+        if ($distinctDates->isNotEmpty()) {
+            $desc = $distinctDates->reverse()->values();
+            $expected = Carbon::today();
+            foreach ($desc as $idx => $dateStr) {
+                $d = Carbon::parse($dateStr);
+                if ($d->isSameDay($expected)) {
+                    $currentStreak++;
+                    $expected = $expected->copy()->subDay();
+                } elseif ($idx === 0 && $d->isSameDay($expected->copy()->subDay())) {
+                    $currentStreak++;
+                    $expected = $d->copy()->subDay();
+                } else {
+                    break;
+                }
+            }
+        }
+
+        // Monthly breakdown for current year
+        $year = now()->year;
+        $monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        $countsByMonth = array_fill(1, 12, 0);
+        foreach ($entries as $entry) {
+            if ($entry->created_at) {
+                $dt = Carbon::parse($entry->created_at);
+                if ($dt->year === $year) {
+                    $countsByMonth[$dt->month]++;
+                }
+            }
+        }
+        $monthlyReading = [];
+        foreach ($monthNames as $idx => $label) {
+            $monthlyReading[] = [
+                'month' => $label,
+                'chapters' => $countsByMonth[$idx + 1],
+            ];
+        }
+
         return [
             'logged_in' => true,
-            'chapters_read' => 342,
-            'verses_read' => 8750,
-            'total_reading_time_minutes' => 1230,
-            'current_streak' => 12,
-            'longest_streak' => 45,
-            'favorite_book' => 'Psalms',
-            'monthly_reading' => [
-                ['month' => 'Jan', 'chapters' => 42],
-                ['month' => 'Feb', 'chapters' => 38],
-                ['month' => 'Mar', 'chapters' => 55],
-                ['month' => 'Apr', 'chapters' => 31],
-                ['month' => 'May', 'chapters' => 48],
-                ['month' => 'Jun', 'chapters' => 25],
-                ['month' => 'Jul', 'chapters' => 39],
-                ['month' => 'Aug', 'chapters' => 44],
-                ['month' => 'Sep', 'chapters' => 20],
-                ['month' => 'Oct', 'chapters' => 0],
-                ['month' => 'Nov', 'chapters' => 0],
-                ['month' => 'Dec', 'chapters' => 0],
-            ],
+            'chapters_read' => $chaptersRead,
+            'verses_read' => $versesReadEstimate,
+            'total_reading_time_minutes' => $totalDurationMinutes,
+            'current_streak' => $currentStreak,
+            'longest_streak' => $longestStreak,
+            'favorite_book' => $favoriteBook,
+            'monthly_reading' => $monthlyReading,
         ];
     }
 
     private function getAnnotationStats(Request $request): array
     {
-        if (!$request->user()) {
+        $user = $request->user();
+        if (!$user) {
             return ['logged_in' => false];
         }
 
+        $totalBookmarks = Bookmark::where('user_id', $user->id)->where('is_deleted', false)->count();
+        $totalNotes = Note::where('user_id', $user->id)->where('is_deleted', false)->count();
+        $highlights = Highlight::where('user_id', $user->id)->where('is_deleted', false)->get(['color']);
+
+        $colorCounts = $highlights
+            ->groupBy(fn ($h) => is_object($h->color) ? $h->color->value : (string) $h->color)
+            ->map(fn ($group, $color) => ['color' => $color, 'count' => $group->count()])
+            ->sortByDesc('count')
+            ->values()
+            ->all();
+
         return [
             'logged_in' => true,
-            'total_bookmarks' => 47,
-            'total_notes' => 23,
-            'total_highlights' => 156,
-            'highlight_colors' => [
-                ['color' => 'yellow', 'count' => 68],
-                ['color' => 'green', 'count' => 42],
-                ['color' => 'blue', 'count' => 28],
-                ['color' => 'pink', 'count' => 12],
-                ['color' => 'purple', 'count' => 6],
-            ],
+            'total_bookmarks' => $totalBookmarks,
+            'total_notes' => $totalNotes,
+            'total_highlights' => $highlights->count(),
+            'highlight_colors' => $colorCounts,
         ];
     }
 }

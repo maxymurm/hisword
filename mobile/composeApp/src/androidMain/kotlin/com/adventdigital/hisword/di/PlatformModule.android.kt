@@ -48,5 +48,7 @@ actual val platformModule = module {
     single { NetworkMonitor(androidContext()) }
     single { VotdWidgetManager(androidContext()) }
     single { CrashReporter(androidContext()) }
+    single { com.adventdigital.hisword.util.CrashDiagnosticsManager(androidContext()) }
+    single { com.adventdigital.hisword.util.PlatformDiscreteModeBridge(androidContext()) }
     single { com.adventdigital.hisword.util.DailyReminderScheduler(androidContext()) }
 }

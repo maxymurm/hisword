@@ -58,6 +58,8 @@ Route::get('/search/query', [SearchController::class, 'query'])->name('search.qu
 
 // ── Word Study ──────────────────────────────────────────────────
 Route::get('/word-study', [WordStudyController::class, 'show'])->name('word-study');
+Route::get('/memorize', fn () => Inertia::render('Memorize'))->name('memorize');
+Route::get('/my-documents', fn () => Inertia::render('MyDocuments'))->middleware('auth')->name('my-documents');
 
 // ── Cross References & Parallel Passages ────────────────────────
 Route::get('/cross-references', [WebCrossRefController::class, 'index'])->name('cross-references');

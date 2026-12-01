@@ -160,10 +160,47 @@ Route::prefix('v1')->group(function () {
         Route::post('settings/reset', [\App\Http\Controllers\Api\V1\UserPreferenceController::class, 'reset']);
         Route::get('settings/diff', [\App\Http\Controllers\Api\V1\UserPreferenceController::class, 'diff']);
 
-        // Data Export/Import
+        // Data Export/Import (JSON + 18-column CSV)
         Route::post('export', [\App\Http\Controllers\Api\V1\DataExportController::class, 'export']);
+        Route::post('export/csv', [\App\Http\Controllers\Api\V1\DataExportController::class, 'exportCsv']);
         Route::post('import', [\App\Http\Controllers\Api\V1\DataExportController::class, 'import']);
+        Route::post('import/csv', [\App\Http\Controllers\Api\V1\DataExportController::class, 'importCsv']);
         Route::post('import/preview', [\App\Http\Controllers\Api\V1\DataExportController::class, 'importPreview']);
+
+        // Generic Bookmarks (Commentaries, GenBooks, Dictionaries, ePubs — AN.4)
+        Route::get('generic-bookmarks', [\App\Http\Controllers\Api\V1\GenericBookmarkController::class, 'index']);
+        Route::post('generic-bookmarks', [\App\Http\Controllers\Api\V1\GenericBookmarkController::class, 'store']);
+        Route::put('generic-bookmarks/{id}', [\App\Http\Controllers\Api\V1\GenericBookmarkController::class, 'update']);
+        Route::delete('generic-bookmarks/{id}', [\App\Http\Controllers\Api\V1\GenericBookmarkController::class, 'destroy']);
+
+        // Unlimited Named Workspaces & Multi-Window Layouts (AN.5)
+        Route::get('workspaces', [\App\Http\Controllers\Api\V1\WorkspaceController::class, 'index']);
+        Route::post('workspaces', [\App\Http\Controllers\Api\V1\WorkspaceController::class, 'store']);
+        Route::put('workspaces/reorder', [\App\Http\Controllers\Api\V1\WorkspaceController::class, 'reorder']);
+        Route::put('workspaces/{id}', [\App\Http\Controllers\Api\V1\WorkspaceController::class, 'update']);
+        Route::post('workspaces/{id}/clone', [\App\Http\Controllers\Api\V1\WorkspaceController::class, 'clone']);
+        Route::delete('workspaces/{id}', [\App\Http\Controllers\Api\V1\WorkspaceController::class, 'destroy']);
+
+        // Label-Backed Interleaved StudyPads (AN.7)
+        Route::get('studypads/search', [\App\Http\Controllers\Api\V1\StudyPadEntryController::class, 'search']);
+        Route::get('studypads/{tagId}/entries', [\App\Http\Controllers\Api\V1\StudyPadEntryController::class, 'index']);
+        Route::post('studypads/{tagId}/entries', [\App\Http\Controllers\Api\V1\StudyPadEntryController::class, 'store']);
+        Route::put('studypads/{tagId}/reorder', [\App\Http\Controllers\Api\V1\StudyPadEntryController::class, 'reorder']);
+        Route::put('studypads/entries/{entryId}', [\App\Http\Controllers\Api\V1\StudyPadEntryController::class, 'update']);
+        Route::delete('studypads/entries/{entryId}', [\App\Http\Controllers\Api\V1\StudyPadEntryController::class, 'destroy']);
+
+        // MyDocuments — User Custom Books/Pages (AN.15)
+        Route::get('my-documents', [\App\Http\Controllers\Api\V1\UserDocumentController::class, 'index']);
+        Route::post('my-documents', [\App\Http\Controllers\Api\V1\UserDocumentController::class, 'store']);
+        Route::put('my-documents/{id}', [\App\Http\Controllers\Api\V1\UserDocumentController::class, 'update']);
+        Route::delete('my-documents/{id}', [\App\Http\Controllers\Api\V1\UserDocumentController::class, 'destroy']);
+
+        // Optional BYO-Key AI Study Prompts & Offline Cache (AN.15)
+        Route::get('ai-study/prompts', [\App\Http\Controllers\Api\V1\AiStudyController::class, 'prompts']);
+        Route::post('ai-study/prompts', [\App\Http\Controllers\Api\V1\AiStudyController::class, 'storePrompt']);
+        Route::delete('ai-study/prompts/{id}', [\App\Http\Controllers\Api\V1\AiStudyController::class, 'destroyPrompt']);
+        Route::get('ai-study/cache', [\App\Http\Controllers\Api\V1\AiStudyController::class, 'cacheIndex']);
+        Route::post('ai-study/cache', [\App\Http\Controllers\Api\V1\AiStudyController::class, 'storeCache']);
 
         // Devotionals (SWORD + Editorial CMS)
         Route::get('devotionals/editorial', [\App\Http\Controllers\Api\V1\EditorialDevotionalController::class, 'index']);

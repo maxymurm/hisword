@@ -28,13 +28,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.adventdigital.hisword.data.andbible.AndBibleStore
 import com.adventdigital.hisword.data.repository.SwordBibleReader
 import com.adventdigital.hisword.data.sword.SwordManager
 import com.adventdigital.hisword.util.Ari
+import com.adventdigital.hisword.util.PlatformShareManager
+import com.russhwolf.settings.Settings
+import org.koin.compose.koinInject
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
-data class CompareScreenData(val ari: Int)
+data class CompareScreenData(val ari: Int, val verseCount: Int = 1)
 
 data class OfflineVerseComparison(
     val moduleKey: String,
@@ -53,11 +57,29 @@ class CompareScreen(private val data: CompareScreenData) : Screen {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val settings: Settings = koinInject()
+        val shareManager: PlatformShareManager = koinInject()
+        val workspaces by AndBibleStore.workspaces.collectAsState()
+        val activeWs = workspaces.find { it.id == AndBibleStore.activeWorkspaceId.value } ?: workspaces.firstOrNull()
+        val hiddenModules = activeWs?.hiddenCompareModules?.toSet() ?: emptySet()
+
         val screenModel = rememberScreenModel { CompareScreenModel(data.ari) }
         val state by screenModel.state.collectAsState()
         val (bookId, chapter, verse) = Ari.decode(data.ari)
         val bookName = BibleReaderViewModel.getBookName(bookId)
         var highlightDiffs by remember { mutableStateOf(true) }
+
+        val visibleComparisons = state.comparisons.filterNot { it.moduleKey in hiddenModules }
+
+        fun toggleHideModule(modKey: String) {
+            val ws = activeWs ?: return
+            val next = if (modKey in ws.hiddenCompareModules) {
+                ws.hiddenCompareModules - modKey
+            } else {
+                ws.hiddenCompareModules + modKey
+            }
+            AndBibleStore.updateWorkspace(settings, ws.copy(hiddenCompareModules = next))
+        }
 
         Scaffold(
             topBar = {
@@ -67,6 +89,20 @@ class CompareScreen(private val data: CompareScreenData) : Screen {
                         TextButton(onClick = { navigator.pop() }) { Text("Back") }
                     },
                     actions = {
+                        if (hiddenModules.isNotEmpty()) {
+                            TextButton(onClick = {
+                                activeWs?.let { AndBibleStore.updateWorkspace(settings, it.copy(hiddenCompareModules = emptyList())) }
+                            }) { Text("Show All (${hiddenModules.size})") }
+                        }
+                        TextButton(onClick = {
+                            val html = buildString {
+                                appendLine("<h2>$bookName $chapter:$verse</h2>")
+                                visibleComparisons.forEach { c ->
+                                    appendLine("<p><strong>${c.moduleKey}</strong>: ${c.text}</p>")
+                                }
+                            }
+                            shareManager.shareText(html, "Compare $bookName $chapter:$verse")
+                        }) { Text("Share") }
                         TextButton(onClick = { highlightDiffs = !highlightDiffs }) {
                             Text(if (highlightDiffs) "Diff: On" else "Diff: Off")
                         }
@@ -86,21 +122,21 @@ class CompareScreen(private val data: CompareScreenData) : Screen {
                         CircularProgressIndicator()
                     }
                 }
-                state.comparisons.isEmpty() -> {
+                visibleComparisons.isEmpty() -> {
                     Box(
                         modifier = Modifier.fillMaxSize().padding(padding),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            "No installed SWORD Bible modules contain this verse.",
+                            "No visible SWORD Bible modules contain this verse.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
                 else -> {
-                    val baseWords = remember(state.comparisons) {
-                        state.comparisons.firstOrNull()?.text
+                    val baseWords = remember(visibleComparisons) {
+                        visibleComparisons.firstOrNull()?.text
                             ?.lowercase()
                             ?.split(Regex("[^\\p{L}\\p{N}]+"))
                             ?.filter { it.isNotBlank() }
@@ -112,8 +148,8 @@ class CompareScreen(private val data: CompareScreenData) : Screen {
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(state.comparisons, key = { it.moduleKey }) { comparison ->
-                            val isBase = comparison.moduleKey == state.comparisons.firstOrNull()?.moduleKey
+                        items(visibleComparisons, key = { it.moduleKey }) { comparison ->
+                            val isBase = comparison.moduleKey == visibleComparisons.firstOrNull()?.moduleKey
                             val renderedText: AnnotatedString = remember(comparison.text, highlightDiffs, isBase, baseWords) {
                                 buildAnnotatedString {
                                     if (!highlightDiffs || isBase || baseWords.isEmpty()) {
@@ -136,6 +172,7 @@ class CompareScreen(private val data: CompareScreenData) : Screen {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
+                                        settings.putString("last_module_key", comparison.moduleKey)
                                         navigator.push(BibleReaderScreen(initialAri = data.ari))
                                     },
                             ) {

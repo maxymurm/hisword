@@ -25,18 +25,34 @@ data class SwordRepoSource(
     val host: String,
     val directory: String,
     val isBuiltIn: Boolean = false,
-)
+    val isBeta: Boolean = false,
+) {
+    fun buildZipUrl(moduleKey: String): String {
+        val scheme = protocol.lowercase()
+        val cleanHost = host.trim().trimEnd('/')
+        val cleanDir = "/" + directory.trim().trim('/') + "/"
+        return "$scheme://$cleanHost$cleanDir$moduleKey.zip"
+    }
+}
 
 object SwordRepoSourceRegistry {
     const val SETTINGS_KEY = "sword_custom_repo_sources"
     private val json = Json { ignoreUnknownKeys = true }
 
+    /**
+     * All 10 AndBible / CrossWire built-in SWORD HTTPS repositories in priority order (AN.2).
+     */
     val builtInSources = listOf(
-        SwordRepoSource("crosswire", "CrossWire Main", "HTTPS", "www.crosswire.org", "/ftpmirror/pub/sword/packages/rawzip", true),
-        SwordRepoSource("crosswire_beta", "CrossWire Beta", "HTTPS", "www.crosswire.org", "/ftpmirror/pub/sword/betapackages/rawzip", true),
+        SwordRepoSource("andbible", "AndBible Repository", "HTTPS", "andbible.github.io", "/data/andbible/packages", true),
+        SwordRepoSource("crosswire", "CrossWire Bible Society", "HTTPS", "www.crosswire.org", "/ftpmirror/pub/sword/packages/rawzip", true),
         SwordRepoSource("ebible", "eBible.org", "HTTPS", "ebible.org", "/sword/zip", true),
-        SwordRepoSource("xiphos", "Xiphos Repository", "HTTPS", "ftp.xiphos.org", "/sword/zip", true),
-        SwordRepoSource("ibt", "IBT (Institute for Bible Translation)", "HTTP", "ibt.org.ru", "/pub/sword/packages/rawzip", true),
+        SwordRepoSource("lockman", "Lockman (CrossWire)", "HTTPS", "www.crosswire.org", "/ftpmirror/pub/sword/lockmanpackages/rawzip", true),
+        SwordRepoSource("wycliffe", "Wycliffe (CrossWire)", "HTTPS", "www.crosswire.org", "/ftpmirror/pub/sword/wycliffepackages/rawzip", true),
+        SwordRepoSource("andbible_extra", "AndBible Extra", "HTTPS", "andbible.github.io", "/andbible-extra/packages", true),
+        SwordRepoSource("ibt", "IBT (Institute for Bible Translation)", "HTTPS", "ibtrussia.org", "/ftpmirror/pub/modsword/packages/rawzip", true),
+        SwordRepoSource("stepbible", "STEP Bible (Tyndale)", "HTTPS", "public.modules.stepbible.org", "/sword/packages", true),
+        SwordRepoSource("crosswire_beta", "CrossWire Beta", "HTTPS", "www.crosswire.org", "/ftpmirror/pub/sword/betapackages/rawzip", true, isBeta = true),
+        SwordRepoSource("andbible_beta", "AndBible Beta", "HTTPS", "andbible.github.io", "/data/andbible/beta/packages", true, isBeta = true),
     )
 
     fun loadAll(settings: Settings): List<SwordRepoSource> {
@@ -45,22 +61,30 @@ object SwordRepoSourceRegistry {
         return builtInSources + custom
     }
 
-    fun addCustom(settings: Settings, source: SwordRepoSource): List<SwordRepoSource> {
-        val existing = loadAll(settings).filter { !it.isBuiltIn }
+    fun addOrUpdateCustom(settings: Settings, source: SwordRepoSource): List<SwordRepoSource> {
+        val existing = loadAll(settings).filter { !it.isBuiltIn && it.id != source.id }
         val updated = existing + source
         settings.putString(SETTINGS_KEY, json.encodeToString(updated))
         return builtInSources + updated
     }
+
+    fun addCustom(settings: Settings, source: SwordRepoSource): List<SwordRepoSource> =
+        addOrUpdateCustom(settings, source)
 
     fun removeCustom(settings: Settings, id: String): List<SwordRepoSource> {
         val updated = loadAll(settings).filter { !it.isBuiltIn && it.id != id }
         settings.putString(SETTINGS_KEY, json.encodeToString(updated))
         return builtInSources + updated
     }
+
+    fun isValidHost(host: String): Boolean {
+        val trimmed = host.trim()
+        return trimmed.isNotBlank() && trimmed.contains('.') && !trimmed.contains(' ') && !trimmed.contains("://")
+    }
 }
 
 /**
- * Custom SWORD Repository Source Manager Screen (PS.11).
+ * Custom SWORD Repository Source Manager Screen (PS.11 + AN.2).
  */
 class ModuleSourceScreen : Screen {
 
@@ -70,12 +94,13 @@ class ModuleSourceScreen : Screen {
         val navigator = LocalNavigator.currentOrThrow
         val settings: Settings = koinInject()
         var sources by remember { mutableStateOf(SwordRepoSourceRegistry.loadAll(settings)) }
+        var editingSource by remember { mutableStateOf<SwordRepoSource?>(null) }
         var showAddDialog by remember { mutableStateOf(false) }
 
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("SWORD Repository Sources") },
+                    title = { Text("SWORD Repository Sources (${sources.size})") },
                     navigationIcon = {
                         TextButton(onClick = { navigator.pop() }) { Text("\u2190") }
                     },
@@ -85,7 +110,10 @@ class ModuleSourceScreen : Screen {
                 )
             },
             floatingActionButton = {
-                ExtendedFloatingActionButton(onClick = { showAddDialog = true }) {
+                ExtendedFloatingActionButton(onClick = {
+                    editingSource = null
+                    showAddDialog = true
+                }) {
                     Text("+ Add Source")
                 }
             },
@@ -108,13 +136,25 @@ class ModuleSourceScreen : Screen {
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                if (src.isBuiltIn) {
-                                    Text("Built-in repository", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                }
+                                Text(
+                                    when {
+                                        src.isBeta -> "Built-in beta repository"
+                                        src.isBuiltIn -> "Built-in repository"
+                                        else -> "Custom user repository"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
                             }
                             if (!src.isBuiltIn) {
-                                TextButton(onClick = { sources = SwordRepoSourceRegistry.removeCustom(settings, src.id) }) {
-                                    Text("Remove", color = MaterialTheme.colorScheme.error)
+                                Row {
+                                    TextButton(onClick = {
+                                        editingSource = src
+                                        showAddDialog = true
+                                    }) { Text("Edit") }
+                                    TextButton(onClick = { sources = SwordRepoSourceRegistry.removeCustom(settings, src.id) }) {
+                                        Text("Remove", color = MaterialTheme.colorScheme.error)
+                                    }
                                 }
                             }
                         }
@@ -124,14 +164,16 @@ class ModuleSourceScreen : Screen {
         }
 
         if (showAddDialog) {
-            var caption by remember { mutableStateOf("") }
-            var protocol by remember { mutableStateOf("HTTPS") }
-            var host by remember { mutableStateOf("") }
-            var dir by remember { mutableStateOf("/sword/zip") }
+            val existing = editingSource
+            var caption by remember(existing) { mutableStateOf(existing?.caption ?: "") }
+            var protocol by remember(existing) { mutableStateOf(existing?.protocol ?: "HTTPS") }
+            var host by remember(existing) { mutableStateOf(existing?.host ?: "") }
+            var dir by remember(existing) { mutableStateOf(existing?.directory ?: "/sword/zip") }
+            val hostValid = SwordRepoSourceRegistry.isValidHost(host)
 
             AlertDialog(
                 onDismissRequest = { showAddDialog = false },
-                title = { Text("Add Custom SWORD Source") },
+                title = { Text(if (existing == null) "Add Custom SWORD Source" else "Edit SWORD Source") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(value = caption, onValueChange = { caption = it }, label = { Text("Name") }, singleLine = true)
@@ -140,26 +182,32 @@ class ModuleSourceScreen : Screen {
                                 FilterChip(selected = protocol == proto, onClick = { protocol = proto }, label = { Text(proto) })
                             }
                         }
-                        OutlinedTextField(value = host, onValueChange = { host = it }, label = { Text("Server Host") }, singleLine = true)
-                        OutlinedTextField(value = dir, onValueChange = { dir = it }, label = { Text("Directory Path") }, singleLine = true)
+                        OutlinedTextField(
+                            value = host,
+                            onValueChange = { host = it.removePrefix("https://").removePrefix("http://") },
+                            label = { Text("Server Host (e.g. ebible.org)") },
+                            isError = host.isNotBlank() && !hostValid,
+                            singleLine = true,
+                        )
+                        OutlinedTextField(value = dir, onValueChange = { dir = it }, label = { Text("Packages Directory Path") }, singleLine = true)
                     }
                 },
                 confirmButton = {
                     Button(
-                        enabled = caption.isNotBlank() && host.isNotBlank(),
+                        enabled = caption.isNotBlank() && hostValid,
                         onClick = {
                             val newSource = SwordRepoSource(
-                                id = "custom_${caption.hashCode()}_${host.hashCode()}",
+                                id = existing?.id ?: "custom_${caption.hashCode()}_${host.hashCode()}",
                                 caption = caption.trim(),
                                 protocol = protocol,
                                 host = host.trim(),
                                 directory = dir.trim().ifBlank { "/" },
                                 isBuiltIn = false,
                             )
-                            sources = SwordRepoSourceRegistry.addCustom(settings, newSource)
+                            sources = SwordRepoSourceRegistry.addOrUpdateCustom(settings, newSource)
                             showAddDialog = false
                         },
-                    ) { Text("Add") }
+                    ) { Text(if (existing == null) "Add" else "Save") }
                 },
                 dismissButton = {
                     TextButton(onClick = { showAddDialog = false }) { Text("Cancel") }

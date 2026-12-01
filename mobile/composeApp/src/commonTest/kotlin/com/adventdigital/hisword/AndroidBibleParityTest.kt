@@ -135,7 +135,7 @@ class AndroidBibleParityTest {
 
         // Dry-run preview detects 1 duplicate when importing back into same repo
         val preview = service.previewBackupJson(backupJson)
-        assertEquals(2, preview.formatVersion)
+        assertEquals(3, preview.formatVersion)
         assertEquals(1, preview.markerCount)
         assertEquals(1, preview.labelCount)
         assertEquals(1, preview.duplicateMarkerCount)

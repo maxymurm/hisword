@@ -27,13 +27,23 @@ class DataExportController extends BaseApiController
     protected array $entityMap = [
         'bookmarks' => Bookmark::class,
         'bookmark_folders' => BookmarkFolder::class,
+        'generic_bookmarks' => \App\Models\GenericBookmark::class,
         'highlights' => Highlight::class,
         'notes' => Note::class,
         'pins' => Pin::class,
         'tags' => Tag::class,
+        'workspaces' => \App\Models\Workspace::class,
+        'study_pad_entries' => \App\Models\StudyPadEntry::class,
+        'user_documents' => \App\Models\UserDocument::class,
         'history' => History::class,
         'settings' => UserPreference::class,
         'reading_plan_progress' => ReadingPlanProgress::class,
+    ];
+
+    public const CSV_COLUMNS = [
+        'osisRef', 'bibleRef', 'document', 'book', 'chapterStart', 'verseStart',
+        'chapterEnd', 'verseEnd', 'id', 'ordinalStart', 'ordinalEnd', 'createdAt',
+        'lastUpdatedOn', 'startOffset', 'endOffset', 'labels', 'notes', 'customIcon',
     ];
 
     /**
@@ -287,6 +297,160 @@ class DataExportController extends BaseApiController
             'results' => $results,
             'conflict_strategy' => $strategy,
         ], 'Import completed');
+    }
+
+    /**
+     * POST /export/csv — Export bookmarks as 18-column semicolon-delimited CSV (AndBible BookmarkCsvUtils parity).
+     */
+    public function exportCsv(Request $request): JsonResponse
+    {
+        $requested = $request->input('columns');
+        $columns = is_array($requested) && count($requested) > 0
+            ? array_values(array_intersect($requested, self::CSV_COLUMNS))
+            : self::CSV_COLUMNS;
+
+        $bookmarks = Bookmark::where('user_id', $request->user()->id)
+            ->where('is_deleted', false)
+            ->with('tags')
+            ->orderBy('book_osis_id')
+            ->orderBy('chapter_number')
+            ->orderBy('verse_start')
+            ->get();
+
+        $escape = function (?string $v): string {
+            $s = (string) ($v ?? '');
+            if (str_contains($s, ';') || str_contains($s, '"') || str_contains($s, "\n")) {
+                return '"' . str_replace('"', '""', $s) . '"';
+            }
+            return $s;
+        };
+
+        $lines = [implode(';', $columns)];
+        foreach ($bookmarks as $bm) {
+            $vEnd = $bm->verse_end ?: $bm->verse_start;
+            $osis = "{$bm->book_osis_id}.{$bm->chapter_number}.{$bm->verse_start}" . ($vEnd > $bm->verse_start ? "-{$bm->book_osis_id}.{$bm->chapter_number}.{$vEnd}" : '');
+            $ref = "{$bm->book_osis_id} {$bm->chapter_number}:{$bm->verse_start}" . ($vEnd > $bm->verse_start ? "-{$vEnd}" : '');
+            $labels = $bm->tags->pluck('name')->implode(', ');
+            $rowMap = [
+                'osisRef' => $osis,
+                'bibleRef' => $ref,
+                'document' => $bm->module_key ?? 'KJV',
+                'book' => $bm->book_osis_id,
+                'chapterStart' => (string) $bm->chapter_number,
+                'verseStart' => (string) $bm->verse_start,
+                'chapterEnd' => (string) $bm->chapter_number,
+                'verseEnd' => (string) $vEnd,
+                'id' => (string) $bm->id,
+                'ordinalStart' => '0',
+                'ordinalEnd' => '0',
+                'createdAt' => optional($bm->created_at)->toIso8601String() ?? '',
+                'lastUpdatedOn' => optional($bm->updated_at)->toIso8601String() ?? '',
+                'startOffset' => '',
+                'endOffset' => '',
+                'labels' => $labels,
+                'notes' => (string) ($bm->description ?? ''),
+                'customIcon' => (string) ($bm->custom_icon ?? ''),
+            ];
+            $lines[] = implode(';', array_map(fn ($c) => $escape($rowMap[$c] ?? ''), $columns));
+        }
+
+        return $this->success([
+            'columns' => $columns,
+            'count' => $bookmarks->count(),
+            'csv' => implode("\n", $lines),
+        ], 'Bookmark CSV generated');
+    }
+
+    /**
+     * POST /import/csv — Import bookmarks from semicolon-delimited CSV, auto-creating missing labels.
+     */
+    public function importCsv(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'csv' => ['required', 'string'],
+        ]);
+
+        $user = $request->user();
+        $lines = preg_split("/\r\n|\n|\r/", trim($validated['csv']));
+        if (!$lines || count($lines) < 2) {
+            return $this->error('CSV must contain a header row and at least one data row', 422);
+        }
+
+        $headers = str_getcsv(array_shift($lines), ';');
+        $created = 0;
+        $labelsCreated = 0;
+        $errors = 0;
+
+        foreach ($lines as $line) {
+            if (trim($line) === '') {
+                continue;
+            }
+            $values = str_getcsv($line, ';');
+            $row = [];
+            foreach ($headers as $idx => $h) {
+                $row[trim($h)] = $values[$idx] ?? '';
+            }
+
+            $book = trim((string) ($row['book'] ?? ''));
+            $chapter = (int) ($row['chapterStart'] ?? 0);
+            $verseStart = (int) ($row['verseStart'] ?? 0);
+            $verseEnd = (int) ($row['verseEnd'] ?? $verseStart);
+
+            if ($book === '' && !empty($row['osisRef'])) {
+                $parts = explode('.', explode('-', $row['osisRef'])[0]);
+                $book = $parts[0] ?? '';
+                $chapter = (int) ($parts[1] ?? 1);
+                $verseStart = (int) ($parts[2] ?? 1);
+                $verseEnd = $verseStart;
+            }
+
+            if ($book === '' || $chapter < 1 || $verseStart < 1) {
+                $errors++;
+                continue;
+            }
+
+            $bm = Bookmark::create([
+                'user_id' => $user->id,
+                'book_osis_id' => $book,
+                'chapter_number' => $chapter,
+                'verse_start' => $verseStart,
+                'verse_end' => max($verseStart, $verseEnd),
+                'module_key' => $row['document'] ?: 'KJV',
+                'label' => $row['bibleRef'] ?: "{$book} {$chapter}:{$verseStart}",
+                'description' => $row['notes'] ?? '',
+                'custom_icon' => $row['customIcon'] ?: null,
+            ]);
+            $created++;
+
+            if (!empty($row['labels'])) {
+                $tagNames = array_filter(array_map('trim', explode(',', $row['labels'])));
+                $tagIds = [];
+                foreach ($tagNames as $tagName) {
+                    $tag = Tag::where('user_id', $user->id)
+                        ->where('name', $tagName)
+                        ->where('is_deleted', false)
+                        ->first();
+                    if (!$tag) {
+                        $tag = Tag::create([
+                            'user_id' => $user->id,
+                            'name' => $tagName,
+                            'color' => '#6366f1',
+                        ]);
+                        $labelsCreated++;
+                    }
+                    $tagIds[] = $tag->id;
+                }
+                if ($tagIds) {
+                    $bm->tags()->syncWithoutDetaching($tagIds);
+                }
+            }
+        }
+
+        return $this->success([
+            'created' => $created,
+            'labels_created' => $labelsCreated,
+            'errors' => $errors,
+        ], 'Bookmark CSV imported');
     }
 
     /**

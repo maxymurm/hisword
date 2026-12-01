@@ -27,23 +27,39 @@ class LabelController extends BaseApiController
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'name'             => ['required_without:title', 'string', 'max:100'],
-            'title'            => ['required_without:name', 'string', 'max:100'],
-            'color'            => ['nullable', 'string', 'max:32'],
-            'background_color' => ['nullable'],
-            'description'      => ['nullable', 'string', 'max:500'],
-            'sort_order'       => ['sometimes', 'integer'],
+            'name'                       => ['required_without:title', 'string', 'max:100'],
+            'title'                      => ['required_without:name', 'string', 'max:100'],
+            'color'                      => ['nullable', 'string', 'max:32'],
+            'background_color'           => ['nullable'],
+            'description'                => ['nullable', 'string', 'max:500'],
+            'sort_order'                 => ['sometimes', 'integer'],
+            'favourite'                  => ['sometimes', 'boolean'],
+            'custom_icon'                => ['sometimes', 'nullable', 'string', 'max:64'],
+            'marker_style'               => ['sometimes', 'boolean'],
+            'marker_style_whole_verse'   => ['sometimes', 'boolean'],
+            'underline_style'            => ['sometimes', 'boolean'],
+            'underline_style_whole_verse'=> ['sometimes', 'boolean'],
+            'hide_style'                 => ['sometimes', 'boolean'],
+            'hide_style_whole_verse'     => ['sometimes', 'boolean'],
         ]);
 
         $name = $validated['name'] ?? $validated['title'];
         $color = $validated['color'] ?? (isset($validated['background_color']) ? (string) $validated['background_color'] : '#6366f1');
 
         $tag = Tag::create([
-            'user_id'     => $request->user()->id,
-            'name'        => $name,
-            'color'       => $color,
-            'description' => $validated['description'] ?? null,
-            'sort_order'  => $validated['sort_order'] ?? 0,
+            'user_id'                     => $request->user()->id,
+            'name'                        => $name,
+            'color'                       => $color,
+            'description'                 => $validated['description'] ?? null,
+            'sort_order'                  => $validated['sort_order'] ?? 0,
+            'favourite'                   => $validated['favourite'] ?? false,
+            'custom_icon'                 => $validated['custom_icon'] ?? null,
+            'marker_style'                => $validated['marker_style'] ?? false,
+            'marker_style_whole_verse'    => $validated['marker_style_whole_verse'] ?? false,
+            'underline_style'             => $validated['underline_style'] ?? false,
+            'underline_style_whole_verse' => $validated['underline_style_whole_verse'] ?? false,
+            'hide_style'                  => $validated['hide_style'] ?? false,
+            'hide_style_whole_verse'      => $validated['hide_style_whole_verse'] ?? false,
         ]);
 
         app(\App\Services\SyncService::class)->recordCrudEvent(
@@ -74,11 +90,20 @@ class LabelController extends BaseApiController
         }
 
         $validated = $request->validate([
-            'name'             => ['sometimes', 'string', 'max:100'],
-            'title'            => ['sometimes', 'string', 'max:100'],
-            'color'            => ['sometimes', 'nullable', 'string', 'max:32'],
-            'background_color' => ['sometimes', 'nullable'],
-            'description'      => ['sometimes', 'nullable', 'string', 'max:500'],
+            'name'                       => ['sometimes', 'string', 'max:100'],
+            'title'                      => ['sometimes', 'string', 'max:100'],
+            'color'                      => ['sometimes', 'nullable', 'string', 'max:32'],
+            'background_color'           => ['sometimes', 'nullable'],
+            'description'                => ['sometimes', 'nullable', 'string', 'max:500'],
+            'sort_order'                 => ['sometimes', 'integer'],
+            'favourite'                  => ['sometimes', 'boolean'],
+            'custom_icon'                => ['sometimes', 'nullable', 'string', 'max:64'],
+            'marker_style'               => ['sometimes', 'boolean'],
+            'marker_style_whole_verse'   => ['sometimes', 'boolean'],
+            'underline_style'            => ['sometimes', 'boolean'],
+            'underline_style_whole_verse'=> ['sometimes', 'boolean'],
+            'hide_style'                 => ['sometimes', 'boolean'],
+            'hide_style_whole_verse'     => ['sometimes', 'boolean'],
         ]);
 
         $updates = [];
@@ -92,8 +117,15 @@ class LabelController extends BaseApiController
         } elseif (array_key_exists('background_color', $validated)) {
             $updates['color'] = $validated['background_color'] !== null ? (string) $validated['background_color'] : null;
         }
-        if (array_key_exists('description', $validated)) {
-            $updates['description'] = $validated['description'];
+        foreach ([
+            'description', 'sort_order', 'favourite', 'custom_icon',
+            'marker_style', 'marker_style_whole_verse',
+            'underline_style', 'underline_style_whole_verse',
+            'hide_style', 'hide_style_whole_verse',
+        ] as $field) {
+            if (array_key_exists($field, $validated)) {
+                $updates[$field] = $validated[$field];
+            }
         }
 
         $label->update($updates);
@@ -107,8 +139,19 @@ class LabelController extends BaseApiController
             return $this->error('Label not found', 404);
         }
 
+        $deleteOrphaned = $request->boolean('delete_orphaned', false);
+        $orphanedDeleted = 0;
+        if ($deleteOrphaned) {
+            foreach ($label->bookmarks()->get() as $bookmark) {
+                if ($bookmark->tags()->where('tags.id', '!=', $label->id)->count() === 0) {
+                    $bookmark->update(['is_deleted' => true]);
+                    $orphanedDeleted++;
+                }
+            }
+        }
+
         $label->update(['is_deleted' => true]);
 
-        return $this->success(null, 'Label deleted');
+        return $this->success(['orphaned_deleted' => $orphanedDeleted], 'Label deleted');
     }
 }

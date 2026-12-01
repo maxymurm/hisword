@@ -21,10 +21,13 @@ import com.adventdigital.hisword.data.sword.SwordManager
 import com.adventdigital.hisword.data.sword.SwordModuleInitializer
 import com.adventdigital.hisword.data.sword.io.BinaryFileReader
 import com.adventdigital.hisword.data.sword.io.FileSystem
+import com.adventdigital.hisword.util.rememberFilePickerLauncher
 import org.koin.compose.koinInject
 
 /**
- * Local SWORD `.zip` Sideload & Direct URL Importer Screen (PS.11).
+ * Local SWORD `.zip` / `.abmd.zip` Sideload & Direct URL Importer Screen (PS.11 + AN.2):
+ * - Native OS file picker (Android SAF `OpenDocument`) with PKZIP validation & overwrite confirmation
+ * - Direct local path & HTTPS URL download fallback
  */
 class ImportModuleScreen : Screen {
 
@@ -41,6 +44,39 @@ class ImportModuleScreen : Screen {
         var zipUrl by remember { mutableStateOf("") }
         var isImporting by remember { mutableStateOf(false) }
         var status by remember { mutableStateOf<String?>(null) }
+        var pendingOverwrite by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
+
+        fun isValidZipBytes(bytes: ByteArray): Boolean =
+            bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()
+
+        fun performInstall(fileName: String, bytes: ByteArray) {
+            scope.launch {
+                isImporting = true
+                status = "Extracting $fileName (${bytes.size / 1024} KB)..."
+                val ok = withContext(Dispatchers.Default) {
+                    initializer.installFromZip(bytes).also {
+                        if (it) swordManager.loadModules()
+                    }
+                }
+                isImporting = false
+                status = if (ok) "Installed $fileName successfully!" else "Failed to extract valid SWORD module from $fileName."
+            }
+        }
+
+        val launchFilePicker = rememberFilePickerLauncher(
+            mimeTypes = arrayOf("application/zip", "application/octet-stream", "*/*"),
+        ) { fileName, bytes ->
+            if (!isValidZipBytes(bytes)) {
+                status = "$fileName is not a valid PKZIP archive."
+                return@rememberFilePickerLauncher
+            }
+            val baseKey = fileName.substringBeforeLast('.').lowercase()
+            if (baseKey in swordManager.getModules().keys) {
+                pendingOverwrite = fileName to bytes
+            } else {
+                performInstall(fileName, bytes)
+            }
+        }
 
         Scaffold(
             topBar = {
@@ -63,14 +99,28 @@ class ImportModuleScreen : Screen {
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Pick Module Archive from Device", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Browse Downloads or Files to sideload any SWORD .zip or HisWord/AndBible .abmd.zip module backup.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Button(
+                            enabled = !isImporting,
+                            onClick = { launchFilePicker() },
+                        ) {
+                            Text(if (isImporting) "Importing..." else "Browse Device Files (.zip)")
+                        }
+                    }
+                }
+
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Import from Local Storage Path", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(
-                            "Sideload any standard CrossWire SWORD .zip archive (containing mods.d/*.conf and modules/...).",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                         OutlinedTextField(
                             value = localZipPath,
                             onValueChange = { localZipPath = it },
@@ -85,25 +135,22 @@ class ImportModuleScreen : Screen {
                                 scope.launch {
                                     isImporting = true
                                     status = "Reading local ZIP..."
-                                    val ok = withContext(Dispatchers.Default) {
+                                    val bytes = withContext(Dispatchers.Default) {
                                         val path = localZipPath.trim()
-                                        if (!FileSystem.exists(path)) return@withContext false
+                                        if (!FileSystem.exists(path)) return@withContext null
                                         val reader = BinaryFileReader(path)
-                                        try {
-                                            val bytes = reader.readAll()
-                                            initializer.installFromZip(bytes).also {
-                                                if (it) swordManager.loadModules()
-                                            }
-                                        } finally {
-                                            reader.close()
-                                        }
+                                        try { reader.readAll() } finally { reader.close() }
                                     }
                                     isImporting = false
-                                    status = if (ok) "Module imported and loaded successfully!" else "Failed to read or extract ZIP at path."
+                                    if (bytes == null || !isValidZipBytes(bytes)) {
+                                        status = "File not found or invalid PKZIP archive."
+                                    } else {
+                                        performInstall(localZipPath.substringAfterLast('/'), bytes)
+                                    }
                                 }
                             },
                         ) {
-                            Text(if (isImporting) "Importing..." else "Import Local ZIP")
+                            Text(if (isImporting) "Importing..." else "Import Local Path")
                         }
                     }
                 }
@@ -125,16 +172,15 @@ class ImportModuleScreen : Screen {
                                 scope.launch {
                                     isImporting = true
                                     status = "Downloading ZIP..."
-                                    val ok = withContext(Dispatchers.Default) {
-                                        runCatching {
-                                            val bytes: ByteArray = httpClient.get(zipUrl.trim()).body()
-                                            initializer.installFromZip(bytes).also {
-                                                if (it) swordManager.loadModules()
-                                            }
-                                        }.getOrDefault(false)
+                                    val bytes = withContext(Dispatchers.IO) {
+                                        runCatching { httpClient.get(zipUrl.trim()).body<ByteArray>() }.getOrNull()
                                     }
                                     isImporting = false
-                                    status = if (ok) "Downloaded & installed module successfully!" else "Download or extraction failed."
+                                    if (bytes == null || !isValidZipBytes(bytes)) {
+                                        status = "Download failed or URL did not return a valid ZIP."
+                                    } else {
+                                        performInstall(zipUrl.substringAfterLast('/'), bytes)
+                                    }
                                 }
                             },
                         ) {
@@ -152,6 +198,24 @@ class ImportModuleScreen : Screen {
                     )
                 }
             }
+        }
+
+        val conflict = pendingOverwrite
+        if (conflict != null) {
+            AlertDialog(
+                onDismissRequest = { pendingOverwrite = null },
+                title = { Text("Overwrite Existing Module?") },
+                text = { Text("A module matching '${conflict.first}' is already installed. Overwrite it with the imported archive?") },
+                confirmButton = {
+                    Button(onClick = {
+                        pendingOverwrite = null
+                        performInstall(conflict.first, conflict.second)
+                    }) { Text("Overwrite") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingOverwrite = null }) { Text("Cancel") }
+                },
+            )
         }
     }
 }

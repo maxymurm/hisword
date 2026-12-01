@@ -21,11 +21,16 @@ import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import com.adventdigital.hisword.data.andbible.AndBibleStore
+import com.adventdigital.hisword.data.andbible.BOOKMARK_CUSTOM_ICONS
+import com.adventdigital.hisword.data.andbible.LabelStyleConfig
 import com.adventdigital.hisword.domain.model.Label
 import com.adventdigital.hisword.domain.repository.MarkerRepository
 import com.adventdigital.hisword.ui.screens.settings.RgbColorPickerDialog
+import com.adventdigital.hisword.ui.screens.study.StudyPadScreen
 import com.adventdigital.hisword.ui.theme.*
 import com.russhwolf.settings.Settings
+import org.koin.compose.koinInject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,10 +53,34 @@ class LabelManagerScreen : Screen {
         val navigator = LocalNavigator.currentOrThrow
         val vm = rememberScreenModel { LabelManagerViewModel() }
         val state by vm.state.collectAsState()
+        val settings: Settings = koinInject()
+        val labelStyles by AndBibleStore.labelStyles.collectAsState()
 
+        var searchQuery by remember { mutableStateOf("") }
+        var searchMode by remember { mutableStateOf("CONTAINS") } // START | CONTAINS | CONTENT
+        var onlyFavourites by remember { mutableStateOf(false) }
         var editLabel by remember { mutableStateOf<Label?>(null) }
         var showCreate by remember { mutableStateOf(false) }
         var confirmDeleteLabel by remember { mutableStateOf<Label?>(null) }
+
+        val visibleLabels = remember(state.labels, labelStyles, searchQuery, searchMode, onlyFavourites) {
+            val q = searchQuery.trim().lowercase()
+            val contentHitLabelIds = if (searchMode == "CONTENT" && q.isNotEmpty()) {
+                AndBibleStore.searchStudyPadEntries(q).map { it.labelId }.toSet()
+            } else emptySet()
+
+            state.labels.filter { lbl ->
+                val style = labelStyles[lbl.id]
+                val favOk = !onlyFavourites || (style?.favourite == true)
+                val qOk = when {
+                    q.isEmpty() -> true
+                    searchMode == "START" -> lbl.title.lowercase().startsWith(q)
+                    searchMode == "CONTENT" -> lbl.id in contentHitLabelIds || lbl.title.lowercase().contains(q)
+                    else -> lbl.title.lowercase().contains(q)
+                }
+                favOk && qOk
+            }.sortedByDescending { labelStyles[it.id]?.favourite == true }
+        }
 
         Scaffold(
             topBar = {
@@ -72,27 +101,61 @@ class LabelManagerScreen : Screen {
                 )
             },
         ) { padding ->
-            if (state.labels.isEmpty()) {
-                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                    Text("No labels yet. Tap + to create one.")
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+            Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search labels or StudyPad content...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    itemsIndexed(state.labels, key = { _, l -> l.id }) { index, label ->
-                        LabelCard(
-                            label = label,
-                            markerCount = state.markerCounts[label.id] ?: 0,
-                            canMoveUp = index > 0,
-                            canMoveDown = index < state.labels.lastIndex,
-                            onMoveUp = { vm.moveLabel(index, index - 1) },
-                            onMoveDown = { vm.moveLabel(index, index + 1) },
-                            onEdit = { editLabel = label },
-                            onDelete = { confirmDeleteLabel = label },
+                    item {
+                        FilterChip(
+                            selected = onlyFavourites,
+                            onClick = { onlyFavourites = !onlyFavourites },
+                            label = { Text("\u2B50 Favourites") },
                         )
+                    }
+                    items(listOf("START" to "Starts With", "CONTAINS" to "Contains", "CONTENT" to "StudyPad Content")) { (id, lbl) ->
+                        FilterChip(
+                            selected = searchMode == id,
+                            onClick = { searchMode = id },
+                            label = { Text(lbl) },
+                        )
+                    }
+                }
+
+                if (visibleLabels.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("No matching labels. Tap + to create one.")
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        itemsIndexed(visibleLabels, key = { _, l -> l.id }) { index, label ->
+                            val style = labelStyles[label.id] ?: LabelStyleConfig(label.id)
+                            val iconGlyph = BOOKMARK_CUSTOM_ICONS.find { it.id == style.customIcon }?.glyph
+                            LabelCard(
+                                label = label,
+                                markerCount = state.markerCounts[label.id] ?: 0,
+                                iconGlyph = iconGlyph,
+                                isFavourite = style.favourite,
+                                canMoveUp = index > 0,
+                                canMoveDown = index < visibleLabels.lastIndex,
+                                onMoveUp = { vm.moveLabel(index, index - 1) },
+                                onMoveDown = { vm.moveLabel(index, index + 1) },
+                                onOpenStudyPad = { navigator.push(StudyPadScreen(initialLabelId = label.id)) },
+                                onEdit = { editLabel = label },
+                                onDelete = { confirmDeleteLabel = label },
+                            )
+                        }
                     }
                 }
             }
@@ -101,10 +164,11 @@ class LabelManagerScreen : Screen {
         if (showCreate) {
             LabelEditDialog(
                 title = "Create Label",
-                initialTitle = "",
+                initialTitle = searchQuery.trim(),
                 initialColor = null,
+                initialStyle = LabelStyleConfig(0L),
                 existingTitles = state.labels.map { it.title.lowercase() }.toSet(),
-                onSave = { title, color ->
+                onSave = { title, color, _ ->
                     vm.createLabel(title, color)
                     showCreate = false
                 },
@@ -113,13 +177,16 @@ class LabelManagerScreen : Screen {
         }
 
         editLabel?.let { label ->
+            val currentStyle = labelStyles[label.id] ?: LabelStyleConfig(label.id)
             LabelEditDialog(
-                title = "Edit Label",
+                title = "Edit Label & Style",
                 initialTitle = label.title,
                 initialColor = label.backgroundColor,
+                initialStyle = currentStyle,
                 existingTitles = state.labels.filter { it.id != label.id }.map { it.title.lowercase() }.toSet(),
-                onSave = { title, color ->
+                onSave = { title, color, style ->
                     vm.updateLabel(label.id, title, color)
+                    AndBibleStore.upsertLabelStyle(settings, style.copy(labelId = label.id))
                     editLabel = null
                 },
                 onDismiss = { editLabel = null },
@@ -130,24 +197,34 @@ class LabelManagerScreen : Screen {
             val count = state.markerCounts[label.id] ?: 0
             AlertDialog(
                 onDismissRequest = { confirmDeleteLabel = null },
-                title = { Text("Delete Label?") },
+                title = { Text("Delete Label '${label.title}'?") },
                 text = {
                     Text(
                         if (count > 0) {
-                            "Delete '${label.title}'? It is currently attached to $count bookmark(s)/marker(s)."
+                            "'${label.title}' is attached to $count bookmark(s)/marker(s). Delete only the label or also delete orphaned bookmarks?"
                         } else {
                             "Delete '${label.title}'?"
                         },
                     )
                 },
                 confirmButton = {
-                    Button(
-                        onClick = {
-                            vm.deleteLabel(label.id)
-                            confirmDeleteLabel = null
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    ) { Text("Delete") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (count > 0) {
+                            OutlinedButton(
+                                onClick = {
+                                    vm.deleteLabel(label.id, deleteOrphaned = true)
+                                    confirmDeleteLabel = null
+                                },
+                            ) { Text("Label + Orphans", color = MaterialTheme.colorScheme.error) }
+                        }
+                        Button(
+                            onClick = {
+                                vm.deleteLabel(label.id, deleteOrphaned = false)
+                                confirmDeleteLabel = null
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                        ) { Text("Label Only") }
+                    }
                 },
                 dismissButton = {
                     TextButton(onClick = { confirmDeleteLabel = null }) { Text("Cancel") }
@@ -161,10 +238,13 @@ class LabelManagerScreen : Screen {
 private fun LabelCard(
     label: Label,
     markerCount: Int,
+    iconGlyph: String? = null,
+    isFavourite: Boolean = false,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
+    onOpenStudyPad: () -> Unit = {},
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -175,20 +255,26 @@ private fun LabelCard(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(22.dp).clip(CircleShape).background(bgColor))
-            Spacer(Modifier.width(12.dp))
+            Box(Modifier.size(26.dp).clip(CircleShape).background(bgColor), contentAlignment = Alignment.Center) {
+                if (iconGlyph != null) Text(iconGlyph)
+            }
+            Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = label.title, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = (if (isFavourite) "\u2B50 " else "") + label.title,
+                    style = MaterialTheme.typography.titleSmall,
+                )
                 Text(
                     text = "$markerCount marker${if (markerCount == 1) "" else "s"}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            TextButton(onClick = onOpenStudyPad, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Pad") }
             TextButton(onClick = onMoveUp, enabled = canMoveUp, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("\u25B2") }
             TextButton(onClick = onMoveDown, enabled = canMoveDown, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("\u25BC") }
-            TextButton(onClick = onDelete, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                Text("Delete", color = MaterialTheme.colorScheme.error)
+            TextButton(onClick = onDelete, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                Text("Del", color = MaterialTheme.colorScheme.error)
             }
         }
     }
@@ -199,60 +285,148 @@ private fun LabelEditDialog(
     title: String,
     initialTitle: String,
     initialColor: Int?,
+    initialStyle: LabelStyleConfig = LabelStyleConfig(0L),
     existingTitles: Set<String>,
-    onSave: (String, Int?) -> Unit,
+    onSave: (String, Int?, LabelStyleConfig) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var labelTitle by remember { mutableStateOf(initialTitle) }
     var selectedColor by remember { mutableStateOf(initialColor) }
+    var style by remember { mutableStateOf(initialStyle) }
     var showRgbPicker by remember { mutableStateOf(false) }
 
     val isDuplicate = labelTitle.trim().lowercase() in existingTitles
-
     val colorOptions = listOf(null to Color.Gray) + HighlightPalette
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = labelTitle,
-                    onValueChange = { labelTitle = it },
-                    label = { Text("Label Name") },
-                    isError = isDuplicate,
-                    supportingText = if (isDuplicate) {
-                        { Text("A label with this name already exists") }
-                    } else null,
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 420.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item {
+                    OutlinedTextField(
+                        value = labelTitle,
+                        onValueChange = { labelTitle = it },
+                        label = { Text("Label Name") },
+                        isError = isDuplicate,
+                        supportingText = if (isDuplicate) {
+                            { Text("A label with this name already exists") }
+                        } else null,
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                }
 
-                Text("Color", style = MaterialTheme.typography.labelMedium)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(colorOptions) { (idx, color) ->
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(color)
-                                .clickable { selectedColor = idx },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (selectedColor == idx) {
-                                Box(Modifier.size(12.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onPrimary))
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("\u2B50 Favourite Label", style = MaterialTheme.typography.bodyMedium)
+                        Switch(checked = style.favourite, onCheckedChange = { style = style.copy(favourite = it) })
+                    }
+                }
+
+                item {
+                    Text("Color", style = MaterialTheme.typography.labelMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(colorOptions) { (idx, color) ->
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(color)
+                                    .clickable { selectedColor = idx },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (selectedColor == idx) {
+                                    Box(Modifier.size(11.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onPrimary))
+                                }
                             }
                         }
                     }
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedButton(onClick = { showRgbPicker = true }) {
+                        Text("Custom RGB Color...")
+                    }
                 }
-                OutlinedButton(onClick = { showRgbPicker = true }) {
-                    Text("Custom RGB Color...")
+
+                item {
+                    Text("Custom Icon (31 AndBible Icons)", style = MaterialTheme.typography.labelMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item {
+                            FilterChip(
+                                selected = style.customIcon == null,
+                                onClick = { style = style.copy(customIcon = null) },
+                                label = { Text("None") },
+                            )
+                        }
+                        items(BOOKMARK_CUSTOM_ICONS, key = { it.id }) { ic ->
+                            FilterChip(
+                                selected = style.customIcon == ic.id,
+                                onClick = { style = style.copy(customIcon = ic.id) },
+                                label = { Text("${ic.glyph} ${ic.label}") },
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    Text("Visual Display Style (Partial vs Whole Verse)", style = MaterialTheme.typography.labelMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item {
+                            FilterChip(
+                                selected = style.underlineStyle,
+                                onClick = { style = style.copy(underlineStyle = !style.underlineStyle) },
+                                label = { Text("Underline") },
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = style.underlineStyleWholeVerse,
+                                onClick = { style = style.copy(underlineStyleWholeVerse = !style.underlineStyleWholeVerse) },
+                                label = { Text("Underline Verse") },
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = style.markerStyle,
+                                onClick = { style = style.copy(markerStyle = !style.markerStyle) },
+                                label = { Text("Marker Icon") },
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = style.markerStyleWholeVerse,
+                                onClick = { style = style.copy(markerStyleWholeVerse = !style.markerStyleWholeVerse) },
+                                label = { Text("Marker Verse") },
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = style.hideStyle,
+                                onClick = { style = style.copy(hideStyle = !style.hideStyle) },
+                                label = { Text("Hide Partial") },
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = style.hideStyleWholeVerse,
+                                onClick = { style = style.copy(hideStyleWholeVerse = !style.hideStyleWholeVerse) },
+                                label = { Text("Hide Verse") },
+                            )
+                        }
+                    }
                 }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onSave(labelTitle.trim(), selectedColor) },
+                onClick = { onSave(labelTitle.trim(), selectedColor, style) },
                 enabled = labelTitle.isNotBlank() && !isDuplicate,
             ) { Text("Save") }
         },
@@ -343,7 +517,17 @@ class LabelManagerViewModel : ScreenModel, KoinComponent {
         screenModelScope.launch { markerRepo.updateLabel(Label(id = id, title = title, backgroundColor = color)) }
     }
 
-    fun deleteLabel(id: Long) {
-        screenModelScope.launch { markerRepo.deleteLabel(id) }
+    fun deleteLabel(id: Long, deleteOrphaned: Boolean = false) {
+        screenModelScope.launch {
+            if (deleteOrphaned) {
+                val attached = runCatching { markerRepo.getMarkersForLabel(id).first() }.getOrDefault(emptyList())
+                val orphanIds = attached.filter { m ->
+                    val otherLabels = runCatching { markerRepo.getLabelsForMarker(m.id).first() }.getOrDefault(emptyList())
+                    otherLabels.none { it.id != id }
+                }.map { it.id }
+                if (orphanIds.isNotEmpty()) markerRepo.deleteMarkers(orphanIds)
+            }
+            markerRepo.deleteLabel(id)
+        }
     }
 }
