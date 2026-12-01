@@ -174,14 +174,100 @@ object OsisTextFilter {
         val osisRefs: List<String>,
     )
 
+    data class DisplayOptions(
+        val showRedLetter: Boolean = true,
+        val showStrongs: Boolean = false,
+        val showMorph: Boolean = false,
+        val showFootnotes: Boolean = true,
+        val showCrossRefs: Boolean = true,
+        val showHeadings: Boolean = true,
+        val showGlosses: Boolean = false,
+        val stripHebrewVowelPoints: Boolean = false,
+        val stripHebrewCantillation: Boolean = false,
+        val stripGreekAccents: Boolean = false,
+    )
+
     data class OsisWordSegment(
         val text: String,
         val strongs: List<String> = emptyList(),
         val morph: String? = null,
+        val gloss: String? = null,
         val isRedLetter: Boolean = false,
         val isItalic: Boolean = false,
         val isDivineName: Boolean = false,
+        val poetryLevel: Int = 0,
     )
+
+    private val HEBREW_CANTILLATION_REGEX = Regex("[\u0591-\u05AF]")
+    private val HEBREW_VOWEL_POINTS_REGEX = Regex("[\u05B0-\u05BC\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]")
+    private val RTL_LANGUAGE_CODES = setOf("he", "heb", "ar", "ara", "fa", "fas", "ur", "urd", "syr", "yi", "yid")
+
+    fun isRtlLanguage(langCode: String?): Boolean {
+        if (langCode.isNullOrBlank()) return false
+        val primary = langCode.lowercase().substringBefore('-').substringBefore('_')
+        return primary in RTL_LANGUAGE_CODES
+    }
+
+    fun stripHebrewCantillation(text: String): String = HEBREW_CANTILLATION_REGEX.replace(text, "")
+
+    fun stripHebrewVowelPoints(text: String): String = HEBREW_VOWEL_POINTS_REGEX.replace(text, "")
+
+    /**
+     * Strip Greek polytonic diacritics/accents (monotonic + extended polytonic range U+1F00..U+1FFF)
+     * in pure KMP without JVM-only Normalizer dependency.
+     */
+    fun stripGreekAccents(text: String): String {
+        val sb = StringBuilder(text.length)
+        for (ch in text) {
+            val mapped = when (ch) {
+                'ά', 'ὰ', 'ᾶ', 'ἀ', 'ἁ', 'ἂ', 'ἃ', 'ἄ', 'ἅ', 'ἆ', 'ἇ', 'ᾀ', 'ᾁ', 'ᾂ', 'ᾃ', 'ᾄ', 'ᾅ', 'ᾆ', 'ᾇ', 'ᾰ', 'ᾱ', 'ᾲ', 'ᾳ', 'ᾴ', 'ᾷ' -> 'α'
+                'Ά', 'Ὰ', 'Ἀ', 'Ἁ', 'Ἂ', 'Ἃ', 'Ἄ', 'Ἅ', 'Ἆ', 'Ἇ' -> 'Α'
+                'έ', 'ὲ', 'ἐ', 'ἑ', 'ἒ', 'ἓ', 'ἔ', 'ἕ' -> 'ε'
+                'Έ', 'Ὲ', 'Ἐ', 'Ἑ', 'Ἒ', 'Ἓ', 'Ἔ', 'Ἕ' -> 'Ε'
+                'ή', 'ὴ', 'ῆ', 'ἠ', 'ἡ', 'ἢ', 'ἣ', 'ἤ', 'ἥ', 'ἦ', 'ἧ', 'ᾐ', 'ᾑ', 'ᾒ', 'ᾓ', 'ᾔ', 'ᾕ', 'ᾖ', 'ᾗ', 'ῂ', 'ῃ', 'ῄ', 'ῇ' -> 'η'
+                'Ή', 'Ὴ', 'Ἠ', 'Ἡ', 'Ἢ', 'Ἣ', 'Ἤ', 'Ἥ', 'Ἦ', 'Ἧ' -> 'Η'
+                'ί', 'ὶ', 'ῖ', 'ἰ', 'ἱ', 'ἲ', 'ἳ', 'ἴ', 'ἵ', 'ἶ', 'ἷ', 'ϊ', 'ΐ', 'ῒ', 'ῗ', 'ῐ', 'ῑ' -> 'ι'
+                'Ί', 'Ὶ', 'Ἰ', 'Ἱ', 'Ἲ', 'Ἳ', 'Ἴ', 'Ἵ', 'Ἶ', 'Ἷ', 'Ϊ' -> 'Ι'
+                'ό', 'ὸ', 'ὀ', 'ὁ', 'ὂ', 'ὃ', 'ὄ', 'ὅ' -> 'ο'
+                'Ό', 'Ὸ', 'Ὀ', 'Ὁ', 'Ὂ', 'Ὃ', 'Ὄ', 'Ὅ' -> 'Ο'
+                'ύ', 'ὺ', 'ῦ', 'ὐ', 'ὑ', 'ὒ', 'ὓ', 'ὔ', 'ὕ', 'ὖ', 'ὗ', 'ϋ', 'ΰ', 'ῢ', 'ῧ', 'ῠ', 'ῡ' -> 'υ'
+                'Ύ', 'Ὺ', 'Ὑ', 'Ὓ', 'Ὕ', 'Ὗ', 'Ϋ' -> 'Υ'
+                'ώ', 'ὼ', 'ῶ', 'ὠ', 'ὡ', 'ὢ', 'ὣ', 'ὤ', 'ὥ', 'ὦ', 'ὧ', 'ᾠ', 'ᾡ', 'ᾢ', 'ᾣ', 'ᾤ', 'ᾥ', 'ᾦ', 'ᾧ', 'ῲ', 'ῳ', 'ῴ', 'ῷ' -> 'ω'
+                'Ώ', 'Ὼ', 'Ὠ', 'Ὡ', 'Ὢ', 'Ὣ', 'Ὤ', 'Ὥ', 'Ὦ', 'Ὧ' -> 'Ω'
+                'ῤ', 'ῥ' -> 'ρ'
+                'Ῥ' -> 'Ρ'
+                else -> ch
+            }
+            // Also drop combining diacritical marks U+0300..U+036F
+            if (mapped.code !in 0x0300..0x036F) {
+                sb.append(mapped)
+            }
+        }
+        return sb.toString()
+    }
+
+    fun applyDiacriticOptions(text: String, options: DisplayOptions): String {
+        var out = text
+        if (options.stripHebrewCantillation) out = stripHebrewCantillation(out)
+        if (options.stripHebrewVowelPoints) out = stripHebrewVowelPoints(out)
+        if (options.stripGreekAccents) out = stripGreekAccents(out)
+        return out
+    }
+
+    /**
+     * Extract section/pericope title from OSIS `<title>`.
+     * Canonical Psalm titles (`type="psalm"` or `canonical="true"`) are ALWAYS returned even when
+     * `showNonCanonicalHeadings` is false (Classic PocketSword behavior).
+     */
+    fun extractTitle(osisText: String, showNonCanonicalHeadings: Boolean = true): Pair<String, Boolean>? {
+        val match = Regex("""<title([^>]*)>(.*?)</title>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)).find(osisText)
+            ?: return null
+        val attrs = match.groupValues[1].lowercase()
+        val isCanonical = attrs.contains("type=\"psalm\"") || attrs.contains("canonical=\"true\"")
+        if (!isCanonical && !showNonCanonicalHeadings) return null
+        val titleText = stripMarkup(match.groupValues[2])
+        return if (titleText.isNotBlank()) titleText to isCanonical else null
+    }
 
     /**
      * Extract structured footnotes from OSIS `<note>` tags (excluding crossReference notes).
@@ -243,6 +329,8 @@ object OsisTextFilter {
         var inTitle = false
         var currentStrongs: List<String> = emptyList()
         var currentMorph: String? = null
+        var currentGloss: String? = null
+        var poetryLevel = 0
 
         fun flush() {
             if (buf.isNotEmpty()) {
@@ -251,9 +339,11 @@ object OsisTextFilter {
                         text = buf.toString(),
                         strongs = currentStrongs,
                         morph = currentMorph,
+                        gloss = currentGloss,
                         isRedLetter = inRedLetter,
                         isItalic = inItalic,
                         isDivineName = inDivineName,
+                        poetryLevel = poetryLevel,
                     ),
                 )
                 buf.clear()
@@ -319,11 +409,23 @@ object OsisTextFilter {
                             ?.filter { it.isNotEmpty() }
                             ?: emptyList()
                         currentMorph = Regex("""morph="([^"]+)"""").find(rawTag)?.groupValues?.get(1)
+                        currentGloss = Regex("""gloss="([^"]+)"""").find(rawTag)?.groupValues?.get(1)
                     }
                     !inNote && !inTitle && tagLower == "/w" -> {
                         flush()
                         currentStrongs = emptyList()
                         currentMorph = null
+                        currentGloss = null
+                    }
+                    !inNote && !inTitle && (tagLower == "l" || tagLower.startsWith("l ")) && !isSelfClosing -> {
+                        flush()
+                        val lvl = Regex("""level="(\d+)"""").find(rawTag)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+                        poetryLevel = lvl
+                        if (segments.isNotEmpty()) buf.append("\n${"  ".repeat(lvl)}")
+                    }
+                    !inNote && !inTitle && tagLower == "/l" -> {
+                        flush()
+                        poetryLevel = 0
                     }
                     !inNote && !inTitle && (tagLower.startsWith("lb") || tagLower.startsWith("milestone")) -> {
                         buf.append(' ')

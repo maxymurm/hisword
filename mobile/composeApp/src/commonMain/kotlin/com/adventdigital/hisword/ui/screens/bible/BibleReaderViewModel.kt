@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import com.adventdigital.hisword.data.repository.HistoryRepository
 import com.adventdigital.hisword.data.sword.SwordManager
 import com.adventdigital.hisword.data.sword.osis.OsisTextFilter
 import com.adventdigital.hisword.domain.model.Label
@@ -17,15 +18,24 @@ import com.adventdigital.hisword.domain.repository.BibleReaderFactory
 import com.adventdigital.hisword.domain.repository.BibleVersionRepository
 import com.adventdigital.hisword.domain.repository.MarkerRepository
 import com.adventdigital.hisword.domain.repository.ModuleInfo
+import com.adventdigital.hisword.domain.repository.ProgressRepository
+import com.adventdigital.hisword.ui.theme.ReaderPreferences
+import com.adventdigital.hisword.ui.theme.ReaderPreferencesStore
 import com.adventdigital.hisword.util.Ari
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+
+enum class CopyVerseFormat(val label: String) {
+    PLAIN("Plain Text"),
+    WITH_REFERENCE("With Reference"),
+    WITH_TRANSLATION("With Translation"),
+}
 
 /**
  * UI item in the verse list — either a pericope header or a verse.
  */
 sealed class ReaderItem {
-    data class PericopeItem(val title: String) : ReaderItem()
+    data class PericopeItem(val title: String, val isCanonical: Boolean = false) : ReaderItem()
     data class VerseItemData(
         val verse: Verse,
         val isSelected: Boolean = false,
@@ -42,6 +52,7 @@ data class ReaderState(
     val moduleKey: String = "",
     val moduleEngine: String = "sword",
     val moduleName: String = "",
+    val isRtl: Boolean = false,
     val bookId: Int = 1,
     val bookName: String = "Genesis",
     val chapter: Int = 1,
@@ -54,11 +65,15 @@ data class ReaderState(
     val commentaryModules: List<Pair<String, String>> = emptyList(),
     val dictionaryModules: List<Pair<String, String>> = emptyList(),
     val labels: List<Label> = emptyList(),
-    // Text appearance
+    // Text appearance & SWORD display options
     val fontSize: Int = 16,
     val fontFamily: String = "default",
     val lineSpacing: Float = 1.5f,
     val showStrongs: Boolean = false,
+    val prefs: ReaderPreferences = ReaderPreferences(),
+    val canGoBack: Boolean = false,
+    val canGoForward: Boolean = false,
+    val scrollTargetVerse: Int = 0,
 )
 
 /**
@@ -68,6 +83,8 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
     private val readerFactory: BibleReaderFactory by inject()
     private val versionRepo: BibleVersionRepository by inject()
     private val markerRepo: MarkerRepository by inject()
+    private val progressRepo: ProgressRepository by inject()
+    private val historyRepo: HistoryRepository by inject()
     private val swordManager: SwordManager by inject()
     private val settings: Settings by inject()
 
@@ -77,11 +94,24 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
     private var bookmarkCache = mapOf<Int, Marker>()
     private var highlightCache = mapOf<Int, List<Marker>>()
     private var noteCache = mapOf<Int, Marker>()
+    private val navStack = mutableListOf<Pair<Int, Int>>()
+    private var navIndex = -1
 
     init {
         loadModules()
         loadMarkerCaches()
         restoreLastPosition()
+        screenModelScope.launch {
+            ReaderPreferencesStore.prefs.collect { p ->
+                _state.value = _state.value.copy(
+                    prefs = p,
+                    fontSize = p.fontSize,
+                    lineSpacing = p.lineSpacing,
+                    showStrongs = p.showStrongs,
+                )
+                rebuildItems()
+            }
+        }
     }
 
     private fun loadModules() {
@@ -133,33 +163,73 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
     }
 
     fun selectModule(module: ModuleInfo) {
+        val loadedPrefs = ReaderPreferencesStore.load(settings, module.key)
+        val isRtl = OsisTextFilter.isRtlLanguage(module.language)
         _state.value = _state.value.copy(
             moduleKey = module.key,
             moduleEngine = module.engine,
             moduleName = module.name,
+            isRtl = isRtl,
+            prefs = loadedPrefs,
+            fontSize = loadedPrefs.fontSize,
+            lineSpacing = loadedPrefs.lineSpacing,
+            showStrongs = loadedPrefs.showStrongs,
         )
         loadChapter(_state.value.bookId, _state.value.chapter)
     }
 
-    fun navigateTo(bookId: Int, chapter: Int) {
+    fun navigateTo(bookId: Int, chapter: Int, verse: Int = 0, recordStack: Boolean = true) {
         val totalChapters = getBookChapterCount(bookId)
         val bookName = getBookName(bookId)
+        if (recordStack) {
+            val pair = bookId to chapter
+            if (navIndex < 0 || navStack.getOrNull(navIndex) != pair) {
+                while (navStack.size > navIndex + 1) {
+                    navStack.removeAt(navStack.lastIndex)
+                }
+                navStack.add(pair)
+                if (navStack.size > 50) navStack.removeAt(0)
+                navIndex = navStack.lastIndex
+            }
+        }
         _state.value = _state.value.copy(
             bookId = bookId,
             bookName = bookName,
             chapter = chapter,
             totalChapters = totalChapters,
             selectedAris = emptySet(),
+            showVerseActions = false,
+            canGoBack = navIndex > 0,
+            canGoForward = navIndex >= 0 && navIndex < navStack.lastIndex,
+            scrollTargetVerse = verse,
         )
         loadChapter(bookId, chapter)
         saveLastPosition()
+        historyRepo.recordVisit(_state.value.moduleKey.ifBlank { "KJV" }, bookId, chapter, verse.coerceAtLeast(1))
+    }
+
+    fun goBackInHistory() {
+        if (navIndex > 0) {
+            navIndex--
+            val (b, c) = navStack[navIndex]
+            navigateTo(b, c, recordStack = false)
+        }
+    }
+
+    fun goForwardInHistory() {
+        if (navIndex >= 0 && navIndex < navStack.lastIndex) {
+            navIndex++
+            val (b, c) = navStack[navIndex]
+            navigateTo(b, c, recordStack = false)
+        }
     }
 
     fun navigateToAri(ari: Int) {
         val bookId = com.adventdigital.hisword.util.Ari.decodeBook(ari)
         val chapter = com.adventdigital.hisword.util.Ari.decodeChapter(ari)
+        val verse = com.adventdigital.hisword.util.Ari.decodeVerse(ari)
         if (bookId in 1..66 && chapter > 0) {
-            navigateTo(bookId, chapter)
+            navigateTo(bookId, chapter, verse)
         }
     }
 
@@ -309,20 +379,93 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
         }
     }
 
+    /** Remove all highlights at the selected verse ARIs. */
+    fun removeHighlightsForSelected() {
+        screenModelScope.launch {
+            val ids = _state.value.selectedAris.flatMap { ari ->
+                highlightCache[ari].orEmpty().map { it.id }
+            }
+            if (ids.isNotEmpty()) {
+                markerRepo.deleteMarkers(ids)
+            }
+            clearSelection()
+        }
+    }
+
+    /** Pin the primary selected verse to Pin #1 (quick pin). */
+    fun pinSelectedVerse(presetId: Int = 1) {
+        val primaryAri = _state.value.selectedAris.firstOrNull() ?: return
+        screenModelScope.launch {
+            progressRepo.createOrUpdate(
+                com.adventdigital.hisword.domain.model.ProgressMark(
+                    preset = presetId,
+                    ari = primaryAri,
+                    caption = formatReference(primaryAri),
+                ),
+            )
+            clearSelection()
+        }
+    }
+
+    /** Format selected verses for copy or text share in Plain / With Reference / With Translation formats. */
+    fun formatSelectedVerses(format: CopyVerseFormat): String {
+        val selected = _state.value.selectedAris.sorted()
+        if (selected.isEmpty()) return ""
+        val versesMap = _state.value.items
+            .filterIsInstance<ReaderItem.VerseItemData>()
+            .associateBy { it.verse.ari }
+        val lines = selected.mapNotNull { ari ->
+            val v = versesMap[ari]?.verse ?: return@mapNotNull null
+            val plain = (v.textWithoutFormatting ?: OsisTextFilter.stripMarkup(v.text)).trim()
+            if (selected.size > 1) "${v.verse} $plain" else plain
+        }
+        val body = lines.joinToString("\n")
+        val firstV = Ari.decodeVerse(selected.first())
+        val lastV = Ari.decodeVerse(selected.last())
+        val ref = if (firstV == lastV) {
+            "${_state.value.bookName} ${_state.value.chapter}:$firstV"
+        } else {
+            "${_state.value.bookName} ${_state.value.chapter}:$firstV-$lastV"
+        }
+        return when (format) {
+            CopyVerseFormat.PLAIN -> body
+            CopyVerseFormat.WITH_REFERENCE -> "$body\n— $ref"
+            CopyVerseFormat.WITH_TRANSLATION -> "$body\n— $ref (${_state.value.moduleName.ifBlank { _state.value.moduleKey }})"
+        }
+    }
+
+    fun updatePreferences(transform: (ReaderPreferences) -> ReaderPreferences) {
+        val next = transform(_state.value.prefs)
+        ReaderPreferencesStore.save(settings, next, _state.value.moduleKey.ifBlank { null })
+        _state.value = _state.value.copy(
+            prefs = next,
+            fontSize = next.fontSize,
+            lineSpacing = next.lineSpacing,
+            showStrongs = next.showStrongs,
+        )
+        rebuildItems()
+    }
+
     fun setFontSize(size: Int) {
-        _state.value = _state.value.copy(fontSize = size.coerceIn(10, 32))
-        settings.putInt(KEY_FONT_SIZE, _state.value.fontSize)
+        val clamped = size.coerceIn(10, 32)
+        updatePreferences { it.copy(fontSize = clamped) }
     }
 
     fun setLineSpacing(spacing: Float) {
-        _state.value = _state.value.copy(lineSpacing = spacing.coerceIn(1.0f, 3.0f))
-        settings.putFloat(KEY_LINE_SPACING, _state.value.lineSpacing)
+        val clamped = spacing.coerceIn(1.0f, 3.0f)
+        updatePreferences { it.copy(lineSpacing = clamped) }
     }
 
     fun toggleShowStrongs() {
-        val next = !_state.value.showStrongs
-        _state.value = _state.value.copy(showStrongs = next)
-        settings.putBoolean(KEY_SHOW_STRONGS, next)
+        updatePreferences { it.copy(showStrongs = !it.showStrongs) }
+    }
+
+    fun toggleParagraphMode() {
+        updatePreferences { it.copy(paragraphMode = !it.paragraphMode) }
+    }
+
+    fun toggleShowMorph() {
+        updatePreferences { it.copy(showMorph = !it.showMorph) }
     }
 
     fun getNoteText(ari: Int): String = noteCache[ari]?.caption ?: ""
@@ -375,10 +518,10 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
         val selected = _state.value.selectedAris
 
         for (verse in verses) {
-            // Check for OSIS pericope/section heading before this verse
-            val pericopeTitle = extractPericopeTitle(verse.text)
-            if (pericopeTitle != null) {
-                items.add(ReaderItem.PericopeItem(pericopeTitle))
+            // Check for OSIS pericope/section heading before this verse (canonical Psalm titles always preserved)
+            val titlePair = OsisTextFilter.extractTitle(verse.text, _state.value.prefs.showHeadings)
+            if (titlePair != null) {
+                items.add(ReaderItem.PericopeItem(titlePair.first, isCanonical = titlePair.second))
             }
 
             val verseHighlights = highlightCache[verse.ari].orEmpty()
@@ -391,8 +534,8 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
                     hasNote = verse.ari in noteCache,
                     highlightColor = fullHighlightColor,
                     highlights = verseHighlights,
-                    footnotes = OsisTextFilter.extractFootnotes(verse.text),
-                    crossRefs = OsisTextFilter.extractCrossReferences(verse.text),
+                    footnotes = if (_state.value.prefs.showFootnotes) OsisTextFilter.extractFootnotes(verse.text) else emptyList(),
+                    crossRefs = if (_state.value.prefs.showCrossRefs) OsisTextFilter.extractCrossReferences(verse.text) else emptyList(),
                 )
             )
         }
@@ -412,14 +555,21 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
         val bookId = settings.getInt(KEY_BOOK_ID, 1)
         val chapter = settings.getInt(KEY_CHAPTER, 1)
         val totalChapters = getBookChapterCount(bookId)
+        val loadedPrefs = ReaderPreferencesStore.load(settings)
+        navStack.clear()
+        navStack.add(bookId to chapter)
+        navIndex = 0
         _state.value = _state.value.copy(
             bookId = bookId,
             bookName = getBookName(bookId),
             chapter = chapter,
             totalChapters = totalChapters,
-            fontSize = settings.getInt(KEY_FONT_SIZE, 16),
-            lineSpacing = settings.getFloat(KEY_LINE_SPACING, 1.5f),
-            showStrongs = settings.getBoolean(KEY_SHOW_STRONGS, false),
+            fontSize = loadedPrefs.fontSize,
+            lineSpacing = loadedPrefs.lineSpacing,
+            showStrongs = loadedPrefs.showStrongs,
+            prefs = loadedPrefs,
+            canGoBack = false,
+            canGoForward = false,
         )
     }
 

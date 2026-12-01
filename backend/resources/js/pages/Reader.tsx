@@ -133,6 +133,53 @@ const highlightColors: Record<string, string> = {
     teal: 'bg-teal-200/60 dark:bg-teal-800/40',
 };
 
+// ── Font families & diacritic helpers ───────────────────────────
+
+const FONT_FAMILY_MAP: Record<string, string> = {
+    system: 'ui-sans-serif, system-ui, -apple-system, sans-serif',
+    serif: 'Georgia, Cambria, "Times New Roman", serif',
+    gentium: '"Gentium Plus", Georgia, serif',
+    ezra: '"Ezra SIL", "SBL Hebrew", serif',
+    charis: '"Charis SIL", Georgia, serif',
+    padauk: '"Padauk", sans-serif',
+    mono: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+};
+
+const RTL_LANGS = new Set(['he', 'heb', 'ar', 'ara', 'fa', 'fas', 'ur', 'urd', 'syr', 'yi', 'yid']);
+
+function applyDiacriticFilters(html: string, stripHvp: boolean, stripCantillation: boolean, stripGreekAccents: boolean): string {
+    let out = html;
+    if (stripCantillation) {
+        out = out.replace(/[\u0591-\u05AF]/g, '');
+    }
+    if (stripHvp) {
+        out = out.replace(/[\u05B0-\u05BC\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]/g, '');
+    }
+    if (stripGreekAccents) {
+        out = out.normalize('NFD').replace(/([\u0370-\u03FF])[\u0300-\u036F\u1DC0-\u1DFF]+/g, '$1').normalize('NFC');
+    }
+    return out;
+}
+
+function renderWordDiff(baseHtml: string, compareHtml: string): string {
+    const strip = (s: string) => s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    const baseWords = new Set(strip(baseHtml).toLowerCase().split(/\s+/).filter(Boolean));
+    if (baseWords.size === 0) return compareHtml;
+    const comparePlain = strip(compareHtml);
+    return comparePlain
+        .split(/(\s+)/)
+        .map((tok) => {
+            if (!tok.trim()) return tok;
+            const norm = tok.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+            const escaped = tok.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            if (norm && !baseWords.has(norm)) {
+                return `<mark class="bg-amber-200/70 dark:bg-amber-700/40 rounded px-0.5 text-inherit">${escaped}</mark>`;
+            }
+            return escaped;
+        })
+        .join('');
+}
+
 // ── Font sizes ──────────────────────────────────────────────────
 
 const fontSizes = [14, 16, 18, 20, 22, 24, 28];
@@ -150,19 +197,47 @@ export default function Reader() {
     } = props;
 
     const hasCommentary = commentaryModules.length > 0;
+    const activeModuleObj = modules.find(m => m.key === moduleKey);
+    const isRtlModule = RTL_LANGS.has((activeModuleObj?.language ?? '').toLowerCase().split(/[-_]/)[0]);
+
+    // Per-module override helper (reads module_pref_{key}_{name} if enabled, else global reader_{name})
+    const readPref = useCallback((name: string, fallback: string): string => {
+        if (typeof window === 'undefined') return fallback;
+        const perModEnabled = localStorage.getItem(`module_pref_${moduleKey}_enabled`) === 'true';
+        if (perModEnabled) {
+            const modVal = localStorage.getItem(`module_pref_${moduleKey}_${name}`);
+            if (modVal !== null) return modVal;
+        }
+        return localStorage.getItem(`reader_${name}`) ?? fallback;
+    }, [moduleKey]);
+
+    const [useModuleOverride, setUseModuleOverride] = useState(() =>
+        typeof window !== 'undefined' && localStorage.getItem(`module_pref_${moduleKey}_enabled`) === 'true'
+    );
 
     // Local state
-    const [fontSize, setFontSize] = useState(() => {
-        if (typeof window !== 'undefined') {
-            return parseInt(localStorage.getItem('reader_font_size') || '18', 10);
+    const [fontSize, setFontSize] = useState(() => parseInt(readPref('font_size', '18'), 10));
+    const [fontFamily, setFontFamily] = useState(() => readPref('font_family', 'system'));
+    const [lineHeight, setLineHeight] = useState(() => parseFloat(readPref('line_height', '1.8')));
+    const [margins, setMargins] = useState(() => parseInt(readPref('margins', '16'), 10));
+    const [paragraphMode, setParagraphMode] = useState(() => readPref('paragraph_mode', 'false') === 'true');
+    const [showRedLetter, setShowRedLetter] = useState(() => readPref('show_red_letter', 'true') !== 'false');
+    const [showFootnotes, setShowFootnotes] = useState(() => readPref('show_footnotes', 'true') !== 'false');
+    const [showXrefs, setShowXrefs] = useState(() => readPref('show_xrefs', 'true') !== 'false');
+    const [showHeadings, setShowHeadings] = useState(() => readPref('show_headings', 'true') !== 'false');
+    const [showGlosses, setShowGlosses] = useState(() => readPref('show_glosses', 'false') === 'true');
+    const [stripHvp, setStripHvp] = useState(() => readPref('strip_hvp', 'false') === 'true');
+    const [stripCantillation, setStripCantillation] = useState(() => readPref('strip_cantillation', 'false') === 'true');
+    const [stripGreekAccents, setStripGreekAccents] = useState(() => readPref('strip_greek_accents', 'false') === 'true');
+    const [compareShowDiff, setCompareShowDiff] = useState(true);
+    const [navHistory, setNavHistory] = useState<{ stack: string[]; idx: number }>(() => {
+        if (typeof window === 'undefined') return { stack: [], idx: -1 };
+        try {
+            const raw = sessionStorage.getItem('reader_nav_history');
+            return raw ? JSON.parse(raw) : { stack: [], idx: -1 };
+        } catch {
+            return { stack: [], idx: -1 };
         }
-        return 18;
-    });
-    const [paragraphMode, setParagraphMode] = useState(() => {
-        if (typeof window !== 'undefined') {
-            return localStorage.getItem('reader_paragraph_mode') === 'true';
-        }
-        return false;
     });
     const [selectedVerses, setSelectedVerses] = useState<Set<number>>(new Set());
     const [showBookSelector, setShowBookSelector] = useState(false);
@@ -244,22 +319,65 @@ export default function Reader() {
         (swipeRef as React.MutableRefObject<HTMLDivElement | null>).current = el;
     }, [swipeRef]);
 
-    // Persist font size & paragraph mode
+    // Persist typography & SWORD display toggles (global or per-module override)
+    const writePref = useCallback((name: string, value: string) => {
+        if (typeof window === 'undefined') return;
+        if (useModuleOverride) {
+            localStorage.setItem(`module_pref_${moduleKey}_${name}`, value);
+        } else {
+            localStorage.setItem(`reader_${name}`, value);
+        }
+    }, [useModuleOverride, moduleKey]);
+
+    useEffect(() => { writePref('font_size', String(fontSize)); }, [fontSize, writePref]);
+    useEffect(() => { writePref('font_family', fontFamily); }, [fontFamily, writePref]);
+    useEffect(() => { writePref('line_height', String(lineHeight)); }, [lineHeight, writePref]);
+    useEffect(() => { writePref('margins', String(margins)); }, [margins, writePref]);
+    useEffect(() => { writePref('paragraph_mode', String(paragraphMode)); }, [paragraphMode, writePref]);
+    useEffect(() => { localStorage.setItem('reader_show_commentary', String(showCommentary)); }, [showCommentary]);
+    useEffect(() => { writePref('show_strongs', String(showStrongs)); }, [showStrongs, writePref]);
+    useEffect(() => { writePref('show_morph', String(showMorph)); }, [showMorph, writePref]);
+    useEffect(() => { writePref('show_red_letter', String(showRedLetter)); }, [showRedLetter, writePref]);
+    useEffect(() => { writePref('show_footnotes', String(showFootnotes)); }, [showFootnotes, writePref]);
+    useEffect(() => { writePref('show_xrefs', String(showXrefs)); }, [showXrefs, writePref]);
+    useEffect(() => { writePref('show_headings', String(showHeadings)); }, [showHeadings, writePref]);
+    useEffect(() => { writePref('show_glosses', String(showGlosses)); }, [showGlosses, writePref]);
+    useEffect(() => { writePref('strip_hvp', String(stripHvp)); }, [stripHvp, writePref]);
+    useEffect(() => { writePref('strip_cantillation', String(stripCantillation)); }, [stripCantillation, writePref]);
+    useEffect(() => { writePref('strip_greek_accents', String(stripGreekAccents)); }, [stripGreekAccents, writePref]);
+
+    // Track chapter visits in session Back/Forward reading history stack
     useEffect(() => {
-        localStorage.setItem('reader_font_size', String(fontSize));
-    }, [fontSize]);
-    useEffect(() => {
-        localStorage.setItem('reader_paragraph_mode', String(paragraphMode));
-    }, [paragraphMode]);
-    useEffect(() => {
-        localStorage.setItem('reader_show_commentary', String(showCommentary));
-    }, [showCommentary]);
-    useEffect(() => {
-        localStorage.setItem('reader_show_strongs', String(showStrongs));
-    }, [showStrongs]);
-    useEffect(() => {
-        localStorage.setItem('reader_show_morph', String(showMorph));
-    }, [showMorph]);
+        if (typeof window === 'undefined' || !currentBook) return;
+        const currentUrl = `/read/${moduleKey}/${currentBook.osis_id}/${chapterNumber}`;
+        setNavHistory(prev => {
+            if (prev.stack[prev.idx] === currentUrl) return prev;
+            const nextStack = [...prev.stack.slice(0, prev.idx + 1), currentUrl].slice(-50);
+            const next = { stack: nextStack, idx: nextStack.length - 1 };
+            try { sessionStorage.setItem('reader_nav_history', JSON.stringify(next)); } catch {}
+            return next;
+        });
+    }, [moduleKey, currentBook?.osis_id, chapterNumber]);
+
+    const canGoBack = navHistory.idx > 0;
+    const canGoForward = navHistory.idx >= 0 && navHistory.idx < navHistory.stack.length - 1;
+    const goHistoryBack = useCallback(() => {
+        if (!canGoBack) return;
+        const nextIdx = navHistory.idx - 1;
+        const next = { ...navHistory, idx: nextIdx };
+        setNavHistory(next);
+        try { sessionStorage.setItem('reader_nav_history', JSON.stringify(next)); } catch {}
+        router.visit(navHistory.stack[nextIdx], { preserveScroll: false });
+    }, [canGoBack, navHistory]);
+
+    const goHistoryForward = useCallback(() => {
+        if (!canGoForward) return;
+        const nextIdx = navHistory.idx + 1;
+        const next = { ...navHistory, idx: nextIdx };
+        setNavHistory(next);
+        try { sessionStorage.setItem('reader_nav_history', JSON.stringify(next)); } catch {}
+        router.visit(navHistory.stack[nextIdx], { preserveScroll: false });
+    }, [canGoForward, navHistory]);
 
     // Fullscreen change listener
     useEffect(() => {
@@ -505,12 +623,32 @@ export default function Reader() {
                             </button>
 
                             <button
-                                onClick={() => { setShowModuleSelector(!showModuleSelector); setShowBookSelector(false); setShowParallelSelector(false); }}
+                                onClick={() => { setShowModuleSelector(!showModuleSelector); setShowBookSelector(false); setShowParallelSelector(false); setShowSettings(false); }}
                                 className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-colors"
                             >
                                 {moduleKey}
                                 <ChevronDown />
                             </button>
+
+                            {/* Back / Forward Reading History */}
+                            <div className="hidden md:flex items-center gap-0.5 ml-1">
+                                <button
+                                    onClick={goHistoryBack}
+                                    disabled={!canGoBack}
+                                    className="rounded p-1 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-30 transition-colors"
+                                    title="Back in reading history"
+                                >
+                                    ←
+                                </button>
+                                <button
+                                    onClick={goHistoryForward}
+                                    disabled={!canGoForward}
+                                    className="rounded p-1 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-30 transition-colors"
+                                    title="Forward in reading history"
+                                >
+                                    →
+                                </button>
+                            </div>
                         </div>
 
                         {/* Center: Chapter nav */}
@@ -593,6 +731,20 @@ export default function Reader() {
                                 </button>
                             )}
 
+                            {/* Quick SWORD Display & Font Settings button */}
+                            <button
+                                onClick={() => {
+                                    setShowSettings(!showSettings);
+                                    setShowBookSelector(false);
+                                    setShowModuleSelector(false);
+                                    setShowParallelSelector(false);
+                                }}
+                                className={`rounded p-1.5 transition-colors ${showSettings ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/20' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
+                                title="Display & SWORD Text Options"
+                            >
+                                <span className="text-xs font-bold">Aa</span>
+                            </button>
+
                             {/* Fullscreen toggle */}
                             <button
                                 onClick={toggleFullscreen}
@@ -614,13 +766,113 @@ export default function Reader() {
                 </div>
 
                 {/* Dropdowns */}
+                {showSettings && (
+                    <div className="flex-none border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-lg">
+                        <div className="mx-auto max-w-5xl px-4 py-3 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-sm font-semibold text-gray-900 dark:text-white">
+                                    Display & SWORD Text Options
+                                </span>
+                                <label className="flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={useModuleOverride}
+                                        onChange={e => {
+                                            const checked = e.target.checked;
+                                            setUseModuleOverride(checked);
+                                            localStorage.setItem(`module_pref_${moduleKey}_enabled`, String(checked));
+                                        }}
+                                        className="rounded border-gray-300 text-indigo-600"
+                                    />
+                                    Per-module settings for {moduleKey}
+                                </label>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                                <label className="flex flex-col gap-1 text-gray-600 dark:text-gray-300">
+                                    Font Family
+                                    <select
+                                        value={fontFamily}
+                                        onChange={e => setFontFamily(e.target.value)}
+                                        className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-2.5 py-1.5 text-xs text-gray-900 dark:text-white"
+                                    >
+                                        <option value="system">System Sans</option>
+                                        <option value="serif">Serif (Georgia)</option>
+                                        <option value="gentium">Gentium Plus (Greek)</option>
+                                        <option value="ezra">Ezra SIL (Hebrew)</option>
+                                        <option value="charis">Charis SIL</option>
+                                        <option value="padauk">Padauk (Myanmar)</option>
+                                        <option value="mono">Monospace</option>
+                                    </select>
+                                </label>
+                                <label className="flex flex-col gap-1 text-gray-600 dark:text-gray-300">
+                                    Line Height ({lineHeight.toFixed(1)}×)
+                                    <input
+                                        type="range"
+                                        min={1.2}
+                                        max={2.6}
+                                        step={0.1}
+                                        value={lineHeight}
+                                        onChange={e => setLineHeight(parseFloat(e.target.value))}
+                                        className="accent-indigo-600"
+                                    />
+                                </label>
+                                <label className="flex flex-col gap-1 text-gray-600 dark:text-gray-300">
+                                    Side Margins ({margins}px)
+                                    <input
+                                        type="range"
+                                        min={0}
+                                        max={64}
+                                        step={4}
+                                        value={margins}
+                                        onChange={e => setMargins(parseInt(e.target.value, 10))}
+                                        className="accent-indigo-600"
+                                    />
+                                </label>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                                {[
+                                    { label: 'Red Letter', value: showRedLetter, toggle: () => setShowRedLetter(v => !v) },
+                                    { label: "Strong's", value: showStrongs, toggle: () => setShowStrongs(v => !v) },
+                                    { label: 'Morphology', value: showMorph, toggle: () => setShowMorph(v => !v) },
+                                    { label: 'Footnotes', value: showFootnotes, toggle: () => setShowFootnotes(v => !v) },
+                                    { label: 'Cross-Refs', value: showXrefs, toggle: () => setShowXrefs(v => !v) },
+                                    { label: 'Headings', value: showHeadings, toggle: () => setShowHeadings(v => !v) },
+                                    { label: 'Glosses/Ruby', value: showGlosses, toggle: () => setShowGlosses(v => !v) },
+                                    { label: 'Strip Hebrew Vowels', value: stripHvp, toggle: () => setStripHvp(v => !v) },
+                                    { label: 'Strip Cantillation', value: stripCantillation, toggle: () => setStripCantillation(v => !v) },
+                                    { label: 'Strip Greek Accents', value: stripGreekAccents, toggle: () => setStripGreekAccents(v => !v) },
+                                ].map(item => (
+                                    <button
+                                        key={item.label}
+                                        type="button"
+                                        onClick={item.toggle}
+                                        className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
+                                            item.value
+                                                ? 'bg-indigo-600 text-white'
+                                                : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
+                                        }`}
+                                    >
+                                        {item.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                )}
+
                 {showBookSelector && (
                     <BookSelector
                         books={books}
                         currentBookOsis={currentBook?.osis_id ?? ''}
                         currentChapter={chapterNumber}
                         moduleKey={moduleKey}
-                        onSelect={(bookOsis, ch) => navigateTo(moduleKey, bookOsis, ch)}
+                        onSelect={(bookOsis, ch, verseNum) => {
+                            if (verseNum && verseNum > 1) {
+                                router.visit(`/read/${moduleKey}/${bookOsis}/${ch}?verse=${verseNum}`, { preserveScroll: false });
+                            } else {
+                                navigateTo(moduleKey, bookOsis, ch);
+                            }
+                        }}
                         onClose={() => setShowBookSelector(false)}
                     />
                 )}
@@ -688,8 +940,25 @@ export default function Reader() {
                 {/* Content + Commentary split layout */}
                 <div className="flex flex-1 overflow-hidden">
                     {/* Main content */}
-                    <div ref={setContentRef} className={`flex-1 overflow-y-auto pb-16 sm:pb-0 ${showCommentary ? 'lg:border-r lg:border-gray-200 lg:dark:border-gray-800' : ''} ${showStrongs ? '' : 'hide-strongs'}`}>
-                        <div className={`mx-auto px-4 sm:px-8 py-8 ${parallelModules.length > 0 ? 'max-w-7xl' : 'max-w-3xl'}`}>
+                    <div
+                        ref={setContentRef}
+                        dir={isRtlModule ? 'rtl' : 'ltr'}
+                        className={[
+                            'flex-1 overflow-y-auto pb-16 sm:pb-0',
+                            showCommentary ? 'lg:border-r lg:border-gray-200 lg:dark:border-gray-800' : '',
+                            showStrongs ? '' : 'hide-strongs',
+                            showMorph ? '' : 'hide-morph',
+                            showRedLetter ? '' : 'hide-red-letter',
+                            showFootnotes ? '' : 'hide-footnotes',
+                            showXrefs ? '' : 'hide-xrefs',
+                            showHeadings ? '' : 'hide-headings',
+                            showGlosses ? '' : 'hide-glosses',
+                        ].filter(Boolean).join(' ')}
+                    >
+                        <div
+                            style={{ paddingLeft: `${margins + 16}px`, paddingRight: `${margins + 16}px`, fontFamily: FONT_FAMILY_MAP[fontFamily] ?? FONT_FAMILY_MAP.system }}
+                            className={`mx-auto py-8 ${parallelModules.length > 0 ? 'max-w-7xl' : 'max-w-3xl'}`}
+                        >
                         {/* Chapter heading */}
                         <h2 className="mb-6 text-center text-xl font-semibold text-gray-400 dark:text-gray-500">
                             {currentBook?.name} {chapterNumber}
@@ -708,7 +977,8 @@ export default function Reader() {
                                     const fullHl = verseHighlights.find(h => h.text_range_start == null && h.text_range_end == null);
                                     const partialHls = verseHighlights.filter(h => h.text_range_start != null && h.text_range_end != null);
                                     const hlColor = fullHl?.color;
-                                    const renderedVerseHtml = applyPartialHighlightsToHtml(verse.text, partialHls);
+                                    const filteredHtml = applyDiacriticFilters(verse.text, stripHvp, stripCantillation, stripGreekAccents);
+                                    const renderedVerseHtml = applyPartialHighlightsToHtml(filteredHtml, partialHls);
                                     const note = noteMap.get(verse.number);
                                     const isSelected = selectedVerses.has(verse.number);
                                     const isAudioActive = audioHighlightVerse === verse.number;
@@ -733,7 +1003,7 @@ export default function Reader() {
                                                 {verse.number}
                                             </sup>
                                             <span
-                                                style={{ fontSize: `${fontSize}px`, lineHeight: '1.8' }}
+                                                style={{ fontSize: `${fontSize}px`, lineHeight: String(lineHeight) }}
                                                 className="text-gray-900 dark:text-gray-100"
                                                 dangerouslySetInnerHTML={{ __html: renderedVerseHtml }}
                                             />
@@ -767,7 +1037,7 @@ export default function Reader() {
                                             </span>
                                             <div className={`flex-1 ${gridColsClass}`}>
                                                 <span
-                                                    style={{ fontSize: `${fontSize}px`, lineHeight: '1.8' }}
+                                                    style={{ fontSize: `${fontSize}px`, lineHeight: String(lineHeight) }}
                                                     className="text-gray-900 dark:text-gray-100"
                                                     dangerouslySetInnerHTML={{ __html: renderedVerseHtml }}
                                                 />
@@ -776,7 +1046,7 @@ export default function Reader() {
                                                     return (
                                                         <span
                                                             key={pMod}
-                                                            style={{ fontSize: `${fontSize}px`, lineHeight: '1.8' }}
+                                                            style={{ fontSize: `${fontSize}px`, lineHeight: String(lineHeight) }}
                                                             className="text-gray-700 dark:text-gray-300 md:border-l md:border-gray-200 md:dark:border-gray-700 md:pl-4"
                                                             dangerouslySetInnerHTML={{ __html: pMatch?.text ?? '—' }}
                                                         />
@@ -981,21 +1251,33 @@ export default function Reader() {
                                         {currentBook.name} {chapterNumber}:{compareModal.verse}
                                     </p>
                                 </div>
-                                <button
-                                    type="button"
-                                    onClick={() => setCompareModal(null)}
-                                    className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-600 dark:hover:text-gray-300"
-                                >
-                                    ✕
-                                </button>
+                                <div className="flex items-center gap-3">
+                                    <label className="flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={compareShowDiff}
+                                            onChange={e => setCompareShowDiff(e.target.checked)}
+                                            className="rounded border-gray-300 text-indigo-600"
+                                        />
+                                        Highlight Diffs
+                                    </label>
+                                    <button
+                                        type="button"
+                                        onClick={() => setCompareModal(null)}
+                                        className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-600 dark:hover:text-gray-300"
+                                    >
+                                        ✕
+                                    </button>
+                                </div>
                             </div>
                             <div className="flex-1 overflow-y-auto p-5 space-y-3">
                                 {compareModal.loading ? (
                                     <p className="text-sm text-gray-500 dark:text-gray-400 text-center py-8">Loading translations...</p>
                                 ) : compareModal.entries.length === 0 ? (
                                     <p className="text-sm text-gray-500 dark:text-gray-400 text-center py-8">No installed translations found for this verse.</p>
-                                ) : (
-                                    compareModal.entries.map((entry) => (
+                                ) : (() => {
+                                    const baseEntry = compareModal.entries.find(e => e.module_key === moduleKey) ?? compareModal.entries[0];
+                                    return compareModal.entries.map((entry) => (
                                         <div
                                             key={entry.module_key}
                                             className={`rounded-xl border p-4 transition-colors ${
@@ -1025,11 +1307,15 @@ export default function Reader() {
                                             </div>
                                             <div
                                                 className="text-sm text-gray-800 dark:text-gray-200 leading-relaxed"
-                                                dangerouslySetInnerHTML={{ __html: entry.text }}
+                                                dangerouslySetInnerHTML={{
+                                                    __html: compareShowDiff && entry.module_key !== baseEntry.module_key
+                                                        ? renderWordDiff(baseEntry.text, entry.text)
+                                                        : entry.text,
+                                                }}
                                             />
                                         </div>
-                                    ))
-                                )}
+                                    ));
+                                })()}
                             </div>
                         </div>
                     </div>
@@ -1050,56 +1336,75 @@ export default function Reader() {
     );
 }
 
-// ── Book Selector ───────────────────────────────────────────────
+// ── 3-Level Book → Chapter → Verse Selector ─────────────────────
 
 function BookSelector({ books, currentBookOsis, currentChapter, moduleKey, onSelect, onClose }: {
     books: BookInfo[];
     currentBookOsis: string;
     currentChapter: number;
     moduleKey: string;
-    onSelect: (bookOsis: string, chapter: number) => void;
+    onSelect: (bookOsis: string, chapter: number, verse?: number) => void;
     onClose: () => void;
 }) {
     const [selectedBook, setSelectedBook] = useState<string | null>(null);
+    const [selectedChapter, setSelectedChapter] = useState<number | null>(null);
+    const [bookSearch, setBookSearch] = useState('');
     const [tab, setTab] = useState<'ot' | 'nt'>(
         books.find(b => b.osis_id === currentBookOsis)?.testament === 'NT' ? 'nt' : 'ot'
     );
 
     const otBooks = books.filter(b => b.testament === 'OT');
     const ntBooks = books.filter(b => b.testament === 'NT');
-    const displayBooks = tab === 'ot' ? otBooks : ntBooks;
+    const displayBooks = bookSearch.trim()
+        ? books.filter(b =>
+            b.name.toLowerCase().includes(bookSearch.trim().toLowerCase()) ||
+            b.abbreviation.toLowerCase().includes(bookSearch.trim().toLowerCase())
+        )
+        : (tab === 'ot' ? otBooks : ntBooks);
 
     const bookForChapters = selectedBook ? books.find(b => b.osis_id === selectedBook) : null;
 
     return (
-        <div className="flex-none border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-lg max-h-80 overflow-y-auto">
+        <div className="flex-none border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-lg max-h-96 overflow-y-auto">
             <div className="mx-auto max-w-5xl px-4 py-3">
                 {!selectedBook ? (
                     <>
-                        <div className="flex items-center justify-between mb-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                             <div className="flex gap-1">
                                 <button
                                     onClick={() => setTab('ot')}
-                                    className={`px-3 py-1 text-sm font-medium rounded-lg transition-colors ${tab === 'ot' ? 'bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
+                                    className={`px-3 py-1 text-sm font-medium rounded-lg transition-colors ${tab === 'ot' && !bookSearch ? 'bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
                                 >
                                     Old Testament
                                 </button>
                                 <button
                                     onClick={() => setTab('nt')}
-                                    className={`px-3 py-1 text-sm font-medium rounded-lg transition-colors ${tab === 'nt' ? 'bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
+                                    className={`px-3 py-1 text-sm font-medium rounded-lg transition-colors ${tab === 'nt' && !bookSearch ? 'bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
                                 >
                                     New Testament
                                 </button>
                             </div>
-                            <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
-                                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
-                            </button>
+                            <div className="flex items-center gap-2">
+                                <input
+                                    type="search"
+                                    value={bookSearch}
+                                    onChange={e => setBookSearch(e.target.value)}
+                                    placeholder="Filter book..."
+                                    className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-2.5 py-1 text-xs text-gray-900 dark:text-white w-36"
+                                />
+                                <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
+                                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
+                                </button>
+                            </div>
                         </div>
                         <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-1">
                             {displayBooks.map(book => (
                                 <button
                                     key={book.osis_id}
-                                    onClick={() => book.chapter_count === 1 ? onSelect(book.osis_id, 1) : setSelectedBook(book.osis_id)}
+                                    onClick={() => {
+                                        setSelectedBook(book.osis_id);
+                                        if (book.chapter_count === 1) setSelectedChapter(1);
+                                    }}
                                     className={`px-2 py-1.5 text-xs font-medium rounded transition-colors truncate ${
                                         book.osis_id === currentBookOsis
                                             ? 'bg-indigo-600 text-white'
@@ -1112,21 +1417,30 @@ function BookSelector({ books, currentBookOsis, currentChapter, moduleKey, onSel
                             ))}
                         </div>
                     </>
-                ) : (
+                ) : selectedChapter === null ? (
                     <>
-                        <div className="flex items-center gap-2 mb-3">
-                            <button onClick={() => setSelectedBook(null)} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
-                                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
+                        <div className="flex items-center justify-between mb-3">
+                            <div className="flex items-center gap-2">
+                                <button onClick={() => setSelectedBook(null)} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
+                                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
+                                </button>
+                                <span className="text-sm font-medium text-gray-900 dark:text-white">
+                                    {bookForChapters?.name} — Select Chapter
+                                </span>
+                            </div>
+                            <button
+                                onClick={() => onSelect(selectedBook, 1, 1)}
+                                className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                            >
+                                Quick Jump 1:1 →
                             </button>
-                            <span className="text-sm font-medium text-gray-900 dark:text-white">
-                                {bookForChapters?.name} — Select Chapter
-                            </span>
                         </div>
                         <div className="grid grid-cols-8 sm:grid-cols-10 md:grid-cols-12 gap-1">
                             {bookForChapters && Array.from({ length: bookForChapters.chapter_count }, (_, i) => i + 1).map(ch => (
                                 <button
                                     key={ch}
-                                    onClick={() => onSelect(selectedBook, ch)}
+                                    onClick={() => setSelectedChapter(ch)}
+                                    onDoubleClick={() => onSelect(selectedBook, ch, 1)}
                                     className={`px-2 py-1.5 text-sm font-medium rounded tabular-nums transition-colors ${
                                         selectedBook === currentBookOsis && ch === currentChapter
                                             ? 'bg-indigo-600 text-white'
@@ -1134,6 +1448,36 @@ function BookSelector({ books, currentBookOsis, currentChapter, moduleKey, onSel
                                     }`}
                                 >
                                     {ch}
+                                </button>
+                            ))}
+                        </div>
+                    </>
+                ) : (
+                    <>
+                        <div className="flex items-center justify-between mb-3">
+                            <div className="flex items-center gap-2">
+                                <button onClick={() => setSelectedChapter(null)} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
+                                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
+                                </button>
+                                <span className="text-sm font-medium text-gray-900 dark:text-white">
+                                    {bookForChapters?.name} {selectedChapter} — Select Verse
+                                </span>
+                            </div>
+                            <button
+                                onClick={() => onSelect(selectedBook, selectedChapter, 1)}
+                                className="rounded-lg bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-500"
+                            >
+                                Go to Chapter {selectedChapter}:1
+                            </button>
+                        </div>
+                        <div className="grid grid-cols-8 sm:grid-cols-10 md:grid-cols-12 gap-1">
+                            {Array.from({ length: 50 }, (_, i) => i + 1).map(v => (
+                                <button
+                                    key={v}
+                                    onClick={() => onSelect(selectedBook, selectedChapter, v)}
+                                    className="px-2 py-1.5 text-xs font-medium rounded tabular-nums bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/30 transition-colors"
+                                >
+                                    {v}
                                 </button>
                             ))}
                         </div>

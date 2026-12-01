@@ -34,6 +34,10 @@ class OsisFilter implements FilterInterface
         $showHeadings = $options['headings'] ?? true;
         $showRedLetters = $options['redLetters'] ?? true;
         $showCrossRefs = $options['crossRefs'] ?? true;
+        $showGlosses = $options['glosses'] ?? false;
+        $stripHvp = $options['stripHebrewVowelPoints'] ?? false;
+        $stripCantillation = $options['stripHebrewCantillation'] ?? false;
+        $stripGreekAccents = $options['stripGreekAccents'] ?? false;
 
         // Pre-process: ensure valid XML by wrapping in root
         $text = $this->preProcess($text);
@@ -73,27 +77,27 @@ class OsisFilter implements FilterInterface
         // Remove self-closing <w /> tags (empty article references with no English text)
         $html = preg_replace('/<w\s+[^>]*\/>/s', '', $html);
 
-        // Words with Strong's numbers
+        // Words with Strong's numbers, morphology, and glosses
         $html = preg_replace_callback(
             '/<w\s+([^>]*)>(.*?)<\/w>/s',
-            function ($m) use ($showStrongs, $showMorph) {
-                return $this->processWord($m[1], $m[2], $showStrongs, $showMorph);
+            function ($m) use ($showStrongs, $showMorph, $showGlosses) {
+                return $this->processWord($m[1], $m[2], $showStrongs, $showMorph, $showGlosses);
             },
             $html
         );
 
-        // Titles/headings
+        // Titles/headings — ALWAYS preserve canonical Psalm titles even when headings are hidden
+        $html = preg_replace(
+            '/<title\s+[^>]*type="psalm"[^>]*>(.*?)<\/title>/s',
+            '<h4 class="psalm-title canonical-title">$1</h4>',
+            $html
+        );
+        $html = preg_replace(
+            '/<title\s+[^>]*canonical="true"[^>]*>(.*?)<\/title>/s',
+            '<h4 class="canonical-title">$1</h4>',
+            $html
+        );
         if ($showHeadings) {
-            $html = preg_replace(
-                '/<title\s+type="psalm"\s*>(.*?)<\/title>/s',
-                '<h4 class="psalm-title">$1</h4>',
-                $html
-            );
-            $html = preg_replace(
-                '/<title\s+canonical="true"\s*>(.*?)<\/title>/s',
-                '<h4 class="canonical-title">$1</h4>',
-                $html
-            );
             $html = preg_replace(
                 '/<title[^>]*>(.*?)<\/title>/s',
                 '<h4 class="section-title">$1</h4>',
@@ -180,6 +184,20 @@ class OsisFilter implements FilterInterface
         // Clean up remaining XML tags
         $html = preg_replace('/<\/?(?:seg|rdg|reading|catchWord|hi)[^>]*>/', '', $html);
         $html = preg_replace('/<(?:xml|!)[^>]*>/', '', $html);
+
+        // Optional Hebrew/Greek diacritic stripping (Classic PocketSword parity)
+        if ($stripCantillation) {
+            $html = preg_replace('/[\x{0591}-\x{05AF}]/u', '', $html) ?? $html;
+        }
+        if ($stripHvp) {
+            $html = preg_replace('/[\x{05B0}-\x{05BC}\x{05BD}\x{05BF}\x{05C1}\x{05C2}\x{05C4}\x{05C5}\x{05C7}]/u', '', $html) ?? $html;
+        }
+        if ($stripGreekAccents && class_exists(\Normalizer::class)) {
+            $decomposed = \Normalizer::normalize($html, \Normalizer::FORM_D);
+            if ($decomposed !== false) {
+                $html = preg_replace('/([\x{0370}-\x{03FF}])[\x{0300}-\x{036F}\x{1DC0}-\x{1DFF}]+/u', '$1', $decomposed) ?? $html;
+            }
+        }
 
         return trim($html);
     }
@@ -289,18 +307,18 @@ class OsisFilter implements FilterInterface
     }
 
     /**
-     * Process a <w> (word) tag with Strong's numbers and morphology.
+     * Process a <w> (word) tag with Strong's numbers, morphology, and glosses/ruby.
      */
-    private function processWord(string $attrs, string $content, bool $showStrongs, bool $showMorph): string
+    private function processWord(string $attrs, string $content, bool $showStrongs, bool $showMorph, bool $showGlosses = false): string
     {
         $classes = ['sword-word'];
         $dataAttrs = '';
+        $strongs = [];
+        $morph = null;
 
         // Extract Strong's lemma
         if (preg_match('/lemma="([^"]*)"/', $attrs, $m)) {
             $lemma = $m[1];
-            // Parse multiple Strong's: "strong:H1234 strong:H5678"
-            $strongs = [];
             preg_match_all('/strong:([HG]\d+)/', $lemma, $sm);
             if (!empty($sm[1])) {
                 $strongs = $sm[1];
@@ -312,14 +330,22 @@ class OsisFilter implements FilterInterface
         // Extract morphology
         if (preg_match('/morph="([^"]*)"/', $attrs, $m)) {
             $morph = $m[1];
-            $dataAttrs .= ' data-morph="' . htmlspecialchars($morph) . '"';
-            if ($showMorph) {
-                $classes[] = 'has-morph';
-            }
+            $dataAttrs .= ' data-morph="' . htmlspecialchars($morph, ENT_QUOTES | ENT_XML1, 'UTF-8') . '"';
+            $classes[] = 'has-morph';
         }
 
+        // Extract gloss / ruby annotation
+        $gloss = null;
+        if (preg_match('/gloss="([^"]+)"/', $attrs, $gm)) {
+            $gloss = htmlspecialchars($gm[1], ENT_QUOTES | ENT_XML1, 'UTF-8');
+        }
+
+        $body = $gloss !== null
+            ? '<ruby>' . $content . '<rt class="gloss-rt">' . $gloss . '</rt></ruby>'
+            : $content;
+
         $classStr = implode(' ', $classes);
-        $html = '<span class="' . $classStr . '"' . $dataAttrs . '>' . $content;
+        $html = '<span class="' . $classStr . '"' . $dataAttrs . '>' . $body;
 
         // Append Strong's indicators
         if ($showStrongs && !empty($strongs)) {
@@ -328,6 +354,15 @@ class OsisFilter implements FilterInterface
                 $html .= '<a class="strongs-link" data-strongs="' . $s . '">' . $s . '</a>';
             }
             $html .= '</sup>';
+        }
+
+        // Append inline Morphology badge (toggled by CSS .hide-morph or $showMorph)
+        if ($morph !== null) {
+            $shortMorph = preg_replace('/^[a-zA-Z0-9_-]+:/', '', $morph) ?? $morph;
+            $escapedMorph = htmlspecialchars($morph, ENT_QUOTES | ENT_XML1, 'UTF-8');
+            $escapedShort = htmlspecialchars($shortMorph, ENT_QUOTES | ENT_XML1, 'UTF-8');
+            $morphClass = $showMorph ? 'morph-number' : 'morph-number morph-optional';
+            $html .= '<sup class="' . $morphClass . '"><a class="morph-link" data-morph="' . $escapedMorph . '">[' . $escapedShort . ']</a></sup>';
         }
 
         $html .= '</span>';

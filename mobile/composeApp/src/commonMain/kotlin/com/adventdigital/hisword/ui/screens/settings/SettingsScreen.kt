@@ -151,6 +151,15 @@ class SettingsScreen : Screen {
                     }
                 }
 
+                item {
+                    ListItem(
+                        headlineContent = { Text("Reader Theme & Display Studio") },
+                        supportingContent = { Text("6 presets, margins, alignment, SWORD toggles & default lexicons") },
+                        trailingContent = { Text("\u2192") },
+                        modifier = Modifier.clickable { navigator.push(ReaderThemeScreen()) },
+                    )
+                }
+
                 item { HorizontalDivider() }
 
                 // Sync section

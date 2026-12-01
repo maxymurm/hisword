@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import com.adventdigital.hisword.data.remote.ApiService
 import com.adventdigital.hisword.data.remote.VerseOfTheDay
+import com.adventdigital.hisword.data.repository.HistoryRepository
+import com.adventdigital.hisword.data.repository.MostReadBookStat
 import com.adventdigital.hisword.data.sync.SyncManager
 import com.adventdigital.hisword.domain.model.Marker
 import com.adventdigital.hisword.domain.repository.AuthRepository
@@ -31,6 +33,7 @@ import com.adventdigital.hisword.ui.screens.bible.BibleReaderScreen
 import com.adventdigital.hisword.ui.screens.bible.SplitReaderScreen
 import com.adventdigital.hisword.ui.screens.bookmarks.PinsScreen
 import com.adventdigital.hisword.ui.screens.devotions.DevotionsScreen
+import com.adventdigital.hisword.ui.screens.history.HistoryScreen
 import com.adventdigital.hisword.ui.screens.markers.BookmarksScreen
 import com.adventdigital.hisword.ui.screens.markers.LabelManagerScreen
 import com.adventdigital.hisword.ui.screens.readingplan.ReadingPlanScreen
@@ -114,6 +117,49 @@ class HomeScreen : Screen {
                     votd = state.verseOfTheDay,
                     isLoading = state.isLoadingVotd,
                 )
+
+                // Reading Streak & Most-Read Books Card (PS.4)
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable { navigator.push(HistoryScreen()) },
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    ),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Reading Streak: ${state.streakDays} day${if (state.streakDays == 1) "" else "s"}",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                            Text(
+                                text = "History \u2192",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        if (state.mostReadBooks.isNotEmpty()) {
+                            Text(
+                                text = "Most read: " + state.mostReadBooks.take(3).joinToString(" · ") { "${it.bookName} (${it.readCount})" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        } else {
+                            Text(
+                                text = "Open any chapter to build your daily reading streak.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                    }
+                }
 
                 // Quick Action Cards
                 Text(
@@ -372,6 +418,8 @@ data class HomeState(
     val bookmarkCount: Int = 0,
     val pendingSyncItems: Int = 0,
     val isLoggedIn: Boolean = false,
+    val streakDays: Int = 0,
+    val mostReadBooks: List<MostReadBookStat> = emptyList(),
 )
 
 class HomeScreenModel : ScreenModel, KoinComponent {
@@ -380,6 +428,7 @@ class HomeScreenModel : ScreenModel, KoinComponent {
     private val authRepo: AuthRepository by inject()
     private val markerRepo: MarkerRepository by inject()
     private val syncManager: SyncManager by inject()
+    private val historyRepo: HistoryRepository by inject()
 
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state.asStateFlow()
@@ -389,6 +438,16 @@ class HomeScreenModel : ScreenModel, KoinComponent {
         observeSync()
         observeAuth()
         observeBookmarks()
+        loadReadingStats()
+    }
+
+    private fun loadReadingStats() {
+        screenModelScope.launch {
+            _state.value = _state.value.copy(
+                streakDays = historyRepo.getCurrentStreakDays(),
+                mostReadBooks = historyRepo.getMostReadBooks(5),
+            )
+        }
     }
 
     private fun observeBookmarks() {

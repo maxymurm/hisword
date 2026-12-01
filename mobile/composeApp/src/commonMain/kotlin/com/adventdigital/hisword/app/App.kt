@@ -8,7 +8,11 @@ import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.transitions.SlideTransition
 import com.russhwolf.settings.Settings
 import com.adventdigital.hisword.ui.screens.bible.BibleReaderScreen
+import com.adventdigital.hisword.ui.screens.markers.BookmarksScreen
+import com.adventdigital.hisword.ui.screens.readingplan.ReadingPlanScreen
+import com.adventdigital.hisword.ui.screens.search.EngineSearchScreen
 import com.adventdigital.hisword.ui.screens.splash.SplashScreen
+import com.adventdigital.hisword.ui.screens.study.WordStudyScreen
 import com.adventdigital.hisword.ui.theme.AndroidBibleTheme
 import com.adventdigital.hisword.ui.theme.AppThemeState
 import com.adventdigital.hisword.util.Ari
@@ -31,9 +35,17 @@ fun App() {
         Navigator(SplashScreen()) { navigator ->
             LaunchedEffect(Unit) {
                 DeepLinkHandler.deepLinks.collect { uri ->
-                    val ref = DeepLink.parse(uri) ?: return@collect
-                    val ari = Ari.encode(ref.bookId, ref.chapter, ref.verse)
-                    navigator.push(BibleReaderScreen(initialAri = ari))
+                    when (val target = DeepLink.parseTarget(uri)) {
+                        is DeepLink.DeepLinkTarget.Passage -> {
+                            val ari = Ari.encode(target.ref.bookId, target.ref.chapter, target.ref.verse)
+                            navigator.push(BibleReaderScreen(initialAri = ari))
+                        }
+                        is DeepLink.DeepLinkTarget.Bookmarks -> navigator.push(BookmarksScreen())
+                        is DeepLink.DeepLinkTarget.ReadingPlans -> navigator.push(ReadingPlanScreen())
+                        is DeepLink.DeepLinkTarget.Search -> navigator.push(EngineSearchScreen())
+                        is DeepLink.DeepLinkTarget.WordStudy -> navigator.push(WordStudyScreen(initialStrongsNumber = target.strongsNumber))
+                        null -> Unit
+                    }
                 }
             }
 

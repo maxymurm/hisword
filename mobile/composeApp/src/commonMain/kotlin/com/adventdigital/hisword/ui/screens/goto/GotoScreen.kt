@@ -17,13 +17,15 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.adventdigital.hisword.data.sword.SwordVersification
-import com.adventdigital.hisword.util.Ari
 
 /**
- * Book/chapter/verse picker using ARI-based navigation.
- * Navigates back with a result ARI encoded as (bookId, chapter, verse).
+ * 3-Level Book → Chapter → Verse picker with book search filter, current highlight,
+ * and quick chapter `1:1` jump (Classic PocketSword & AndBible parity).
  */
 class GotoScreen(
+    private val currentBookId: Int = 0,
+    private val currentChapter: Int = 0,
+    private val onNavigateWithVerse: ((bookId: Int, chapter: Int, verse: Int) -> Unit)? = null,
     private val onNavigate: (bookId: Int, chapter: Int) -> Unit,
 ) : Screen {
 
@@ -32,88 +34,207 @@ class GotoScreen(
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         var selectedBookIndex by remember { mutableStateOf(-1) }
-        var showOt by remember { mutableStateOf(true) }
+        var selectedChapter by remember { mutableStateOf(-1) }
+        var showOt by remember { mutableStateOf(currentBookId <= 0 || currentBookId <= SwordVersification.otBooks.size) }
+        var searchQuery by remember { mutableStateOf("") }
+
+        fun finishNavigation(bookId: Int, chapter: Int, verse: Int = 1) {
+            if (onNavigateWithVerse != null) {
+                onNavigateWithVerse.invoke(bookId, chapter, verse)
+            } else {
+                onNavigate(bookId, chapter)
+            }
+            navigator.pop()
+        }
 
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("Go to...") },
+                    title = {
+                        Text(
+                            when {
+                                selectedBookIndex >= 0 && selectedChapter > 0 ->
+                                    "${SwordVersification.allBooks[selectedBookIndex].name} $selectedChapter — Verse"
+                                selectedBookIndex >= 0 ->
+                                    "${SwordVersification.allBooks[selectedBookIndex].name} — Chapter"
+                                else -> "Go to Passage"
+                            },
+                        )
+                    },
                     navigationIcon = {
                         TextButton(onClick = { navigator.pop() }) { Text("Back") }
                     },
                 )
             },
         ) { padding ->
-            Column(modifier = Modifier.padding(padding)) {
-                if (selectedBookIndex >= 0) {
-                    // Chapter picker
-                    val book = SwordVersification.allBooks[selectedBookIndex]
-                    val bookId = selectedBookIndex + 1
+            Column(modifier = Modifier.padding(padding).fillMaxSize()) {
+                when {
+                    selectedBookIndex >= 0 && selectedChapter > 0 -> {
+                        // Level 3: Verse picker
+                        val book = SwordVersification.allBooks[selectedBookIndex]
+                        val bookId = selectedBookIndex + 1
+                        val verseCount = SwordVersification.getVerseCount(selectedBookIndex, selectedChapter).coerceAtLeast(1)
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TextButton(onClick = { selectedBookIndex = -1 }) {
-                            Text("\u25C0 Books")
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(onClick = { selectedChapter = -1 }) {
+                                Text("\u25C0 Chapters")
+                            }
+                            FilledTonalButton(onClick = { finishNavigation(bookId, selectedChapter, 1) }) {
+                                Text("Go to ${book.abbrev} $selectedChapter:1")
+                            }
                         }
-                        Text(
-                            book.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
 
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(6),
-                        contentPadding = PaddingValues(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items((1..book.chapterCount).toList()) { chapter ->
-                            FilledTonalButton(
-                                onClick = {
-                                    onNavigate(bookId, chapter)
-                                    navigator.pop()
-                                },
-                                contentPadding = PaddingValues(4.dp),
-                            ) {
-                                Text("$chapter")
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(6),
+                            contentPadding = PaddingValues(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items((1..verseCount).toList()) { verse ->
+                                OutlinedButton(
+                                    onClick = { finishNavigation(bookId, selectedChapter, verse) },
+                                    contentPadding = PaddingValues(4.dp),
+                                ) {
+                                    Text("$verse")
+                                }
                             }
                         }
                     }
-                } else {
-                    // Book picker with OT/NT tabs
-                    TabRow(selectedTabIndex = if (showOt) 0 else 1) {
-                        Tab(selected = showOt, onClick = { showOt = true }) {
-                            Text("Old Testament", modifier = Modifier.padding(12.dp))
+
+                    selectedBookIndex >= 0 -> {
+                        // Level 2: Chapter picker
+                        val book = SwordVersification.allBooks[selectedBookIndex]
+                        val bookId = selectedBookIndex + 1
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(onClick = { selectedBookIndex = -1 }) {
+                                Text("\u25C0 Books")
+                            }
+                            TextButton(onClick = { finishNavigation(bookId, 1, 1) }) {
+                                Text("Quick 1:1 \u2192")
+                            }
                         }
-                        Tab(selected = !showOt, onClick = { showOt = false }) {
-                            Text("New Testament", modifier = Modifier.padding(12.dp))
+
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(6),
+                            contentPadding = PaddingValues(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items((1..book.chapterCount).toList()) { chapter ->
+                                val isCurrent = bookId == currentBookId && chapter == currentChapter
+                                if (isCurrent) {
+                                    Button(
+                                        onClick = {
+                                            if (onNavigateWithVerse != null) {
+                                                selectedChapter = chapter
+                                            } else {
+                                                finishNavigation(bookId, chapter, 1)
+                                            }
+                                        },
+                                        contentPadding = PaddingValues(4.dp),
+                                    ) {
+                                        Text("$chapter")
+                                    }
+                                } else {
+                                    FilledTonalButton(
+                                        onClick = {
+                                            if (onNavigateWithVerse != null) {
+                                                selectedChapter = chapter
+                                            } else {
+                                                finishNavigation(bookId, chapter, 1)
+                                            }
+                                        },
+                                        contentPadding = PaddingValues(4.dp),
+                                    ) {
+                                        Text("$chapter")
+                                    }
+                                }
+                            }
                         }
                     }
 
-                    val books = if (showOt) SwordVersification.otBooks else SwordVersification.ntBooks
-                    val indexOffset = if (showOt) 0 else SwordVersification.otBooks.size
+                    else -> {
+                        // Level 1: Book picker with live search filter + OT/NT tabs
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = { Text("Filter books (e.g. Psalms, Rom, John)...") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
 
-                    LazyColumn(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    ) {
-                        items(books.indices.toList()) { i ->
-                            val book = books[i]
-                            ListItem(
-                                headlineContent = { Text(book.name) },
-                                supportingContent = { Text("${book.chapterCount} chapters") },
-                                trailingContent = { Text(book.abbrev, style = MaterialTheme.typography.labelSmall) },
-                                modifier = Modifier.clickable {
-                                    if (book.chapterCount == 1) {
-                                        onNavigate(indexOffset + i + 1, 1)
-                                        navigator.pop()
+                        if (searchQuery.isBlank()) {
+                            TabRow(selectedTabIndex = if (showOt) 0 else 1) {
+                                Tab(selected = showOt, onClick = { showOt = true }) {
+                                    Text("Old Testament", modifier = Modifier.padding(12.dp))
+                                }
+                                Tab(selected = !showOt, onClick = { showOt = false }) {
+                                    Text("New Testament", modifier = Modifier.padding(12.dp))
+                                }
+                            }
+                        }
+
+                        val displayList = remember(searchQuery, showOt) {
+                            if (searchQuery.isNotBlank()) {
+                                val q = searchQuery.trim().lowercase()
+                                SwordVersification.allBooks.mapIndexedNotNull { idx, book ->
+                                    if (book.name.lowercase().contains(q) ||
+                                        book.abbrev.lowercase().contains(q) ||
+                                        book.osisId.lowercase().contains(q)
+                                    ) {
+                                        idx to book
                                     } else {
-                                        selectedBookIndex = indexOffset + i
+                                        null
                                     }
-                                },
-                            )
+                                }
+                            } else {
+                                val books = if (showOt) SwordVersification.otBooks else SwordVersification.ntBooks
+                                val offset = if (showOt) 0 else SwordVersification.otBooks.size
+                                books.mapIndexed { i, b -> (offset + i) to b }
+                            }
+                        }
+
+                        LazyColumn(
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        ) {
+                            items(displayList, key = { it.first }) { (globalIdx, book) ->
+                                val bookId = globalIdx + 1
+                                val isCurrent = bookId == currentBookId
+                                ListItem(
+                                    headlineContent = {
+                                        Text(
+                                            book.name,
+                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    },
+                                    supportingContent = { Text("${book.chapterCount} chapters") },
+                                    trailingContent = { Text(book.abbrev, style = MaterialTheme.typography.labelSmall) },
+                                    modifier = Modifier.clickable {
+                                        if (book.chapterCount == 1) {
+                                            if (onNavigateWithVerse != null) {
+                                                selectedBookIndex = globalIdx
+                                                selectedChapter = 1
+                                            } else {
+                                                finishNavigation(bookId, 1, 1)
+                                            }
+                                        } else {
+                                            selectedBookIndex = globalIdx
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                 }

@@ -4,6 +4,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,6 +21,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -28,6 +33,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -37,11 +43,14 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import com.adventdigital.hisword.data.sword.osis.OsisTextFilter
 import com.adventdigital.hisword.domain.model.Verse
 import com.adventdigital.hisword.ui.screens.goto.GotoScreen
+import com.adventdigital.hisword.ui.screens.settings.ReaderThemeScreen
 import com.adventdigital.hisword.ui.screens.study.WordStudyScreen
 import com.adventdigital.hisword.ui.screens.versions.VersionsScreen
 import com.adventdigital.hisword.ui.theme.*
 import com.adventdigital.hisword.util.Ari
 import com.adventdigital.hisword.util.BibleTtsPlayer
+import com.adventdigital.hisword.util.KeepScreenOn
+import com.adventdigital.hisword.util.PlatformShareManager
 import com.adventdigital.hisword.util.VerseImageCardRenderer
 import org.koin.compose.koinInject
 
@@ -63,14 +72,21 @@ class BibleReaderScreen(
         val state by viewModel.state.collectAsState()
         val ttsPlayer: BibleTtsPlayer = koinInject()
         val cardRenderer: VerseImageCardRenderer = koinInject()
+        val shareManager: PlatformShareManager = koinInject()
+        val clipboardManager = LocalClipboardManager.current
         val isSpeaking by ttsPlayer.isSpeaking.collectAsState()
         var showAppearance by remember { mutableStateOf(false) }
         var showCommentary by remember { mutableStateOf(false) }
+        var isFullscreen by remember { mutableStateOf(false) }
         var noteEditorAri by remember { mutableStateOf<Int?>(null) }
         var partialHighlightVerse by remember { mutableStateOf<Verse?>(null) }
         var shareCardData by remember { mutableStateOf<Pair<String, String>?>(null) }
         var activeStrongs by remember { mutableStateOf<String?>(null) }
+        var activeMorph by remember { mutableStateOf<String?>(null) }
         var activeVerseNotes by remember { mutableStateOf<ReaderItem.VerseItemData?>(null) }
+        var showCopyFormatDialog by remember { mutableStateOf(false) }
+
+        KeepScreenOn(enabled = state.prefs.keepScreenOn)
 
         DisposableEffect(Unit) {
             onDispose { ttsPlayer.stop() }
@@ -84,50 +100,58 @@ class BibleReaderScreen(
 
         Scaffold(
             topBar = {
-                ReaderTopBar(
-                    bookName = state.bookName,
-                    chapter = state.chapter,
-                    moduleName = state.moduleName,
-                    showStrongs = state.showStrongs,
-                    onBack = { navigator.pop() },
-                    onBookPicker = {
-                        navigator.push(
-                            GotoScreen(
-                                onNavigate = { bookId, chapter ->
-                                    viewModel.navigateTo(bookId, chapter)
-                                },
-                            ),
-                        )
-                    },
-                    onVersionPicker = {
-                        navigator.push(
-                            VersionsScreen(
-                                onModuleSelected = { module ->
-                                    viewModel.selectModule(module)
-                                },
-                            ),
-                        )
-                    },
-                    onSplit = {
-                        navigator.push(
-                            SplitReaderScreen(bookId = state.bookId, chapter = state.chapter),
-                        )
-                    },
-                    onToggleStrongs = { viewModel.toggleShowStrongs() },
-                    isSpeaking = isSpeaking,
-                    onToggleTts = {
-                        if (isSpeaking) {
-                            ttsPlayer.stop()
-                        } else {
-                            val pairs = state.items
-                                .filterIsInstance<ReaderItem.VerseItemData>()
-                                .map { it.verse.verse to (it.verse.textWithoutFormatting ?: OsisTextFilter.stripMarkup(it.verse.text)) }
-                            ttsPlayer.speakChapter(pairs)
-                        }
-                    },
-                    onAppearance = { showAppearance = !showAppearance },
-                    onCommentary = { showCommentary = !showCommentary },
-                )
+                if (!isFullscreen) {
+                    ReaderTopBar(
+                        bookName = state.bookName,
+                        chapter = state.chapter,
+                        moduleName = state.moduleName,
+                        showStrongs = state.showStrongs,
+                        onBack = { navigator.pop() },
+                        onBookPicker = {
+                            navigator.push(
+                                GotoScreen(
+                                    currentBookId = state.bookId,
+                                    currentChapter = state.chapter,
+                                    onNavigate = { bookId, chapter ->
+                                        viewModel.navigateTo(bookId, chapter)
+                                    },
+                                    onNavigateWithVerse = { bookId, chapter, verse ->
+                                        viewModel.navigateTo(bookId, chapter, verse)
+                                    },
+                                ),
+                            )
+                        },
+                        onVersionPicker = {
+                            navigator.push(
+                                VersionsScreen(
+                                    onModuleSelected = { module ->
+                                        viewModel.selectModule(module)
+                                    },
+                                ),
+                            )
+                        },
+                        onSplit = {
+                            navigator.push(
+                                SplitReaderScreen(bookId = state.bookId, chapter = state.chapter),
+                            )
+                        },
+                        onToggleStrongs = { viewModel.toggleShowStrongs() },
+                        isSpeaking = isSpeaking,
+                        onToggleTts = {
+                            if (isSpeaking) {
+                                ttsPlayer.stop()
+                            } else {
+                                val pairs = state.items
+                                    .filterIsInstance<ReaderItem.VerseItemData>()
+                                    .map { it.verse.verse to (it.verse.textWithoutFormatting ?: OsisTextFilter.stripMarkup(it.verse.text)) }
+                                ttsPlayer.speakChapter(pairs)
+                            }
+                        },
+                        onAppearance = { showAppearance = !showAppearance },
+                        onCommentary = { showCommentary = !showCommentary },
+                        onFullscreen = { isFullscreen = true },
+                    )
+                }
             },
             bottomBar = {
                 if (state.showVerseActions) {
@@ -136,6 +160,7 @@ class BibleReaderScreen(
                         selectedCount = state.selectedAris.size,
                         onBookmark = { viewModel.bookmarkSelected() },
                         onHighlight = { viewModel.highlightSelected(it) },
+                        onRemoveHighlight = { viewModel.removeHighlightsForSelected() },
                         onHighlightWords = {
                             val selectedVerse = state.items
                                 .filterIsInstance<ReaderItem.VerseItemData>()
@@ -147,6 +172,19 @@ class BibleReaderScreen(
                         },
                         onOpenNoteEditor = {
                             if (primaryAri != 0) noteEditorAri = primaryAri
+                        },
+                        onCopy = { showCopyFormatDialog = true },
+                        onShareText = {
+                            val text = viewModel.formatSelectedVerses(CopyVerseFormat.WITH_TRANSLATION)
+                            if (text.isNotBlank()) {
+                                shareManager.shareText(text, "${state.bookName} ${state.chapter}")
+                            }
+                            viewModel.clearSelection()
+                        },
+                        onPin = { viewModel.pinSelectedVerse(1) },
+                        onViewCommentary = {
+                            viewModel.clearSelection()
+                            showCommentary = true
                         },
                         onCompare = {
                             if (primaryAri != 0) {
@@ -174,40 +212,95 @@ class BibleReaderScreen(
                         },
                         onCancel = { viewModel.clearSelection() },
                     )
-                } else {
+                } else if (!isFullscreen) {
                     ChapterNavBar(
                         chapter = state.chapter,
                         totalChapters = state.totalChapters,
+                        canGoBack = state.canGoBack,
+                        canGoForward = state.canGoForward,
+                        onHistoryBack = { viewModel.goBackInHistory() },
+                        onHistoryForward = { viewModel.goForwardInHistory() },
                         onPrevious = { viewModel.previousChapter() },
                         onNext = { viewModel.nextChapter() },
                     )
                 }
             },
         ) { padding ->
-            Box(modifier = Modifier.padding(padding)) {
+            val dragThreshold = 110f
+            var cumulativeDrag by remember { mutableStateOf(0f) }
+
+            Box(
+                modifier = Modifier
+                    .padding(padding)
+                    .fillMaxSize()
+                    .background(state.prefs.effectiveBgColor)
+                    .pointerInput(state.bookId, state.chapter) {
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                if (cumulativeDrag > dragThreshold) {
+                                    viewModel.previousChapter()
+                                } else if (cumulativeDrag < -dragThreshold) {
+                                    viewModel.nextChapter()
+                                }
+                                cumulativeDrag = 0f
+                            },
+                            onDragCancel = { cumulativeDrag = 0f },
+                            onHorizontalDrag = { _, dragAmount ->
+                                cumulativeDrag += dragAmount
+                            },
+                        )
+                    }
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, _, zoom, _ ->
+                            if (zoom > 1.08f) {
+                                viewModel.setFontSize(state.fontSize + 1)
+                            } else if (zoom < 0.92f) {
+                                viewModel.setFontSize(state.fontSize - 1)
+                            }
+                        }
+                    },
+            ) {
                 if (state.isLoading) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
                     }
                 } else {
-                    ChapterContent(
-                        items = state.items,
-                        fontSize = state.fontSize,
-                        lineSpacing = state.lineSpacing,
-                        showStrongs = state.showStrongs,
-                        onVerseLongClick = { viewModel.toggleVerseSelection(it) },
-                        onStrongsClick = { activeStrongs = it },
-                        onNotesClick = { activeVerseNotes = it },
-                    )
+                    val direction = if (state.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+                    CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                        ChapterContent(
+                            items = state.items,
+                            prefs = state.prefs,
+                            scrollTargetVerse = state.scrollTargetVerse,
+                            onVerseLongClick = { viewModel.toggleVerseSelection(it) },
+                            onStrongsClick = { activeStrongs = it },
+                            onMorphClick = { activeMorph = it },
+                            onNotesClick = { activeVerseNotes = it },
+                        )
+                    }
                 }
 
-                // Text appearance panel
+                if (isFullscreen) {
+                    FilledTonalButton(
+                        onClick = { isFullscreen = false },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(16.dp),
+                    ) {
+                        Text("Exit Fullscreen")
+                    }
+                }
+
+                // Text appearance & SWORD Quick-Toggle panel
                 if (showAppearance) {
                     TextAppearancePanel(
-                        fontSize = state.fontSize,
-                        lineSpacing = state.lineSpacing,
+                        prefs = state.prefs,
                         onFontSizeChange = { viewModel.setFontSize(it) },
                         onLineSpacingChange = { viewModel.setLineSpacing(it) },
+                        onUpdatePrefs = { viewModel.updatePreferences(it) },
+                        onOpenThemeStudio = {
+                            showAppearance = false
+                            navigator.push(ReaderThemeScreen(moduleKey = state.moduleKey.ifBlank { null }))
+                        },
                         onDismiss = { showAppearance = false },
                     )
                 }
@@ -287,6 +380,43 @@ class BibleReaderScreen(
             )
         }
 
+        // Inline Morphology Parse & Legend Dialog (PS.5)
+        activeMorph?.let { code ->
+            MorphologyLegendDialog(
+                morphCode = code,
+                onDismiss = { activeMorph = null },
+            )
+        }
+
+        // Copy Format Picker Dialog (Plain / With Reference / With Translation)
+        if (showCopyFormatDialog) {
+            AlertDialog(
+                onDismissRequest = { showCopyFormatDialog = false },
+                title = { Text("Copy Verse Format") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CopyVerseFormat.entries.forEach { fmt ->
+                            FilledTonalButton(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    val formatted = viewModel.formatSelectedVerses(fmt)
+                                    clipboardManager.setText(AnnotatedString(formatted))
+                                    showCopyFormatDialog = false
+                                    viewModel.clearSelection()
+                                },
+                            ) {
+                                Text(fmt.label)
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = { showCopyFormatDialog = false }) { Text("Cancel") }
+                },
+            )
+        }
+
         // Inline Footnotes & Cross-References dialog
         activeVerseNotes?.let { item ->
             AlertDialog(
@@ -343,6 +473,7 @@ private fun ReaderTopBar(
     onToggleTts: () -> Unit = {},
     onAppearance: () -> Unit,
     onCommentary: () -> Unit,
+    onFullscreen: () -> Unit = {},
 ) {
     TopAppBar(
         navigationIcon = {
@@ -373,8 +504,8 @@ private fun ReaderTopBar(
             }
         },
         actions = {
-            TextButton(onClick = onSplit, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Split") }
-            TextButton(onClick = onToggleStrongs, contentPadding = PaddingValues(horizontal = 6.dp)) {
+            TextButton(onClick = onSplit, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Split") }
+            TextButton(onClick = onToggleStrongs, contentPadding = PaddingValues(horizontal = 4.dp)) {
                 Text(
                     "S#",
                     fontWeight = if (showStrongs) FontWeight.Bold else FontWeight.Normal,
@@ -384,8 +515,9 @@ private fun ReaderTopBar(
             TextButton(onClick = onToggleTts, contentPadding = PaddingValues(horizontal = 4.dp)) {
                 Text(if (isSpeaking) "\u23F9" else "\uD83D\uDD0A")
             }
-            TextButton(onClick = onAppearance, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Aa") }
-            TextButton(onClick = onCommentary, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Cm") }
+            TextButton(onClick = onAppearance, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Aa") }
+            TextButton(onClick = onCommentary, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Cm") }
+            TextButton(onClick = onFullscreen, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("\u26F6") }
         },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -393,24 +525,68 @@ private fun ReaderTopBar(
     )
 }
 
-// ── Chapter Content (LazyColumn with pericopes + verses) ─
+// ── Chapter Content (LazyColumn with pericopes + verses or paragraph flow) ─
 
 @Composable
 private fun ChapterContent(
     items: List<ReaderItem>,
-    fontSize: Int,
-    lineSpacing: Float,
-    showStrongs: Boolean,
+    prefs: ReaderPreferences,
+    scrollTargetVerse: Int = 0,
     onVerseLongClick: (Int) -> Unit,
     onStrongsClick: (String) -> Unit,
+    onMorphClick: (String) -> Unit,
     onNotesClick: (ReaderItem.VerseItemData) -> Unit,
 ) {
     val listState = rememberLazyListState()
 
+    LaunchedEffect(items, scrollTargetVerse) {
+        if (scrollTargetVerse > 0) {
+            val targetIdx = items.indexOfFirst { it is ReaderItem.VerseItemData && it.verse.verse == scrollTargetVerse }
+            if (targetIdx >= 0) listState.scrollToItem(targetIdx)
+        }
+    }
+
+    if (prefs.paragraphMode) {
+        val verses = items.filterIsInstance<ReaderItem.VerseItemData>()
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = prefs.marginDp.dp, vertical = 12.dp),
+        ) {
+            item(key = "paragraph_flow") {
+                val combined = buildAnnotatedString {
+                    verses.forEach { data ->
+                        append(
+                            formatVerseText(
+                                verse = data.verse,
+                                highlights = data.highlights,
+                                prefs = prefs,
+                                onStrongsClick = onStrongsClick,
+                                onMorphClick = onMorphClick,
+                            ),
+                        )
+                        append(" ")
+                    }
+                }
+                Text(
+                    text = combined,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = prefs.fontSize.sp,
+                        lineHeight = (prefs.fontSize * prefs.lineSpacing).sp,
+                        fontFamily = prefs.fontOption.toFontFamily(),
+                        textAlign = prefs.textAlign.toCompose(),
+                        color = prefs.effectiveTextColor,
+                    ),
+                )
+            }
+        }
+        return
+    }
+
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(horizontal = prefs.marginDp.dp, vertical = 8.dp),
     ) {
         items(items, key = { item ->
             when (item) {
@@ -419,14 +595,13 @@ private fun ChapterContent(
             }
         }) { item ->
             when (item) {
-                is ReaderItem.PericopeItem -> PericopeHeader(title = item.title)
+                is ReaderItem.PericopeItem -> PericopeHeader(title = item.title, isCanonical = item.isCanonical)
                 is ReaderItem.VerseItemData -> EnhancedVerseItem(
                     data = item,
-                    fontSize = fontSize,
-                    lineSpacing = lineSpacing,
-                    showStrongs = showStrongs,
+                    prefs = prefs,
                     onLongClick = { onVerseLongClick(item.verse.ari) },
                     onStrongsClick = onStrongsClick,
+                    onMorphClick = onMorphClick,
                     onNotesClick = { onNotesClick(item) },
                 )
             }
@@ -437,11 +612,12 @@ private fun ChapterContent(
 // ── Pericope Header (#79) ────────────────────────────────
 
 @Composable
-fun PericopeHeader(title: String) {
+fun PericopeHeader(title: String, isCanonical: Boolean = false) {
     Text(
         text = title,
         style = MaterialTheme.typography.titleSmall.copy(
-            fontWeight = FontWeight.Bold,
+            fontWeight = if (isCanonical) FontWeight.Medium else FontWeight.Bold,
+            fontStyle = if (isCanonical) FontStyle.Italic else FontStyle.Normal,
             color = MaterialTheme.colorScheme.primary,
         ),
         modifier = Modifier
@@ -456,11 +632,10 @@ fun PericopeHeader(title: String) {
 @Composable
 fun EnhancedVerseItem(
     data: ReaderItem.VerseItemData,
-    fontSize: Int,
-    lineSpacing: Float,
-    showStrongs: Boolean = false,
+    prefs: ReaderPreferences = ReaderPreferences(),
     onLongClick: () -> Unit,
     onStrongsClick: (String) -> Unit = {},
+    onMorphClick: (String) -> Unit = {},
     onNotesClick: () -> Unit = {},
 ) {
     val verse = data.verse
@@ -481,36 +656,20 @@ fun EnhancedVerseItem(
             .padding(vertical = 3.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        // Indicators column (bookmark, note, extra stacked highlight dots)
         if (data.hasBookmark || data.hasNote || data.highlights.size > 1) {
             Column(
                 modifier = Modifier.padding(end = 4.dp, top = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 if (data.hasBookmark) {
-                    Box(
-                        Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
-                    )
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
                 }
                 if (data.hasNote) {
-                    Box(
-                        Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.tertiary),
-                    )
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.tertiary))
                 }
                 if (data.highlights.size > 1) {
                     data.highlights.mapNotNull { highlightColorForIndex(it.color) }.distinct().take(3).forEach { hlColor ->
-                        Box(
-                            Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(hlColor),
-                        )
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(hlColor))
                     }
                 }
             }
@@ -521,22 +680,25 @@ fun EnhancedVerseItem(
                 text = formatVerseText(
                     verse = verse,
                     highlights = data.highlights,
-                    showStrongs = showStrongs,
+                    prefs = prefs,
                     onStrongsClick = onStrongsClick,
+                    onMorphClick = onMorphClick,
                 ),
                 style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = fontSize.sp,
-                    lineHeight = (fontSize * lineSpacing).sp,
+                    fontSize = prefs.fontSize.sp,
+                    lineHeight = (prefs.fontSize * prefs.lineSpacing).sp,
+                    fontFamily = prefs.fontOption.toFontFamily(),
+                    textAlign = prefs.textAlign.toCompose(),
+                    color = prefs.effectiveTextColor,
                 ),
             )
 
-            // Inline footnote & cross-reference chips
-            if (data.footnotes.isNotEmpty() || data.crossRefs.isNotEmpty()) {
+            if ((prefs.showFootnotes && data.footnotes.isNotEmpty()) || (prefs.showCrossRefs && data.crossRefs.isNotEmpty())) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.padding(top = 2.dp),
                 ) {
-                    if (data.footnotes.isNotEmpty()) {
+                    if (prefs.showFootnotes && data.footnotes.isNotEmpty()) {
                         Surface(
                             shape = RoundedCornerShape(4.dp),
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
@@ -550,7 +712,7 @@ fun EnhancedVerseItem(
                             )
                         }
                     }
-                    if (data.crossRefs.isNotEmpty()) {
+                    if (prefs.showCrossRefs && data.crossRefs.isNotEmpty()) {
                         Surface(
                             shape = RoundedCornerShape(4.dp),
                             color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f),
@@ -570,29 +732,45 @@ fun EnhancedVerseItem(
     }
 }
 
-// ── Formatted Verse Text (Rich OSIS + Partial Highlights + Strong's) ──
+// ── Formatted Verse Text (Rich OSIS + Partial Highlights + Strong's + Morph + Glosses) ──
 
 @Composable
 fun formatVerseText(
     verse: Verse,
     highlights: List<com.adventdigital.hisword.domain.model.Marker> = emptyList(),
-    showStrongs: Boolean = false,
+    prefs: ReaderPreferences = ReaderPreferences(),
     onStrongsClick: (String) -> Unit = {},
+    onMorphClick: (String) -> Unit = {},
 ): AnnotatedString {
-    val primaryColor = MaterialTheme.colorScheme.primary
+    val verseNumColor = prefs.effectiveVerseNumColor
     val strongsColor = MaterialTheme.colorScheme.tertiary
+    val morphColor = MaterialTheme.colorScheme.secondary
+    val redColor = prefs.effectiveRedLetterColor
+    val displayOptions = remember(prefs) {
+        OsisTextFilter.DisplayOptions(
+            showRedLetter = prefs.showRedLetter,
+            showStrongs = prefs.showStrongs,
+            showMorph = prefs.showMorph,
+            showFootnotes = prefs.showFootnotes,
+            showCrossRefs = prefs.showCrossRefs,
+            showHeadings = prefs.showHeadings,
+            showGlosses = prefs.showGlosses,
+            stripHebrewVowelPoints = prefs.stripHebrewVowelPoints,
+            stripHebrewCantillation = prefs.stripHebrewCantillation,
+            stripGreekAccents = prefs.stripGreekAccents,
+        )
+    }
     val segments = remember(verse.text) { OsisTextFilter.parseRichSegments(verse.text) }
     val partialHighlights = remember(highlights) {
         highlights.filter { it.startOffset != null && it.endOffset != null && it.startOffset < it.endOffset }
     }
 
     return buildAnnotatedString {
-        // Verse number prefix
         withStyle(
             SpanStyle(
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,
-                color = primaryColor,
+                color = verseNumColor,
             ),
         ) {
             append("${verse.verse} ")
@@ -600,16 +778,18 @@ fun formatVerseText(
         val bodyStart = length
 
         if (segments.isEmpty()) {
-            append(verse.textWithoutFormatting ?: verse.text)
+            val raw = verse.textWithoutFormatting ?: verse.text
+            append(OsisTextFilter.applyDiacriticOptions(raw, displayOptions))
         } else {
             for (seg in segments) {
                 val style = SpanStyle(
-                    color = if (seg.isRedLetter) RedLetterColor else Color.Unspecified,
+                    color = if (seg.isRedLetter && prefs.showRedLetter) redColor else Color.Unspecified,
                     fontStyle = if (seg.isItalic) FontStyle.Italic else FontStyle.Normal,
                     fontWeight = if (seg.isDivineName) FontWeight.SemiBold else FontWeight.Normal,
                     letterSpacing = if (seg.isDivineName) 0.5.sp else 0.sp,
                 )
-                val rendered = if (seg.isDivineName) seg.text.uppercase() else seg.text
+                val filteredText = OsisTextFilter.applyDiacriticOptions(seg.text, displayOptions)
+                val rendered = if (seg.isDivineName) filteredText.uppercase() else filteredText
                 if (seg.strongs.isNotEmpty()) {
                     val primaryStrongs = seg.strongs.first()
                     withLink(
@@ -621,7 +801,7 @@ fun formatVerseText(
                     ) {
                         append(rendered)
                     }
-                    if (showStrongs) {
+                    if (prefs.showStrongs) {
                         withLink(
                             LinkAnnotation.Clickable(
                                 tag = "strongs_badge",
@@ -643,10 +823,35 @@ fun formatVerseText(
                         append(rendered)
                     }
                 }
+
+                if (prefs.showMorph && !seg.morph.isNullOrBlank()) {
+                    val morphCode = seg.morph
+                    val shortCode = morphCode.substringAfter(':')
+                    withLink(
+                        LinkAnnotation.Clickable(
+                            tag = "morph_badge",
+                            styles = TextLinkStyles(
+                                style = SpanStyle(
+                                    fontSize = 10.sp,
+                                    color = morphColor,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                            ),
+                            linkInteractionListener = { onMorphClick(morphCode) },
+                        ),
+                    ) {
+                        append("($shortCode) ")
+                    }
+                }
+
+                if (prefs.showGlosses && !seg.gloss.isNullOrBlank()) {
+                    withStyle(SpanStyle(fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontStyle = FontStyle.Italic)) {
+                        append("‹${seg.gloss}› ")
+                    }
+                }
             }
         }
 
-        // Apply partial character-range highlights on top of body text
         val bodyEnd = length
         for (hl in partialHighlights) {
             val hlColor = highlightColorForIndex(hl.color) ?: continue
@@ -659,41 +864,60 @@ fun formatVerseText(
     }
 }
 
-// ── Chapter Navigation Bar ───────────────────────────────
+// ── Chapter Navigation Bar (with Back/Forward Reading History) ───
 
 @Composable
 private fun ChapterNavBar(
     chapter: Int,
     totalChapters: Int,
+    canGoBack: Boolean = false,
+    canGoForward: Boolean = false,
+    onHistoryBack: () -> Unit = {},
+    onHistoryForward: () -> Unit = {},
     onPrevious: () -> Unit,
     onNext: () -> Unit,
 ) {
     BottomAppBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = onPrevious, enabled = chapter > 1) {
-                Text("\u25C0 Previous")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onHistoryBack, enabled = canGoBack, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                    Text("\u21A9")
+                }
+                TextButton(onClick = onPrevious, enabled = chapter > 1, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Text("\u25C0 Prev")
+                }
             }
             Text("$chapter / $totalChapters", style = MaterialTheme.typography.bodyMedium)
-            TextButton(onClick = onNext, enabled = chapter < totalChapters) {
-                Text("Next \u25B6")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onNext, enabled = chapter < totalChapters, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Text("Next \u25B6")
+                }
+                TextButton(onClick = onHistoryForward, enabled = canGoForward, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                    Text("\u21AA")
+                }
             }
         }
     }
 }
 
-// ── Verse Actions Bar (multi-select, 8-color highlights, study actions) ──
+// ── Verse Actions Bar (multi-select, 8-color highlights, Copy/Share/Pin/Commentary) ──
 
 @Composable
 private fun VerseActionsBar(
     selectedCount: Int,
     onBookmark: () -> Unit,
     onHighlight: (Int) -> Unit,
+    onRemoveHighlight: () -> Unit,
     onHighlightWords: () -> Unit,
     onOpenNoteEditor: () -> Unit,
+    onCopy: () -> Unit,
+    onShareText: () -> Unit,
+    onPin: () -> Unit,
+    onViewCommentary: () -> Unit,
     onCompare: () -> Unit,
     onCrossRefs: () -> Unit,
     onShareCard: () -> Unit,
@@ -710,15 +934,18 @@ private fun VerseActionsBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("$selectedCount selected", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                     HighlightPalette.forEach { (idx, color) ->
                         Box(
                             Modifier
-                                .size(24.dp)
+                                .size(22.dp)
                                 .clip(CircleShape)
                                 .background(color)
                                 .clickable { onHighlight(idx) },
                         )
+                    }
+                    TextButton(onClick = onRemoveHighlight, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                        Text("Clear", style = MaterialTheme.typography.labelSmall)
                     }
                 }
                 TextButton(onClick = onCancel) { Text("Done") }
@@ -731,10 +958,14 @@ private fun VerseActionsBar(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 FilledTonalButton(onClick = onBookmark) { Text("Bookmark") }
-                if (selectedCount == 1) {
-                    OutlinedButton(onClick = onHighlightWords) { Text("Highlight Words") }
-                }
+                OutlinedButton(onClick = onCopy) { Text("Copy") }
+                OutlinedButton(onClick = onShareText) { Text("Share") }
                 OutlinedButton(onClick = onOpenNoteEditor) { Text("Note") }
+                OutlinedButton(onClick = onPin) { Text("Pin") }
+                OutlinedButton(onClick = onViewCommentary) { Text("Commentary") }
+                if (selectedCount == 1) {
+                    OutlinedButton(onClick = onHighlightWords) { Text("Words") }
+                }
                 OutlinedButton(onClick = onCompare) { Text("Compare") }
                 OutlinedButton(onClick = onCrossRefs) { Text("Cross-Refs") }
                 if (selectedCount == 1) {
@@ -835,14 +1066,16 @@ private fun PartialHighlightDialog(
     )
 }
 
-// ── Text Appearance Panel (#83) ──────────────────────────
+// ── Text Appearance & SWORD Quick-Toggle Panel ──────────
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TextAppearancePanel(
-    fontSize: Int,
-    lineSpacing: Float,
+    prefs: ReaderPreferences,
     onFontSizeChange: (Int) -> Unit,
     onLineSpacingChange: (Float) -> Unit,
+    onUpdatePrefs: ((ReaderPreferences) -> ReaderPreferences) -> Unit,
+    onOpenThemeStudio: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     Surface(
@@ -851,41 +1084,87 @@ fun TextAppearancePanel(
         shadowElevation = 8.dp,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Text Appearance", style = MaterialTheme.typography.titleSmall)
-                TextButton(onClick = onDismiss) { Text("Done") }
+                Text("Display & SWORD Options", style = MaterialTheme.typography.titleSmall)
+                Row {
+                    TextButton(onClick = onOpenThemeStudio) { Text("Theme Studio \u2192") }
+                    TextButton(onClick = onDismiss) { Text("Done") }
+                }
             }
 
-            Spacer(Modifier.height(8.dp))
-
             // Font size
-            Text("Font Size: ${fontSize}sp", style = MaterialTheme.typography.labelMedium)
+            Text("Font Size: ${prefs.fontSize}sp", style = MaterialTheme.typography.labelMedium)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { onFontSizeChange(fontSize - 1) }) { Text("A-") }
+                TextButton(onClick = { onFontSizeChange(prefs.fontSize - 1) }) { Text("A-") }
                 Slider(
-                    value = fontSize.toFloat(),
+                    value = prefs.fontSize.toFloat(),
                     onValueChange = { onFontSizeChange(it.toInt()) },
                     valueRange = 10f..32f,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = { onFontSizeChange(fontSize + 1) }) { Text("A+") }
+                TextButton(onClick = { onFontSizeChange(prefs.fontSize + 1) }) { Text("A+") }
             }
 
-            Spacer(Modifier.height(8.dp))
-
             // Line spacing
-            Text("Line Spacing: ${((lineSpacing * 10).toInt() / 10.0)}", style = MaterialTheme.typography.labelMedium)
+            Text("Line Spacing: ${((prefs.lineSpacing * 10).toInt() / 10.0)}", style = MaterialTheme.typography.labelMedium)
             Slider(
-                value = lineSpacing,
+                value = prefs.lineSpacing,
                 onValueChange = onLineSpacingChange,
                 valueRange = 1.0f..3.0f,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            // Quick-Toggle Bar
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                FilterChip(
+                    selected = prefs.paragraphMode,
+                    onClick = { onUpdatePrefs { it.copy(paragraphMode = !it.paragraphMode) } },
+                    label = { Text("Paragraph") },
+                )
+                FilterChip(
+                    selected = prefs.showRedLetter,
+                    onClick = { onUpdatePrefs { it.copy(showRedLetter = !it.showRedLetter) } },
+                    label = { Text("Red Letter") },
+                )
+                FilterChip(
+                    selected = prefs.showStrongs,
+                    onClick = { onUpdatePrefs { it.copy(showStrongs = !it.showStrongs) } },
+                    label = { Text("Strong's") },
+                )
+                FilterChip(
+                    selected = prefs.showMorph,
+                    onClick = { onUpdatePrefs { it.copy(showMorph = !it.showMorph) } },
+                    label = { Text("Morph") },
+                )
+                FilterChip(
+                    selected = prefs.showFootnotes,
+                    onClick = { onUpdatePrefs { it.copy(showFootnotes = !it.showFootnotes) } },
+                    label = { Text("Footnotes") },
+                )
+                FilterChip(
+                    selected = prefs.showCrossRefs,
+                    onClick = { onUpdatePrefs { it.copy(showCrossRefs = !it.showCrossRefs) } },
+                    label = { Text("Cross-Refs") },
+                )
+                FilterChip(
+                    selected = prefs.showHeadings,
+                    onClick = { onUpdatePrefs { it.copy(showHeadings = !it.showHeadings) } },
+                    label = { Text("Headings") },
+                )
+                FilterChip(
+                    selected = prefs.keepScreenOn,
+                    onClick = { onUpdatePrefs { it.copy(keepScreenOn = !it.keepScreenOn) } },
+                    label = { Text("Keep Awake") },
+                )
+            }
         }
     }
 }

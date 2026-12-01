@@ -73,13 +73,79 @@
     }
 }
 
-/* Bible reader: Strong's numbers toggle */
+/* SIL Biblical & Multilingual Fonts (OFL 1.1) */
+@font-face {
+    font-family: 'Gentium Plus';
+    src: url('/fonts/GentiumPlus-R.ttf') format('truetype');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Ezra SIL';
+    src: url('/fonts/SILEOT.ttf') format('truetype');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Charis SIL';
+    src: url('/fonts/CharisSILR.ttf') format('truetype');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Padauk';
+    src: url('/fonts/Padauk.ttf') format('truetype');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+
+/* Sepia theme mode */
+.theme-sepia body,
+.theme-sepia {
+    background-color: #f5ecd7;
+    color: #3e2723;
+}
+
+/* Bible reader: SWORD Display Toggles */
 .hide-strongs .strongs-number,
 .hide-strongs .strongs-link {
     display: none !important;
 }
 
-/* Bible reader: Strong's number styling */
+.hide-morph .morph-number,
+.hide-morph .morph-link {
+    display: none !important;
+}
+
+.hide-red-letter .red-letter {
+    color: inherit !important;
+}
+
+.hide-footnotes .footnote {
+    display: none !important;
+}
+
+.hide-xrefs .cross-ref {
+    display: none !important;
+}
+
+/* Preserve canonical Psalm titles even when non-canonical section headings are hidden */
+.hide-headings .section-title {
+    display: none !important;
+}
+
+.hide-glosses .gloss-rt {
+    display: none !important;
+}
+
+/* Bible reader: Strong's & Morphology styling */
 .strongs-number {
     font-size: 0.65em;
     vertical-align: super;
@@ -101,7 +167,33 @@
     text-decoration: underline;
 }
 
-/* Bible reader: OSIS markup styles */
+.morph-number {
+    font-size: 0.62em;
+    vertical-align: super;
+    cursor: pointer;
+    color: #9333ea;
+    margin-left: 2px;
+}
+
+.dark .morph-number {
+    color: #c084fc;
+}
+
+.morph-link {
+    cursor: pointer;
+    text-decoration: none;
+}
+
+.morph-link:hover {
+    text-decoration: underline;
+}
+
+.gloss-rt {
+    font-size: 0.6em;
+    color: #64748b;
+}
+
+/* Bible reader: OSIS markup & Poetry styles */
 .divine-name {
     font-variant: small-caps;
 }
@@ -116,6 +208,52 @@
 
 .added-word {
     font-style: italic;
+}
+
+.psalm-title,
+.canonical-title {
+    font-style: italic;
+    font-size: 0.9em;
+    color: #4b5563;
+    margin-bottom: 0.35rem;
+}
+
+.dark .psalm-title,
+.dark .canonical-title {
+    color: #9ca3af;
+}
+
+.section-title {
+    font-weight: 700;
+    font-size: 1.05em;
+    margin-top: 0.75rem;
+    margin-bottom: 0.25rem;
+}
+
+.poetry {
+    margin: 0.35rem 0;
+}
+
+.poetry-line {
+    padding-left: 1rem;
+}
+
+.poetry-line.indent-1 {
+    padding-left: 1.25rem;
+}
+
+.poetry-line.indent-2 {
+    padding-left: 2.5rem;
+}
+
+.poetry-line.indent-3 {
+    padding-left: 3.75rem;
+}
+
+.selah {
+    font-style: italic;
+    float: right;
+    opacity: 0.75;
 }
 
 /* Print stylesheet */

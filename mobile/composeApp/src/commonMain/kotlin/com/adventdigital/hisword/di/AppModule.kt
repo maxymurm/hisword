@@ -75,6 +75,7 @@ val appModule = module {
     single<DevotionalRepository> { DevotionalRepositoryImpl(get()) }
     single<SongRepository> { SongRepositoryImpl(get(), get()) }
     single<UserPreferenceRepository> { UserPreferenceRepositoryImpl(get(), get()) }
+    single { HistoryRepository(get()) }
 
     // Backup & Export Service
     single { MarkerExportService(get()) }

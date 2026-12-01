@@ -117,3 +117,54 @@ SELECT * FROM songs WHERE title LIKE '%' || ? || '%' OR lyrics LIKE '%' || ? || 
 insertSong:
 INSERT OR REPLACE INTO songs(id, song_book_id, number, title, lyrics, author, tune, key_signature, created_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- Reading History Queries
+
+insertReadingHistory:
+INSERT INTO reading_history(module_key, book_id, chapter, verse, ari, visited_at, visited_epoch_ms)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+getRecentHistory:
+SELECT * FROM reading_history ORDER BY visited_epoch_ms DESC LIMIT ?;
+
+getAllHistory:
+SELECT * FROM reading_history ORDER BY visited_epoch_ms DESC;
+
+deleteHistoryEntry:
+DELETE FROM reading_history WHERE id = ?;
+
+clearAllHistory:
+DELETE FROM reading_history;
+
+getMostReadBooks:
+SELECT book_id, COUNT(*) AS read_count FROM reading_history GROUP BY book_id ORDER BY read_count DESC LIMIT ?;
+
+-- Bookmark Folder Queries
+
+getAllBookmarkFolders:
+SELECT * FROM bookmark_folders ORDER BY sort_order ASC, name ASC;
+
+getChildBookmarkFolders:
+SELECT * FROM bookmark_folders WHERE parent_id = ? ORDER BY sort_order ASC, name ASC;
+
+insertBookmarkFolder:
+INSERT INTO bookmark_folders(gid, parent_id, name, color_hex, sort_order, created_at)
+VALUES (?, ?, ?, ?, ?, ?);
+
+updateBookmarkFolder:
+UPDATE bookmark_folders SET name = ?, color_hex = ?, parent_id = ? WHERE id = ?;
+
+deleteBookmarkFolder:
+DELETE FROM bookmark_folders WHERE id = ?;
+
+attachMarkerToFolder:
+INSERT OR IGNORE INTO bookmark_folder_items(folder_id, marker_id) VALUES (?, ?);
+
+detachMarkerFromFolder:
+DELETE FROM bookmark_folder_items WHERE folder_id = ? AND marker_id = ?;
+
+getFolderMarkerIds:
+SELECT marker_id FROM bookmark_folder_items WHERE folder_id = ?;
+
+getAllFolderItemMappings:
+SELECT * FROM bookmark_folder_items;
