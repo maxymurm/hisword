@@ -19,10 +19,12 @@ windowSizeClass = "0.5.0"
 androidx-activityCompose = "1.9.3"
 androidx-lifecycle = "2.8.4"
 androidx-work = "2.9.1"
+androidx-glance = "1.1.1"
 androidx-credentials = "1.3.0"
 androidx-splashscreen = "1.0.1"
 googleid = "1.1.1"
 billing = "7.1.1"
+sentry = "7.18.1"
 googleServices = "4.4.2"
 junit = "4.13.2"
 turbine = "1.2.0"
@@ -88,10 +90,13 @@ androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", versi
 androidx-lifecycle-viewmodel = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel", version.ref = "androidx-lifecycle" }
 androidx-lifecycle-runtime-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose", version.ref = "androidx-lifecycle" }
 androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "androidx-work" }
+androidx-glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "androidx-glance" }
+androidx-glance-material3 = { module = "androidx.glance:glance-material3", version.ref = "androidx-glance" }
 androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "androidx-credentials" }
 androidx-credentials-play-services = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "androidx-credentials" }
 googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
 android-billing-ktx = { module = "com.android.billingclient:billing-ktx", version.ref = "billing" }
+sentry-android = { module = "io.sentry:sentry-android", version.ref = "sentry" }
 
 # Testing
 junit = { module = "junit:junit", version.ref = "junit" }

@@ -12,7 +12,9 @@ import com.adventdigital.hisword.data.billing.BillingPlatformBridge
 import com.adventdigital.hisword.data.local.AndroidBibleDatabase
 import com.adventdigital.hisword.data.sword.SwordModuleInitializer
 import com.adventdigital.hisword.data.sync.BackgroundSyncScheduler
+import com.adventdigital.hisword.ui.widget.VotdWidgetManager
 import com.adventdigital.hisword.util.BibleTtsPlayer
+import com.adventdigital.hisword.util.CrashReporter
 import com.adventdigital.hisword.util.NetworkMonitor
 import com.adventdigital.hisword.util.PlatformShareManager
 import com.adventdigital.hisword.util.VerseImageCardRenderer
@@ -41,4 +43,6 @@ actual val platformModule = module {
     single { VerseImageCardRenderer() }
     single { BillingPlatformBridge() }
     single { NetworkMonitor() }
+    single { VotdWidgetManager() }
+    single { CrashReporter() }
 }

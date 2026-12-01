@@ -40,3 +40,11 @@
 
 # Voyager Navigation Screens (Parcelable / Serializable)
 -keep class com.adventdigital.hisword.ui.screens.** { *; }
+
+# Jetpack Glance AppWidget & VOTD Worker
+-keep class com.adventdigital.hisword.ui.widget.** { *; }
+-dontwarn androidx.glance.**
+
+# Sentry Android SDK
+-keep class io.sentry.** { *; }
+-dontwarn io.sentry.**

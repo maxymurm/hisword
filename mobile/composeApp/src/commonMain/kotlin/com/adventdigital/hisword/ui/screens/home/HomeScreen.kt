@@ -55,6 +55,7 @@ import com.adventdigital.hisword.ui.screens.study.StudyHubScreen
 import com.adventdigital.hisword.ui.screens.study.StudyPadScreen
 import com.adventdigital.hisword.ui.screens.study.WordStudyScreen
 import com.adventdigital.hisword.ui.screens.versions.ModuleCatalogScreen
+import com.adventdigital.hisword.ui.widget.VotdWidgetManager
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -461,6 +462,7 @@ class HomeScreenModel : ScreenModel, KoinComponent {
     private val markerRepo: MarkerRepository by inject()
     private val syncManager: SyncManager by inject()
     private val historyRepo: HistoryRepository by inject()
+    private val votdWidgetManager: VotdWidgetManager by inject()
 
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state.asStateFlow()
@@ -494,6 +496,7 @@ class HomeScreenModel : ScreenModel, KoinComponent {
         screenModelScope.launch {
             try {
                 val votd = api.getVerseOfTheDay()
+                votdWidgetManager.updateWidget(votd)
                 _state.value = _state.value.copy(
                     verseOfTheDay = votd,
                     isLoadingVotd = false,

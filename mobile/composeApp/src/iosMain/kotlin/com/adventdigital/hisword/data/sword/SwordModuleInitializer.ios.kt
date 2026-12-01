@@ -1,12 +1,24 @@
 package com.adventdigital.hisword.data.sword
 
+import com.adventdigital.hisword.data.sword.io.PkZipExtractor
+import kotlinx.cinterop.BetaInteropApi
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.usePinned
+import platform.Foundation.NSBundle
+import platform.Foundation.NSData
+import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSSearchPathDirectory
 import platform.Foundation.NSSearchPathDomainMask
-import platform.Foundation.NSUserDomainMask
-import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSString
+import platform.Foundation.NSUserDomainMask
+import platform.Foundation.create
+import platform.Foundation.dataWithContentsOfFile
 import platform.Foundation.stringByAppendingPathComponent
+import platform.Foundation.stringByDeletingLastPathComponent
+import platform.Foundation.writeToFile
+import platform.posix.memcpy
 
 actual class SwordModuleInitializer {
 
@@ -24,26 +36,60 @@ actual class SwordModuleInitializer {
 
     actual fun isInitialized(): Boolean {
         val modsD = (swordDir as NSString).stringByAppendingPathComponent("mods.d")
-        return NSFileManager.defaultManager.fileExistsAtPath(modsD)
+        val fm = NSFileManager.defaultManager
+        if (!fm.fileExistsAtPath(modsD)) return false
+        @OptIn(ExperimentalForeignApi::class)
+        val contents = fm.contentsOfDirectoryAtPath(modsD, error = null)
+        return contents != null && contents.isNotEmpty()
     }
 
+    @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
     actual suspend fun initializeModules(): Boolean {
         if (isInitialized()) return true
 
         val fm = NSFileManager.defaultManager
         fm.createDirectoryAtPath(swordDir, withIntermediateDirectories = true, attributes = null, error = null)
 
+        val bundledZips = NSBundle.mainBundle.pathsForResourcesOfType("zip", inDirectory = "sword")
+        for (item in bundledZips) {
+            val zipPath = item as? String ?: continue
+            val data = NSData.dataWithContentsOfFile(zipPath) ?: continue
+            val bytes = data.toByteArray()
+            if (bytes.isNotEmpty()) {
+                installFromZip(bytes)
+            }
+        }
+
         return isInitialized()
     }
 
-    @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
+    @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
     actual suspend fun installFromZip(zipBytes: ByteArray): Boolean {
-        val fm = NSFileManager.defaultManager
-        fm.createDirectoryAtPath(swordDir, withIntermediateDirectories = true, attributes = null, error = null)
-        return false
+        return try {
+            val fm = NSFileManager.defaultManager
+            fm.createDirectoryAtPath(swordDir, withIntermediateDirectories = true, attributes = null, error = null)
+
+            val entries = PkZipExtractor.extract(zipBytes)
+            if (entries.isEmpty()) return false
+
+            for (entry in entries) {
+                val targetPath = (swordDir as NSString).stringByAppendingPathComponent(entry.name)
+                if (entry.isDirectory) {
+                    fm.createDirectoryAtPath(targetPath, withIntermediateDirectories = true, attributes = null, error = null)
+                } else {
+                    val parentDir = (targetPath as NSString).stringByDeletingLastPathComponent
+                    fm.createDirectoryAtPath(parentDir, withIntermediateDirectories = true, attributes = null, error = null)
+                    val nsData = entry.bytes.toNSData()
+                    nsData.writeToFile(targetPath, atomically = true)
+                }
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
-    @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+    @OptIn(ExperimentalForeignApi::class)
     actual suspend fun uninstallModule(moduleKey: String, relativeDataPath: String?): Boolean {
         val fm = NSFileManager.defaultManager
         val lower = moduleKey.lowercase()
@@ -63,6 +109,25 @@ actual class SwordModuleInitializer {
             }
         }
         return removed
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private fun NSData.toByteArray(): ByteArray {
+    val size = length.toInt()
+    if (size <= 0) return ByteArray(0)
+    val bytes = ByteArray(size)
+    bytes.usePinned { pinned ->
+        memcpy(pinned.addressOf(0), this.bytes, length)
+    }
+    return bytes
+}
+
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+private fun ByteArray.toNSData(): NSData {
+    if (isEmpty()) return NSData()
+    return usePinned { pinned ->
+        NSData.create(bytes = pinned.addressOf(0), length = size.toULong())
     }
 }
 

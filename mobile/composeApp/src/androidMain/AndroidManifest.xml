@@ -44,6 +44,18 @@
             </intent-filter>
         </activity>
 
+        <receiver
+            android:name=".ui.widget.VotdWidgetReceiver"
+            android:exported="true"
+            android:label="HisWord Verse of the Day">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/votd_widget_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

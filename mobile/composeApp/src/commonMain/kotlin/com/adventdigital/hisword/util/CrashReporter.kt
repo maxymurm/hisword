@@ -1,20 +1,22 @@
 package com.adventdigital.hisword.util
 
 /**
- * Multiplatform crash reporting abstraction.
- *
- * Platform implementations can integrate Sentry, Firebase Crashlytics,
- * or other crash reporting SDKs.
- *
- * Registration: single { CrashReporter() }
+ * Multiplatform crash reporting abstraction backed by Sentry Android SDK
+ * (`io.sentry:sentry-android`) on Android and Sentry Cocoa bridge on iOS.
+ * Safely acts as a Napier-only no-op until a non-blank DSN is provided.
  */
-expect class CrashReporter() {
+expect class CrashReporter {
 
     /**
-     * Initialize the crash reporter with the DSN/project key.
-     * Should be called once at app startup.
+     * Initialize the crash reporter with the Sentry DSN.
+     * No-op when [dsn] is blank.
      */
     fun initialize(dsn: String)
+
+    /**
+     * Whether crash reporting has been initialized with a valid DSN.
+     */
+    fun isEnabled(): Boolean
 
     /**
      * Report a non-fatal exception.

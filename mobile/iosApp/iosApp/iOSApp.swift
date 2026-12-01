@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 import ComposeApp
 
 @main
@@ -17,12 +18,18 @@ struct iOSApp: App {
         }
 
         StoreKit2BridgeHolder.shared.delegate = StoreKit2Bridge()
+        VotdWidgetBridgeHolder.shared.onReloadTimelines = {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
         KoinHelperKt.doInitKoinIos()
     }
 
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .onOpenURL { url in
+                    DeepLinkHandler.shared.emit(uri: url.absoluteString)
+                }
         }
     }
 }

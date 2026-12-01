@@ -123,6 +123,7 @@ object ApiConfig {
     var FIREBASE_PROJECT_ID: String = "hisword-144"
     var FIREBASE_API_KEY: String = ""
     var FUNCTIONS_BASE_URL: String = "https://us-central1-hisword-144.cloudfunctions.net/"
+    var SENTRY_DSN: String = ""
 }
 
 fun initKoin(appDeclaration: KoinApplication.() -> Unit = {}) {

@@ -15,13 +15,13 @@ projectName: 'HisWord'
 
 **Architecture:** SWORD-only across Backend, Web, and Mobile (YES1/YES2/Bintex reader support retired on 2026-11-30)
 **Current Branch:** main
-**Master Tracker:** `docs/PROJECT_TRACKER.md` (Sprints 1–5 + Package Refactor + Songs/Hymns + Starter Pack + Firebase `hisword-144` + **100% PocketSword Parity `PS.1`–`PS.14` COMPLETE!**)
+**Master Tracker:** `docs/PROJECT_TRACKER.md` (Sprints 1–5 + Package Refactor + Songs/Hymns + Starter Pack + Firebase `hisword-144` + **100% PocketSword Parity `PS.1`–`PS.14` + `EX.7` Glance/WidgetKit VOTD + `EX.8` Sentry SDK + iOS PKZIP & `.onOpenURL` COMPLETE!** Verified: 617/617 PHPUnit tests, Web `tsc`+Vite build, Mobile Debug & minified R8 Release APK + unit tests)
 **Firebase Project:** `hisword-144` (Auth Email/Google/Apple enabled; Firestore rules/indexes deployed; secrets strictly gitignored in `credentials.md`, `mobile/composeApp/google-services.json`, `mobile/iosApp/iosApp/GoogleService-Info.plist`)
 **Bundled Offline Assets:** SIL fonts (`GentiumPlus-R.ttf`, `SILEOT.ttf`, `CharisSILR.ttf`, `Padauk.ttf`) in `backend/public/fonts/`; starter SWORD ZIPs (`KJV.zip`, `MHCC.zip`, `Robinson.zip`, `strongsrealgreek.zip`, `strongsrealhebrew.zip`) in `mobile/composeApp/src/androidMain/assets/sword/`.
 **Next Priorities (Deferred Final Release Phase):**
-1. Billing / Payments setup last before launch: Play Console & App Store Connect subscriptions (`hisword_sync_monthly`, `hisword_sync_yearly`) + `firebase deploy --only functions`.
+1. Hands-on smoke test on local Web server + Android emulator/device.
 2. Scaffold NativePHP desktop wrapper later (`docs/DESKTOP_STRATEGY.md`).
-3. Optional polish: Glance/WidgetKit VOTD widgets (`EX.7`) & Sentry DSNs (`EX.8`).
+3. Billing / Payments & Production Launch last: Play Console & App Store Connect subscriptions (`hisword_sync_monthly`, `hisword_sync_yearly`), `firebase deploy --only functions`, Sentry DSN (`hiswordSentryDsn`), and production web hosting.
 
 ---
 

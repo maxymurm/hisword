@@ -37,7 +37,7 @@ Legend: **Done** = implemented & wired end-to-end | **Partial** = core exists, g
 | **Audio Bible & TTS** | **Done** (`AudioController`) | **Done** (`AudioPlayer.tsx`) | **Done** (`BibleTtsPlayer` Android TTS & iOS AVSpeechSynthesizer) | — |
 | **Verse Image Cards** | **Done** (`VerseImageController`) | **Done** (`VerseImageModal.tsx`) | **Done** (`VerseImageCardDialog` + Android PNG `FileProvider` / iOS share) | — |
 | **Export & Print** | **Done** (MD, HTML, real OOXML `.docx`, print-PDF) | **Done** (`Export.tsx`, `PrintController`) | **Done** (`MarkerExportService` JSON/Text export + JSON import in `SettingsScreen`) | — |
-| **Widgets / Crash Reporting / CI** | **Done** (Sanctum + `/api/v1/auth/social`, CI + Playwright) | **Done** (Auth + PWA + SW BG Sync) | **Done** (WorkManager, Credential Mgr, AES-GCM/Keychain, BuildConfig, ProGuard, iOS `Info.plist`) | Glance/WidgetKit (`EX.7`), Sentry DSN (`EX.8`), Forge secrets (`PL.6`) |
+| **Widgets / Crash Reporting / CI** | **Done** (Sanctum + `/api/v1/auth/social`, 617 PHPUnit tests green, CI + Playwright) | **Done** (Auth + PWA + SW BG Sync) | **Done** (Glance VOTD Widget + iOS WidgetKit, Sentry SDK, WorkManager, Credential Mgr, AES-GCM/Keychain, BuildConfig, ProGuard + R8 Release APK, iOS PKZIP + `.onOpenURL`) | Production secrets & Billing (`DECISION 5`) |
 
 ---
 
@@ -230,10 +230,10 @@ These are the highest-leverage fixes because several already-built features cann
   - `Web/ExportController.php` currently exports Markdown & HTML only; add real `.docx` generation (`phpoffice/phpword`) and `.pdf` export (`barryvdh/laravel-dompdf` or print-CSS PDF) for Study Pads, Notes, and Bookmarks.
 - [x] **EX.6 — Mobile Backup / Export & Import UI** *(Added `MarkerExportService.importFromJson()`, 8-color names, real Android/iOS `PlatformShareManager`, and JSON/Text Export & JSON Import Backup UI inside `SettingsScreen.kt`)*
   - Expose `MarkerExportService` + JSON import/backup in Mobile `SettingsScreen` / `BookmarksScreen` (compatible with Web `DataTransfer.tsx`).
-- [ ] **EX.7 — Real VOTD Home Screen Widgets (Android & iOS)**
+- [x] **EX.7 — Real VOTD Home Screen Widgets (Android & iOS)** *(Implemented real Android Jetpack Glance `VotdGlanceWidget` + `VotdWidgetReceiver` + daily `VotdRefreshWorker` + `votd_widget_info.xml` + manifest registration, and iOS App Group `NSUserDefaults` bridge + SwiftUI `iosApp/VotdWidget/VotdWidget.swift` WidgetKit extension, auto-updated from `HomeScreenModel`)*
   - **Android:** Replace commented stub in `VotdWidgetManager.android.kt` with real Jetpack Glance (`androidx.glance:glance-appwidget`) `VotdGlanceWidget`, `VotdWidgetReceiver`, `res/xml/votd_widget_info.xml`, and manifest receiver + daily WorkManager refresh.
   - **iOS:** Add a WidgetKit extension target in `iosApp` backed by App Group `UserDefaults`.
-- [ ] **EX.8 — Real Sentry Crash Reporting on Mobile**
+- [x] **EX.8 — Real Sentry Crash Reporting on Mobile** *(Wired `io.sentry:sentry-android:7.18.1` into `CrashReporter.android.kt` + `BuildConfig.HISWORD_SENTRY_DSN` + `proguard-rules.pro` and `SentryIosBridgeHolder` in `CrashReporter.ios.kt`, safely dormant until a non-blank DSN is supplied)*
   - Replace Napier-only stubs in `CrashReporter.android.kt` / `CrashReporter.ios.kt` with Sentry KMP SDK (`io.sentry:sentry-kotlin-multiplatform`), gated on a DSN config value.
 - [x] **EX.9 — Replace Deprecated `ClickableText` in `StudyPadScreen.kt`** *(Migrated to Compose 1.7 `Text` + `LinkAnnotation.Clickable` — zero deprecation warnings)*
   - Migrate `StudyPadScreen.kt:376` from deprecated `ClickableText` to Compose 1.7 `Text` with `LinkAnnotation.Clickable`.
@@ -285,7 +285,7 @@ These are the highest-leverage fixes because several already-built features cann
 - [ ] **DECISION 5 (`PL.6` / `EX.7` / `EX.8` — Deferred Until Final Release Phase):**
   - **Firebase Auth & Firestore (`hisword-144`):** Email/Password, Google, and Apple sign-in are enabled; Firestore rules & indexes configured in `firebase/`; secret files (`credentials.md`, `google-services.json`, `GoogleService-Info.plist`) safely gitignored.
   - **Billing / Payments (DEFERRED TO FINAL RELEASE PHASE per user direction):** Play Console & App Store Connect subscription SKUs (`hisword_sync_monthly`, `hisword_sync_yearly`), `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` secret, and `firebase deploy --only functions` will be configured last before public launch.
-  - **Optional later:** NativePHP desktop wrapper (`PL.5`), Sentry DSNs (`EX.8`), Glance/WidgetKit home widgets (`EX.7`).
+  - **Optional later:** NativePHP desktop wrapper (`PL.5`), Sentry DSN value (`hiswordSentryDsn` Gradle property).
 
 ---
 

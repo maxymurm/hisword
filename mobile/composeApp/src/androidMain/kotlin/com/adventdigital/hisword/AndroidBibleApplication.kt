@@ -14,6 +14,8 @@ import com.adventdigital.hisword.data.sword.SwordModuleInitializer
 import com.adventdigital.hisword.data.sync.BackgroundSyncScheduler
 import com.adventdigital.hisword.di.ApiConfig
 import com.adventdigital.hisword.di.initKoin
+import com.adventdigital.hisword.ui.widget.VotdWidgetManager
+import com.adventdigital.hisword.util.CrashReporter
 import org.koin.android.ext.android.get
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
@@ -38,15 +40,20 @@ class AndroidBibleApplication : Application() {
             readGoogleServicesString("google_api_key") ?: ""
         }
         ApiConfig.FUNCTIONS_BASE_URL = BuildConfig.HISWORD_FUNCTIONS_BASE_URL
+        ApiConfig.SENTRY_DSN = BuildConfig.HISWORD_SENTRY_DSN
 
         initKoin {
             androidLogger(Level.DEBUG)
             androidContext(this@AndroidBibleApplication)
         }
 
+        val crashReporter: CrashReporter = get()
+        crashReporter.initialize(ApiConfig.SENTRY_DSN)
+
         val initializer: SwordModuleInitializer = get()
         val swordManager: SwordManager = get()
         val syncScheduler: BackgroundSyncScheduler = get()
+        val votdWidgetManager: VotdWidgetManager = get()
 
         appScope.launch {
             if (initializer.initializeModules()) {
@@ -55,6 +62,7 @@ class AndroidBibleApplication : Application() {
         }
 
         syncScheduler.schedulePeriodicSync()
+        votdWidgetManager.scheduleDailyRefresh()
     }
 
     private fun readGoogleServicesString(resName: String): String? {

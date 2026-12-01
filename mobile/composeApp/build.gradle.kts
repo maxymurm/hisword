@@ -97,10 +97,13 @@ kotlin {
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.core.splashscreen)
             implementation(libs.androidx.work.runtime)
+            implementation(libs.androidx.glance.appwidget)
+            implementation(libs.androidx.glance.material3)
             implementation(libs.androidx.credentials)
             implementation(libs.androidx.credentials.play.services)
             implementation(libs.googleid)
             implementation(libs.android.billing.ktx)
+            implementation(libs.sentry.android)
             implementation(libs.koin.android)
             implementation(libs.ktor.client.okhttp)
             implementation(libs.sqldelight.android)
@@ -137,6 +140,7 @@ android {
         val firebaseProjectId = (project.findProperty("hiswordFirebaseProjectId") as? String) ?: "hisword-144"
         val firebaseApiKey = (project.findProperty("hiswordFirebaseApiKey") as? String) ?: ""
         val functionsBaseUrl = (project.findProperty("hiswordFunctionsBaseUrl") as? String) ?: "https://us-central1-hisword-144.cloudfunctions.net/"
+        val sentryDsn = (project.findProperty("hiswordSentryDsn") as? String) ?: ""
 
         buildConfigField("String", "HISWORD_BASE_URL", "\"$baseUrl\"")
         buildConfigField("String", "HISWORD_WS_URL", "\"$wsUrl\"")
@@ -144,6 +148,7 @@ android {
         buildConfigField("String", "HISWORD_FIREBASE_PROJECT_ID", "\"$firebaseProjectId\"")
         buildConfigField("String", "HISWORD_FIREBASE_API_KEY", "\"$firebaseApiKey\"")
         buildConfigField("String", "HISWORD_FUNCTIONS_BASE_URL", "\"$functionsBaseUrl\"")
+        buildConfigField("String", "HISWORD_SENTRY_DSN", "\"$sentryDsn\"")
     }
 
     buildFeatures {
