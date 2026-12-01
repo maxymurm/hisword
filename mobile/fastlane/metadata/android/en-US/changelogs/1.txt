@@ -1,0 +1,1 @@
+Initial release of HisWord with full CrossWire SWORD support, offline study suite, parallel reading, Strong's/morphology word study, memorization studio, and optional Firebase cloud sync.

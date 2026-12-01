@@ -29,9 +29,13 @@ import com.adventdigital.hisword.domain.repository.AuthRepository
 import com.adventdigital.hisword.domain.repository.UserPreferenceRepository
 import com.adventdigital.hisword.domain.usecase.MarkerExportService
 import com.adventdigital.hisword.ui.screens.auth.LoginScreen
+import com.adventdigital.hisword.ui.screens.notifications.NotificationCenterScreen
 import com.adventdigital.hisword.ui.screens.subscription.SyncPaywallScreen
+import com.adventdigital.hisword.ui.screens.sync.ConflictResolutionScreen
+import com.adventdigital.hisword.ui.screens.versions.ModuleSourceScreen
 import com.adventdigital.hisword.ui.theme.AppThemeState
 import com.adventdigital.hisword.ui.theme.ThemeMode
+import com.adventdigital.hisword.util.LocalizationUtils
 import com.adventdigital.hisword.util.PlatformShareManager
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -160,6 +164,25 @@ class SettingsScreen : Screen {
                     )
                 }
 
+                item {
+                    val currentLocale by LocalizationUtils.currentLocale.collectAsState()
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text("App Language (${currentLocale.nativeName})", style = MaterialTheme.typography.bodyLarge)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(LocalizationUtils.supportedLocales, key = { it.code }) { loc ->
+                                FilterChip(
+                                    selected = currentLocale.code == loc.code,
+                                    onClick = { screenModel.setLanguage(loc.code) },
+                                    label = { Text(loc.nativeName) },
+                                )
+                            }
+                        }
+                    }
+                }
+
                 item { HorizontalDivider() }
 
                 // Sync section
@@ -178,6 +201,42 @@ class SettingsScreen : Screen {
                         supportingContent = { Text("Offline study is always free · Subscribe via App Store for multi-device sync") },
                         trailingContent = { Text("\u2192") },
                         modifier = Modifier.clickable { navigator.push(SyncPaywallScreen()) },
+                    )
+                }
+
+                item {
+                    ListItem(
+                        headlineContent = { Text("Sync Conflict Resolution") },
+                        supportingContent = { Text("Review & merge offline edit conflicts") },
+                        trailingContent = { Text("\u2192") },
+                        modifier = Modifier.clickable { navigator.push(ConflictResolutionScreen()) },
+                    )
+                }
+
+                item {
+                    ListItem(
+                        headlineContent = { Text("Connected Devices") },
+                        supportingContent = { Text("Manage synced devices & sessions") },
+                        trailingContent = { Text("\u2192") },
+                        modifier = Modifier.clickable { navigator.push(DeviceManagementScreen()) },
+                    )
+                }
+
+                item {
+                    ListItem(
+                        headlineContent = { Text("Notifications") },
+                        supportingContent = { Text("Daily verse, reminders & system updates") },
+                        trailingContent = { Text("\u2192") },
+                        modifier = Modifier.clickable { navigator.push(NotificationCenterScreen()) },
+                    )
+                }
+
+                item {
+                    ListItem(
+                        headlineContent = { Text("SWORD Repository Sources") },
+                        supportingContent = { Text("CrossWire, eBible, Xiphos & custom mirrors") },
+                        trailingContent = { Text("\u2192") },
+                        modifier = Modifier.clickable { navigator.push(ModuleSourceScreen()) },
                     )
                 }
 
@@ -585,6 +644,13 @@ class SettingsScreenModel : ScreenModel, KoinComponent {
         _state.value = _state.value.copy(themeMode = mode)
         screenModelScope.launch {
             prefRepo.set(AppThemeState.KEY_THEME_MODE, mode.name)
+        }
+    }
+
+    fun setLanguage(code: String) {
+        LocalizationUtils.setLocale(code, settings)
+        screenModelScope.launch {
+            prefRepo.set(LocalizationUtils.KEY_APP_LOCALE, code)
         }
     }
 

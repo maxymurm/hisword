@@ -13,6 +13,7 @@ import com.adventdigital.hisword.data.local.AndroidBibleDatabase
 import com.adventdigital.hisword.data.sword.SwordModuleInitializer
 import com.adventdigital.hisword.data.sync.BackgroundSyncScheduler
 import com.adventdigital.hisword.util.BibleTtsPlayer
+import com.adventdigital.hisword.util.NetworkMonitor
 import com.adventdigital.hisword.util.PlatformShareManager
 import com.adventdigital.hisword.util.VerseImageCardRenderer
 import org.koin.dsl.module
@@ -39,4 +40,5 @@ actual val platformModule = module {
     single { BibleTtsPlayer() }
     single { VerseImageCardRenderer() }
     single { BillingPlatformBridge() }
+    single { NetworkMonitor() }
 }

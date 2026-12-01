@@ -1,0 +1,38 @@
+default_platform(:android)
+
+platform :android do
+  desc "Run unit tests"
+  lane :test do
+    gradle(task: ":composeApp:testDebugUnitTest")
+  end
+
+  desc "Build signed Android App Bundle (AAB)"
+  lane :build_release do
+    gradle(task: ":composeApp:bundleRelease")
+  end
+
+  desc "Deploy to Google Play Internal Testing track"
+  lane :internal do
+    build_release
+    upload_to_play_store(
+      track: "internal",
+      aab: "composeApp/build/outputs/bundle/release/composeApp-release.aab",
+      skip_upload_metadata: false,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+  end
+end
+
+platform :ios do
+  desc "Build and upload iOS app to TestFlight"
+  lane :beta do
+    build_app(
+      project: "iosApp/iosApp.xcodeproj",
+      scheme: "iosApp",
+      export_method: "app-store",
+      export_options: "iosApp/ExportOptions.plist"
+    )
+    upload_to_testflight(skip_waiting_for_build_processing: true)
+  end
+end

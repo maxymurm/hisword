@@ -54,7 +54,13 @@ class VersionsScreen(
                         }
                     },
                     actions = {
-                        TextButton(onClick = { navigator.push(ModuleCatalogScreen()) }) {
+                        TextButton(onClick = { navigator.push(ModuleSourceScreen()) }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                            Text("Sources")
+                        }
+                        TextButton(onClick = { navigator.push(ImportModuleScreen()) }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                            Text("Import")
+                        }
+                        TextButton(onClick = { navigator.push(ModuleCatalogScreen()) }, contentPadding = PaddingValues(horizontal = 4.dp)) {
                             Text("+ Catalog")
                         }
                     },
@@ -96,8 +102,7 @@ class VersionsScreen(
                                 module = module,
                                 isLocked = isLocked,
                                 onUnlockClick = {
-                                    cipherKeyInput = ""
-                                    unlockTarget = module
+                                    navigator.push(ModuleDetailScreen(module.key))
                                 },
                                 onClick = {
                                     if (isLocked) {

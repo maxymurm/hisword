@@ -1,0 +1,6 @@
+# Fastlane Appfile for HisWord
+app_identifier("com.adventdigital.hisword")
+package_name("com.adventdigital.hisword")
+apple_id(ENV["APPLE_ID"] || "dev@adventdigital.org")
+team_id(ENV["APPLE_TEAM_ID"] || "")
+json_key_file(ENV["GOOGLE_PLAY_JSON_KEY_FILE"] || "play-store-key.json")

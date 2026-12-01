@@ -1,0 +1,11 @@
+HisWord is a fast, offline-first Bible study suite powered by the open CrossWire SWORD engine.
+
+Key Features:
+• Bundled offline KJV Bible, Matthew Henry Concise Commentary, Robinson's Greek Morphology, and Strong's Hebrew & Greek Lexicons
+• 2-Pane & 3-Pane Split Reader, Interleaved Phone Mode, and Word-Diff Verse Comparison
+• Full SWORD Display Controls: Red Letter, Strong's numbers, Morphology badges, Footnotes, Cross-References, Headings, Glosses/Ruby, Hebrew Vowels/Cantillation, Greek Accents & RTL support
+• 8-Color Full & Partial Word Highlights, Hierarchical Bookmark Folders, 50 Custom Pins, Markdown Notes & StudyPad with [[verse]] backlinks
+• Boolean, Wildcard, Phrase, Strong's & Fuzzy Offline Search
+• Audio TTS Bible Player with live speed control and voice selection
+• Scripture Memorization Studio, Nave's Topical Bible, Bible Geography Atlas, TSK Reverse Cross-References, Reading Plans, Daily Devotionals & Hymnals
+• Optional HisWord Sync Pro for real-time multi-device cloud sync via Firebase

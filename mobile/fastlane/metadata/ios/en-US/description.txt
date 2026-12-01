@@ -1,0 +1,1 @@
+HisWord is a fast, offline-first Bible study suite powered by the open CrossWire SWORD engine — featuring bundled KJV, Matthew Henry Commentary, Strong's Hebrew & Greek Lexicons, Robinson's Morphology, Parallel Reading, Memorization Studio, Nave's Topical Bible, Bible Geography Atlas, TSK Cross-References, TTS Audio Bible, and optional Firebase multi-device sync.

@@ -4,6 +4,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,6 +43,7 @@ import com.adventdigital.hisword.ui.screens.devotions.DevotionsScreen
 import com.adventdigital.hisword.ui.screens.history.HistoryScreen
 import com.adventdigital.hisword.ui.screens.markers.BookmarksScreen
 import com.adventdigital.hisword.ui.screens.markers.LabelManagerScreen
+import com.adventdigital.hisword.ui.screens.notifications.NotificationCenterScreen
 import com.adventdigital.hisword.ui.screens.readingplan.ReadingPlanScreen
 import com.adventdigital.hisword.ui.screens.search.EngineSearchScreen
 import com.adventdigital.hisword.ui.screens.settings.SettingsScreen
@@ -64,6 +72,11 @@ class HomeScreen : Screen {
             topBar = {
                 TopAppBar(
                     title = { Text("HisWord") },
+                    actions = {
+                        IconButton(onClick = { navigator.push(NotificationCenterScreen()) }) {
+                            Icon(Icons.Filled.Notifications, contentDescription = "Notifications")
+                        }
+                    },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -73,31 +86,31 @@ class HomeScreen : Screen {
             bottomBar = {
                 NavigationBar {
                     NavigationBarItem(
-                        icon = { Text("\uD83D\uDCD6") },
+                        icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
                         label = { Text("Home") },
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
                     )
                     NavigationBarItem(
-                        icon = { Text("\uD83D\uDCD6") },
+                        icon = { Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = "Bible") },
                         label = { Text("Bible") },
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1; navigator.push(BibleReaderScreen()) },
                     )
                     NavigationBarItem(
-                        icon = { Text("\uD83D\uDD16") },
+                        icon = { Icon(Icons.Filled.Bookmark, contentDescription = "Bookmarks") },
                         label = { Text("Bookmarks") },
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2; navigator.push(BookmarksScreen()) },
                     )
                     NavigationBarItem(
-                        icon = { Text("\uD83D\uDD0D") },
+                        icon = { Icon(Icons.Filled.Search, contentDescription = "Search") },
                         label = { Text("Search") },
                         selected = selectedTab == 3,
                         onClick = { selectedTab = 3; navigator.push(EngineSearchScreen()) },
                     )
                     NavigationBarItem(
-                        icon = { Text("\u2699") },
+                        icon = { Icon(Icons.Filled.Settings, contentDescription = "Settings") },
                         label = { Text("Settings") },
                         selected = selectedTab == 4,
                         onClick = { selectedTab = 4; navigator.push(SettingsScreen()) },

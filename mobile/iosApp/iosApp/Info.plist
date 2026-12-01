@@ -22,8 +22,8 @@
 	<string>1</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<key>UILaunchScreen</key>
-	<dict/>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.adventdigital.hisword.sync.refresh</string>
@@ -43,6 +43,8 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>bible</string>
+				<string>sword</string>
+				<string>hisword</string>
 			</array>
 		</dict>
 	</array>

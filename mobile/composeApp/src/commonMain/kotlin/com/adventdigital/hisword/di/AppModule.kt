@@ -77,6 +77,7 @@ val appModule = module {
     single<UserPreferenceRepository> { UserPreferenceRepositoryImpl(get(), get()) }
     single { HistoryRepository(get()) }
     single { BookmarkFolderRepository(get()) }
+    single { com.adventdigital.hisword.data.cache.CacheManager(get(), get()) }
 
     // Backup & Export Service
     single { MarkerExportService(get()) }
