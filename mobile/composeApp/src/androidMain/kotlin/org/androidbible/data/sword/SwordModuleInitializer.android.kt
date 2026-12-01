@@ -94,4 +94,27 @@ actual class SwordModuleInitializer(private val context: Context) {
             false
         }
     }
+
+    actual suspend fun uninstallModule(moduleKey: String, relativeDataPath: String?): Boolean {
+        return try {
+            val lower = moduleKey.lowercase()
+            val confFile = File(File(swordDir, "mods.d"), "$lower.conf")
+            var removed = false
+            if (confFile.exists()) {
+                removed = confFile.delete() || removed
+            }
+            if (!relativeDataPath.isNullOrBlank()) {
+                val clean = relativeDataPath.trimStart('.', '/', '\\')
+                if (clean.isNotBlank() && !clean.contains("..")) {
+                    val dataDir = File(swordDir, clean)
+                    if (dataDir.exists() && dataDir.canonicalPath.startsWith(swordDir.canonicalPath)) {
+                        removed = dataDir.deleteRecursively() || removed
+                    }
+                }
+            }
+            removed
+        } catch (_: Exception) {
+            false
+        }
+    }
 }

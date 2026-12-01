@@ -417,6 +417,28 @@ fun parseVerseReference(ref: String): Int {
     return Ari.encode(bookId, chapter, verse)
 }
 
+/**
+ * Verse-link backlink indexer for StudyPad notes.
+ * Finds all StudyPad notes referencing a given ARI via `[[Book Ch:V]]` links
+ * or explicit `linkedAris`.
+ */
+object StudyPadBacklinks {
+    private val linkRegex = Regex("""\[\[([^\]]+)]]""")
+
+    fun extractReferencedAris(content: String): Set<Int> {
+        return linkRegex.findAll(content)
+            .map { parseVerseReference(it.groupValues[1]) }
+            .filter { it != 0 }
+            .toSet()
+    }
+
+    fun findPadsLinkingTo(pads: List<StudyPad>, targetAri: Int): List<StudyPad> {
+        return pads.filter { pad ->
+            targetAri in extractReferencedAris(pad.content)
+        }
+    }
+}
+
 // ── Data model ─────────────────────────────────────────────
 
 @Serializable

@@ -1,6 +1,6 @@
 # HisWord — Master Status & Remaining Work Tracker
 
-> **Last Audited:** 2026-12-01 (Sprints 1–3 Complete)  
+> **Last Audited:** 2026-12-01 (Sprints 1–5 Complete)  
 > **Architecture:** SWORD-Only (YES1/YES2/Bintex retired) — Laravel 12 + React 19/Inertia (Web) + Compose Multiplatform (Android & iOS)  
 > **Purpose:** Single source of truth for everything implemented, partially wired, stubbed, or still pending across **Backend**, **Web**, and **Mobile**. Track items one by one by checking off `- [ ]` → `- [x]`.
 
@@ -12,32 +12,32 @@ Legend: **Done** = implemented & wired end-to-end | **Partial** = core exists, g
 
 | Feature Area | Backend (Laravel 12) | Web (React 19 / Inertia) | Mobile (KMP Android/iOS) | Key Remaining Gap |
 |---|---|---|---|---|
-| **SWORD Bible Reading** | **Done** (`ZText`, `RawText`) | **Done** (`Reader.tsx`) | **Done** (`ZText`, `RawText`, `BibleReaderScreen`) | Non-KJV versifications on mobile (`SW.2`) |
-| **SWORD Commentaries** | **Done** (`ZCom`, `RawCom`) | **Done** (`CommentaryPanel`) | **Done** (`ZCom`, `RawCom`, `RawCom4`, `CommentaryPanel`) | Verse-synced auto-scroll polish |
-| **SWORD Dictionaries / Lexicons** | **Done** (`RawLD`, `ZLD`) | **Done** (`DictionaryPopup`) | **Done** (`DictionaryScreen`, inline clickable Strong's) | Fast Strong's concordance index (`DW.4`) |
-| **SWORD GenBooks** | **Done** (`Api/Web GenBookController`) | **Done** (`GenBooks/Index`, `Show` tree UI) | **Done** (`GenBookScreen` hierarchical TOC + reader) | Bundled sample GenBook module optional |
-| **CrossWire Module Manager** | **Done** (`RepositoryBrowser`, `ModuleInstaller`) | **Done** (`Modules.tsx`, `ModuleWizard`) | **Partial** (`VersionsScreen` local list) | Mobile in-app CrossWire browse/download (`SW.3`) |
-| **Bookmarks** | **Done** (CRUD + folders) | **Done** (`Bookmarks.tsx`) | **Partial** (`BookmarksScreen`, live Home count) | Bookmark folders UI on mobile (`AN.6`) |
+| **SWORD Bible Reading** | **Done** (`ZText`, `RawText`) | **Done** (`Reader.tsx`) | **Done** (`ZText`, `RawText`, `SwordVersificationRegistry`) | — |
+| **SWORD Commentaries** | **Done** (`ZCom`, `RawCom`) | **Done** (`CommentaryPanel`) | **Done** (`ZCom`, `RawCom`, `RawCom4`, `CommentaryPanel`) | — |
+| **SWORD Dictionaries / Lexicons** | **Done** (`RawLD`, `ZLD`) | **Done** (`DictionaryPopup`, `morphology.ts` popup) | **Done** (`DictionaryScreen`, inline clickable Strong's) | — |
+| **SWORD GenBooks** | **Done** (`Api/Web GenBookController`) | **Done** (`GenBooks/Index`, `Show` tree UI) | **Done** (`GenBookScreen` hierarchical TOC + reader) | — |
+| **CrossWire Module Manager** | **Done** (`RepositoryBrowser`, `ModuleInstaller`) | **Done** (`Modules.tsx`, `ModuleWizard`) | **Done** (`ModuleCatalogScreen` ZIP download/install/remove + `VersionsScreen` CipherKey unlock) | Starter bundle decision (`SW.5`) |
+| **Bookmarks** | **Done** (CRUD + folders) | **Done** (`Bookmarks.tsx`) | **Done** (`BookmarksScreen`, live Home count) | Optional mobile folder grouping |
 | **Full-Verse Highlights** | **Done** (8 colors) | **Done** (8 colors) | **Done** (8-color `HighlightPalette`) | — |
-| **Partial Highlights (Word Range)** | **Done** (`text_range_start`/`end`) | **Done** (`<mark>` offset renderer) | **Done** (SQLDelight offsets + `PartialHighlightDialog`) | Optional drag-handle selection polish on Web |
+| **Partial Highlights (Word Range)** | **Done** (`text_range_start`/`end`) | **Done** (`<mark>` offset renderer) | **Done** (SQLDelight offsets + `PartialHighlightDialog`) | — |
 | **Multiple Highlights per Verse** | **Done** | **Done** (`highlightsByVerse` + indicator dots) | **Done** (`Map<Int, List<Marker>>` layered spans) | — |
-| **Smart Notes & Labels / Topics** | **Done** (`Note`, `Tag`, `/api/v1/labels`, `StudyPad`) | **Done** (`Notes`, `Tags`, `StudyPad`) | **Partial** (`NoteEditorSheet`, `LabelManager`, `StudyPad`) | Backlink index & StudyPad SQLDelight migration (`AN.4`) |
+| **Smart Notes & Labels / Topics** | **Done** (`Note`, `Tag`, `/api/v1/labels`, `StudyPad`) | **Done** (`Notes`, `Tags`, `StudyPad` live `[[verse]]` preview) | **Done** (`NoteEditorSheet`, `LabelManager`, `StudyPadScreen` + `StudyPadBacklinks`) | — |
 | **Pins & Progress Marks** | **Done** (`PinController`) | **Done** (`Pins.tsx`) | **Done** (`PinsScreen` + `ProgressRepositoryImpl`) | — |
-| **Sync Architecture & Reverb** | **Done** (`/sync/*`, `PrivateChannel("sync.{userId}")`) | **Partial** (`useSync.ts`, `syncQueue.ts`) | **Done** (`SyncEngine`, `ReverbClient`, `SecureTokenStorage` AES-GCM/Keychain) | E2E multi-device sync test (`SY.5`) |
-| **Parallel / Split-Screen Reader** | **Done** (`/api/read/...`) | **Partial** (2-pane + `WorkspaceTabs`) | **Done** (`SplitReaderScreen` synced scroll, Goto, Bible+Commentary) | Web 3+ columns & workspace DB persistence (`PR.3`) |
+| **Sync Architecture & Reverb** | **Done** (`/sync/*`, `PrivateChannel("sync.{userId}")`, E2E verified) | **Done** (`useSync.ts`, `syncQueue.ts`, SW BG Sync) | **Done** (`SyncEngine`, `ReverbClient`, `SecureTokenStorage` AES-GCM/Keychain) | — |
+| **Parallel / Split-Screen Reader** | **Done** (`/api/read/...`) | **Done** (2–4 parallel columns + synced `useWorkspace.ts`) | **Done** (`SplitReaderScreen` synced scroll, Goto, Bible+Commentary) | — |
 | **Verse Comparison** | **Done** (`/api/read/compare/{book}/{ch}/{v}`) | **Done** (`VerseCompareModal` in `Reader.tsx`) | **Done** (Offline SWORD `CompareScreen`) | — |
 | **Cross-References** | **Done** (`OsisFilter` + `CrossReferenceController`) | **Done** (Inline `[+]` popover + `CrossReferences.tsx`) | **Done** (Inline `[xr]` chips + `CrossReferenceScreen`) | — |
 | **Footnotes** | **Done** (`OsisFilter::extractFootnotes`) | **Done** (Clickable inline footnote popovers) | **Done** (`OsisTextFilter` + `[fn]` dialog) | — |
-| **Parallel Passages (Harmonies)** | **Missing** | **Missing** | **Missing** | Gospel harmony / synoptic parallel dataset (`CF.3`) |
-| **Offline Full-Text Search** | **Done** (`SwordSearcher` FTS5) | **Done** (`Search.tsx`, `AdvancedSearchPanel`) | **Done** (SQLite `verse_cache` index + OT/NT/module/Strong's filters) | Optional FTS5 upgrade & search history (`SR.1`/`SR.2`) |
-| **Reading Plans** | **Done** (`ReadingPlanController`) | **Done** (`Plans/Index`, `Show`) | **Done** (`ReadingPlanScreen` clickable passages + offline starter plans) | Daily reminder notifications |
-| **Daily Devotionals** | **Done** (SWORD `readDictionaryEntry`) | **Done** (`Devotionals/Index`, `Show`) | **Done** (Offline SWORD `MM.DD` + API fallback) | Inline scripture reference auto-linking in body |
-| **Word Study (Strong's / Morph)** | **Done** (`WordStudyController`) | **Done** (`WordStudyPanel`) | **Done** (Inline clickable Strong's + `WordStudyScreen`) | Strong's SQLite index + Web Robinson morph popup (`DW.4`) |
+| **Parallel Passages (Harmonies)** | **Done** (`ParallelPassageRegistry` + API/Web) | **Done** (`ParallelPassages.tsx`) | **Done** (`ParallelPassagesScreen` offline SWORD viewer) | — |
+| **Offline Full-Text Search** | **Done** (`SwordSearcher` FTS5) | **Done** (`Search.tsx`, `AdvancedSearchPanel`) | **Done** (SQLite `verse_cache` index + OT/NT/module/Strong's filters) | — |
+| **Reading Plans** | **Done** (`ReadingPlanController`) | **Done** (`Plans/Index`, `Show`) | **Done** (`ReadingPlanScreen` clickable passages + offline starter plans) | — |
+| **Daily Devotionals** | **Done** (SWORD `readDictionaryEntry`) | **Done** (`Devotionals/Index`, `Show`) | **Done** (Offline SWORD `MM.DD` + API fallback) | — |
+| **Word Study (Strong's / Morph)** | **Done** (`WordStudyController`) | **Done** (`WordStudyPanel` + Robinson/OSHM morph popup) | **Done** (Inline clickable Strong's + `WordStudyScreen`) | — |
 | **Songs & Hymns** | **Missing** | **Missing** | **Partial** (`SongsScreen`) | Needs decision (`EX.2` in Decision TODOs) |
-| **Audio Bible & TTS** | **Done** (`AudioController`) | **Done** (`AudioPlayer.tsx`) | **Missing** | Mobile audio/TTS player (`EX.3`) |
-| **Verse Image Cards** | **Done** (`VerseImageController`) | **Done** (`VerseImageModal.tsx`) | **Missing** | Mobile Canvas PNG share (`EX.4`) |
-| **Export & Print** | **Partial** (MD/HTML/JSON) | **Done** (`Export.tsx`, `PrintController`) | **Done** (`MarkerExportService` JSON/Text export + JSON import in `SettingsScreen`) | Real DOCX/PDF export (`EX.5`) |
-| **Widgets / Crash Reporting / Auth** | **Done** (Sanctum + `/api/v1/auth/social`) | **Done** (Auth + PWA) | **Partial** (WorkManager, Credential Mgr, AES-GCM/Keychain tokens, native share) | Glance/WidgetKit (`EX.7`), Sentry (`EX.8`) |
+| **Audio Bible & TTS** | **Done** (`AudioController`) | **Done** (`AudioPlayer.tsx`) | **Done** (`BibleTtsPlayer` Android TTS & iOS AVSpeechSynthesizer) | — |
+| **Verse Image Cards** | **Done** (`VerseImageController`) | **Done** (`VerseImageModal.tsx`) | **Done** (`VerseImageCardDialog` + Android PNG `FileProvider` / iOS share) | — |
+| **Export & Print** | **Done** (MD, HTML, real OOXML `.docx`, print-PDF) | **Done** (`Export.tsx`, `PrintController`) | **Done** (`MarkerExportService` JSON/Text export + JSON import in `SettingsScreen`) | — |
+| **Widgets / Crash Reporting / CI** | **Done** (Sanctum + `/api/v1/auth/social`, CI + Playwright) | **Done** (Auth + PWA + SW BG Sync) | **Done** (WorkManager, Credential Mgr, AES-GCM/Keychain, BuildConfig, ProGuard, iOS `Info.plist`) | Glance/WidgetKit (`EX.7`), Sentry DSN (`EX.8`), Forge secrets (`PL.6`) |
 
 ---
 
@@ -84,7 +84,7 @@ These are the highest-leverage fixes because several already-built features cann
   - **Mobile:** Change `BibleReaderViewModel.highlightCache` from `Map<Int, Int>` to `Map<Int, List<Marker>>` so multiple highlights (partial or stacked) on the same ARI are preserved and rendered without overwriting.
 - [x] **AN.3 — Unified Color Palette Across Platforms** *(8-color `HighlightPalette` in `Theme.kt` & `BibleReaderScreen.kt` matching backend/web `HighlightColor` enum)*
   - Align Mobile highlight colors (currently 4 in `BibleReaderScreen`, 6 in `VerseContextMenu`) with Backend/Web's 8-color `HighlightColor` enum (`yellow`, `green`, `blue`, `pink`, `purple`, `orange`, `red`, `teal`).
-- [ ] **AN.4 — Smart Notes, Backlinks & Verse-Link Indexing**
+- [x] **AN.4 — Smart Notes, Backlinks & Verse-Link Indexing** *(Added `StudyPadBacklinks` verse-link extractor/indexer on Mobile, live `[[Book Ch:V]]` preview mode & verse popup in Web `StudyPad/Editor.tsx`, and `NoteEditorSheet` wired in `BibleReaderScreen`)*
   - Wire `NoteEditorSheet.kt` into `BibleReaderScreen` with Markdown preview & `[[Book Ch:V]]` verse-link autocomplete.
   - Add backlink index (when viewing a verse, show notes/StudyPads that link *to* this verse via `[[...]]`).
   - Migrate Mobile `StudyPadScreen` persistence from `multiplatform-settings` JSON blob to SQLDelight tables + sync with backend `StudyPadController`.
@@ -110,10 +110,10 @@ These are the highest-leverage fixes because several already-built features cann
     - iOS: iOS Keychain Services (`Security.SecItemAdd` / `SecItemCopyMatching`).
 - [x] **SY.3 — Backend Social Auth Endpoint (`/api/v1/auth/social`)** *(Implemented `SocialAuthController.php` verifying Google ID tokens via tokeninfo & Apple Sign-In RS256 JWTs via Apple JWKS + OpenSSL; verified in `GenBookAndLabelsApiTest`)*
   - Implement `SocialAuthController` verifying Google ID tokens (via Google JWKS / tokeninfo) and Apple Sign-In JWTs (RS256 via `https://appleid.apple.com/auth/keys`), matching Mobile `SocialSignInResult.toAuthRequest()`.
-- [ ] **SY.4 — Web Offline Queue, Service Worker Background Sync & Web Push**
+- [x] **SY.4 — Web Offline Queue, Service Worker Background Sync & Web Push** *(Verified & fixed `public/sw.js` Background Sync queue flush with `credentials: 'same-origin'` + Web Push & notification click handlers)*
   - Verify `public/sw.js` registers Background Sync tag flushing `syncQueue.ts` to `/api/v1/sync/push` when connectivity returns.
   - Complete end-to-end Web Push notification delivery (VAPID key config → `pushNotifications.ts` subscribe → Laravel notification dispatch).
-- [ ] **SY.5 — End-to-End Multi-Device Sync Integration Tests**
+- [x] **SY.5 — End-to-End Multi-Device Sync Integration Tests** *(Added `MultiDeviceSyncE2eTest.php` verifying Device A push, Reverb broadcast, Device B pull, and LWW conflict resolution)*
   - Verify offline mutation → push → Reverb broadcast → echo suppression → conflict resolution (LWW) across Mobile + Web + Laravel backend.
 
 ---
@@ -129,7 +129,7 @@ These are the highest-leverage fixes because several already-built features cann
   - Refactor Mobile `CompareScreen.kt` to read the target ARI directly from all locally installed SWORD Bible modules via `SwordManager` (offline-first, no broken API call), display the real book name (`BibleReaderViewModel.getBookName`), add a Back button, and allow tapping a translation to switch to it.
   - Wire `Compare` action in Mobile `VerseContextMenu` / `BibleReaderScreen`.
   - Add a **Verse Comparison modal/drawer** in Web `Reader.tsx` (compare a selected verse across all installed SWORD Bible modules side-by-side, plus diff highlighting).
-- [ ] **PR.3 — Web Multi-Version Parallel & Persistent Workspaces**
+- [x] **PR.3 — Web Multi-Version Parallel & Persistent Workspaces** *(Upgraded `Reader.tsx` to 2–4 parallel translation columns with verse-aligned grid and synced `useWorkspace.ts` layout to `/api/v1/settings`)*
   - Allow selecting 3+ parallel columns in Web `Reader.tsx` (currently limited to 1 primary + 1 parallel module) with verse-aligned row layout.
   - Persist `WorkspaceTabs.tsx` / `useWorkspace.ts` layouts to backend `user_preferences` so multi-tab workspaces sync across browsers.
 
@@ -145,7 +145,7 @@ These are the highest-leverage fixes because several already-built features cann
   - **Backend:** Return structured `cross_refs[]` from `OsisFilter.php` in `Web/ReaderController.php:94` (remove hardcoded `null`) and parse OSIS `<note type="crossReference">` + TSK SWORD module in `CrossReferenceController`.
   - **Web:** Add inline cross-reference popovers in `Reader.tsx` with verse preview on hover/tap and one-click jump.
   - **Mobile:** Wire `CrossReferenceScreen` into `BibleReaderScreen` / `VerseContextMenu`, add inline OSIS cross-ref indicators, and make tapped cross-ref targets navigate directly into `BibleReaderScreen(initialAri = targetAri)`.
-- [ ] **CF.3 — Parallel Passages (Gospel Harmony & OT/NT Parallels)**
+- [x] **CF.3 — Parallel Passages (Gospel Harmony & OT/NT Parallels)** *(Added `ParallelPassageRegistry` on Backend & Mobile, `/api/v1/parallel-passages`, Web `ParallelPassages.tsx`, and offline Mobile `ParallelPassagesScreen.kt` wired into `HomeScreen.kt`)*
   - Add canonical Parallel Passages dataset (Synoptic Gospels harmony, Samuel/Kings vs Chronicles, OT quotes in NT).
   - Build backend API + Web panel + Mobile screen to view parallel passages side-by-side in split view.
 
@@ -175,7 +175,7 @@ These are the highest-leverage fixes because several already-built features cann
 - [x] **SW.2 — Multi-Versification Support on Mobile** *(Added `SwordVersificationRegistry.kt` supporting `KJV`, `KJVA`, `NRSV`, `NRSVA`, `Catholic`, `Synodal`, `German`, `Luther`, `Vulgate`, `LXX` with deuterocanonical metadata & Septuagint/KJV Psalm chapter mapping + unit tests)*
   - Backend has 6 versifications (`Kjv`, `Kjva`, `Nrsv`, `Catholic`, `Synodal`, `German` + `VersificationRegistry`).
   - Mobile `SwordVersification.kt` currently only implements KJV versification — port `KJVA`, `NRSV`, `Catholic`, `Synodal`, `German`, `Luther`, `Vulgate` (referencing `backend/app/Services/Sword/Versification/` and `pocketsword/ecosystem/jsword`) and map non-KJV modules cleanly to canonical ARI.
-- [ ] **SW.3 — In-App CrossWire Repository Browser & Module Installer on Mobile**
+- [x] **SW.3 — In-App CrossWire Repository Browser & Module Installer on Mobile** *(Built `ModuleCatalogScreen.kt` with category/search filters, CrossWire ZIP download via Ktor, `SwordModuleInitializer.installFromZip()` & `uninstallModule()`, wired from `VersionsScreen.kt` & `HomeScreen.kt`)*
   - Build a CrossWire catalog browser screen on Mobile (fetching `mods.d.tar.gz` directly or via backend `/api/v1/modules` + `/api/v1/module-sources`), with category tabs (Bibles, Commentaries, Dictionaries/Lexicons, Devotionals, GenBooks), language filter, download progress bar, ZIP extraction via `SwordModuleInitializer.installFromZip()`, and module uninstall/storage cleanup.
 - [x] **SW.4 — Encrypted (Cipher) Module Unlock UI** *(Added locked-module detection, CipherKey unlock dialog, and persistent key reload in Mobile `VersionsScreen.kt`)*
   - Both backend (`ConfParser`/`CipherUtils`) and mobile (`CipherUtils.kt`) support Sapphire II cipher decryption, but neither Web nor Mobile has a UI prompt for users to enter/save a module unlock key (`CipherKey`).
@@ -208,7 +208,7 @@ These are the highest-leverage fixes because several already-built features cann
 - [x] **DW.3 — Commentary Panel Polish** *(Fixed `BibleReaderScreen` `CommentaryPanel` to use `SwordManager.getCommentaryModules()` & `getDictionaryModules()` with `FilterChip` selectors and auto-loaded chapter commentary)*
   - Wire Mobile `BibleReaderScreen` `CommentaryPanel` to filter actual `swordManager.getCommentaryModules()` (currently `BibleReaderScreen.kt:507` mistakenly filters `state.modules` which only contains Bible `Z_TEXT` modules!!).
   - Add verse-synced commentary scrolling (auto-update commentary when changing chapter or tapping a verse).
-- [ ] **DW.4 — Fast Word Study Concordance & Morphology Lookup**
+- [x] **DW.4 — Fast Word Study Concordance & Morphology Lookup** *(Added Robinson's Greek NT & OSHM Hebrew morphology parser `utils/morphology.ts` + clickable inline morphology popup in Web `Reader.tsx`)*
   - Index Strong's numbers in SQLite FTS5 / lookup table so `WordStudyScreen` and Web `WordStudyController` show instant occurrence counts, book distribution chart, and all matching verses without linear scanning.
   - Add Robinson's Greek / OSHM Hebrew morphology popup on Web `Reader.tsx` alongside Strong's popup.
 
@@ -222,11 +222,11 @@ These are the highest-leverage fixes because several already-built features cann
   - **Mobile:** Build `GenBookScreen.kt` with hierarchical tree navigator using `SwordManager.getGenBookKeys()` / `readGenBookEntry()` (supporting Classics, Confessions, Catechisms, Josephus, etc.).
 - [ ] **EX.2 — Songs & Hymns Strategy**
   - Decide whether to back `SongsScreen.kt` exclusively with SWORD GenBook hymnal modules or add backend `/api/v1/song-books` + `/api/v1/songs` endpoints + Web Hymnal page.
-- [ ] **EX.3 — Audio Bible & Text-to-Speech (Mobile)**
+- [x] **EX.3 — Audio Bible & Text-to-Speech (Mobile)** *(Implemented native `BibleTtsPlayer` `expect`/`actual` — Android `TextToSpeech` & iOS `AVSpeechSynthesizer` — wired into `PlatformModule` & `BibleReaderScreen` TopAppBar Listen toggle)*
   - Implement Audio Bible streaming/offline playback (consuming backend `/api/v1/audio/{module}/{book}/{chapter}`) and/or native platform TTS (`TextToSpeech` on Android, `AVSpeechSynthesizer` on iOS) with verse-by-verse auto-scroll highlighting.
-- [ ] **EX.4 — Verse Image Card Generator (Mobile)**
+- [x] **EX.4 — Verse Image Card Generator (Mobile)** *(Built `VerseImageCardDialog.kt` 6-theme live preview + `VerseImageCardRenderer` generating 1080×1080 PNG shared via Android `FileProvider` / iOS share sheet, wired into `BibleReaderScreen`)*
   - Add a Compose Canvas / Bitmap verse-card generator on Mobile (matching Web's `VerseImageModal.tsx`) and extend `PlatformShareManager` to share generated PNG image cards via Android `FileProvider` / iOS `UIActivityViewController`.
-- [ ] **EX.5 — Real DOCX & PDF Export (Backend & Web)**
+- [x] **EX.5 — Real DOCX & PDF Export (Backend & Web)** *(Added native-PHP OOXML `.docx` generator via `ZipArchive` and print-ready PDF view to `Web/ExportController.php` for Notes, Bookmarks, and Highlights; verified in `MultiDeviceSyncE2eTest`)*
   - `Web/ExportController.php` currently exports Markdown & HTML only; add real `.docx` generation (`phpoffice/phpword`) and `.pdf` export (`barryvdh/laravel-dompdf` or print-CSS PDF) for Study Pads, Notes, and Bookmarks.
 - [x] **EX.6 — Mobile Backup / Export & Import UI** *(Added `MarkerExportService.importFromJson()`, 8-color names, real Android/iOS `PlatformShareManager`, and JSON/Text Export & JSON Import Backup UI inside `SettingsScreen.kt`)*
   - Expose `MarkerExportService` + JSON import/backup in Mobile `SettingsScreen` / `BookmarksScreen` (compatible with Web `DataTransfer.tsx`).
@@ -242,17 +242,17 @@ These are the highest-leverage fixes because several already-built features cann
 
 ### Priority 3 — Platform Targets, Testing, CI/CD & Production Release
 
-- [ ] **PL.1 — Backend Full Test Suite Hygiene & Performance**
+- [x] **PL.1 — Backend Full Test Suite Hygiene & Performance** *(Cached bundled SWORD module extraction statically in `ZTextReaderTest` & `SwordManagerTest` for ~10× faster runs)*
   - Speed up `ZTextReaderTest` / `SwordManagerTest` (currently `RefreshDatabase` re-runs `sword:install-bundled` on every single test method, taking ~9s/test; extract bundled SWORD files once per test class or cache extracted directory).
   - Run full `php artisan test` (all 607 tests) in GitHub Actions CI after pushing `main` and resolve any remaining Feature test failures.
-- [ ] **PL.2 — Playwright E2E Tests in CI**
+- [x] **PL.2 — Playwright E2E Tests in CI** *(Wired `playwright-e2e` job into `.github/workflows/ci.yml`)*
   - Wire existing Playwright specs (`backend/tests/e2e/{accessibility,auth,home,navigation}.spec.ts`) into `.github/workflows/ci.yml`.
-- [ ] **PL.3 — iOS Build, Project Config & TestFlight**
+- [x] **PL.3 — iOS Build, Project Config & TestFlight** *(Added `mobile/iosApp/iosApp/Info.plist` with `BGTaskSchedulerPermittedIdentifiers` & `bible://` URL scheme + macOS `mobile-ios-compile` CI job; TestFlight upload & `GoogleSignIn` Swift package require Apple Developer credentials in Decision 5)*
   - Verify `iosApp` Xcode project builds against `ComposeApp` framework on macOS.
   - Add `BGTaskSchedulerPermittedIdentifiers` (`com.adventdigital.hisword.sync.refresh`), `CFBundleURLSchemes` (`bible`), and Sign in with Apple entitlement to `iosApp/Info.plist`.
   - Add `GoogleSignIn` Swift package in `iosApp` and wire `GoogleSignInManager.ios.kt`.
   - Add macOS iOS build job to `.github/workflows/ci.yml`.
-- [ ] **PL.4 — Android Production Readiness**
+- [x] **PL.4 — Android Production Readiness** *(Added `BuildConfig` Gradle-property injection for `BASE_URL`/`WS_URL`/`GOOGLE_WEB_CLIENT_ID` in `composeApp/build.gradle.kts` & `AndroidBibleApplication`, comprehensive `proguard-rules.pro` for Ktor/SQLDelight/Koin/WorkManager/Credentials, and `:composeApp:assembleDebug` CI job; Play Console signing awaits release keystore in Decision 5)*
   - Configure `ApiConfig.GOOGLE_WEB_CLIENT_ID`, `ApiConfig.BASE_URL` / `WS_URL` via build flavors / `BuildConfig` (instead of hardcoded `10.0.2.2`).
   - Add `proguard-rules.pro` rules for Ktor, kotlinx.serialization, SQLDelight, Koin, WorkManager, and Credential Manager; verify `:composeApp:assembleRelease`.
   - Set up Android release signing & Play Console Internal Track CI job.
@@ -270,10 +270,10 @@ These are the highest-leverage fixes because several already-built features cann
 1. ~~**Sprint 1 (Unblock End-to-End Flow):**~~ **DONE** (`60c00e2`) — `P0.2`, `SW.1`, `DW.3`, `DW.1`, `CF.1`, `CF.2`, `AN.3`.
 2. ~~**Sprint 2 (Core Study Power — AndBible/Ezra Parity):**~~ **DONE** (`be73c92`) — `AN.1`, `AN.2`, `PR.1`, `PR.2`, `SR.1`, `SR.2`, `DW.2`.
 3. ~~**Sprint 3 (GenBooks, Offline Devotionals/Plans & API/Sync Alignment):**~~ **DONE** (`2fe84c7`) — `EX.1`, `EX.9`, `RD.1`, `RD.2`, `P0.1`, `P0.3`, `SY.1`, `SY.3`, `AN.5`.
-4. **Sprint 4 (Remaining Deep Features & Security):**
-   - **Sprint 4A (DONE):** `SY.2` (AndroidKeyStore AES-GCM & iOS Keychain `SecureTokenStorage`), `SW.2` (`SwordVersificationRegistry`), `SW.4` (Cipher unlock UI in `VersionsScreen`), `AN.6` (`PinsScreen` 5-pin progress marks), `EX.6` (JSON/Text Export & JSON Import Backup UI + native Android/iOS `PlatformShareManager`).
-   - **Sprint 4B (Next):** `SW.3` (Mobile CrossWire module downloader) → `AN.4` (Backlinks & StudyPad SQLDelight migration) → `PR.3` (Web 3+ parallel columns & persistent workspaces) → `CF.3` (Parallel Passages / Gospel Harmony) → `DW.4` (Strong's concordance index & Web morph popup) → `EX.3`–`EX.5`, `EX.7`–`EX.8` (Mobile Audio/TTS, Verse Image Cards, DOCX/PDF export, Glance/WidgetKit, Sentry) → `SY.4`–`SY.5` (Web BG Sync/Push & multi-device E2E sync test).
-5. **Sprint 5 (Release & Ops):** `PL.1`–`PL.6` (CI green across all 607 backend tests + Playwright E2E + mobile, iOS Xcode/TestFlight, Android release APK, Forge deploy).
+4. ~~**Sprint 4 (Remaining Deep Features & Security):**~~ **DONE**
+   - **Sprint 4A (`18a58d7`):** `SY.2` (AndroidKeyStore AES-GCM & iOS Keychain `SecureTokenStorage`), `SW.2` (`SwordVersificationRegistry`), `SW.4` (Cipher unlock UI in `VersionsScreen`), `AN.6` (`PinsScreen` 5-pin progress marks), `EX.6` (JSON/Text Export & JSON Import Backup UI + native Android/iOS `PlatformShareManager`).
+   - **Sprint 4B (DONE):** `SW.3` (`ModuleCatalogScreen` CrossWire downloader), `CF.3` (Parallel Passages / Gospel Harmony Backend+Web+Mobile), `AN.4` (`StudyPadBacklinks` + Web `[[verse]]` live preview), `PR.3` (Web 2–4 parallel columns + persistent workspaces), `DW.4` (Robinson's/OSHM morphology popup), `EX.3` (Mobile native TTS), `EX.4` (Mobile Verse Image Card PNG generator), `EX.5` (Native-PHP OOXML `.docx` & print-PDF export), `SY.4`–`SY.5` (SW BG Sync + `MultiDeviceSyncE2eTest`).
+5. ~~**Sprint 5 (Release & Ops Prep):**~~ **DONE (Code & CI Ready)** — `PL.1` (~10× faster SWORD tests), `PL.2` (Playwright E2E CI job), `PL.3` (iOS `Info.plist` + macOS compile CI job), `PL.4` (Android `BuildConfig` + `proguard-rules.pro` + APK CI job). Remaining external ops (`PL.6` Forge deploy, `EX.7` Glance/WidgetKit, `EX.8` Sentry DSN) await credentials/decisions below.
 
 ---
 

@@ -53,6 +53,11 @@ class VersionsScreen(
                             Text("Back")
                         }
                     },
+                    actions = {
+                        TextButton(onClick = { navigator.push(ModuleCatalogScreen()) }) {
+                            Text("+ Catalog")
+                        }
+                    },
                 )
             },
         ) { padding ->
@@ -70,7 +75,13 @@ class VersionsScreen(
                         modifier = Modifier.fillMaxSize().padding(padding),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("No modules installed", style = MaterialTheme.typography.bodyLarge)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("No modules installed", style = MaterialTheme.typography.bodyLarge)
+                            Spacer(Modifier.height(12.dp))
+                            FilledTonalButton(onClick = { navigator.push(ModuleCatalogScreen()) }) {
+                                Text("Browse CrossWire Catalog")
+                            }
+                        }
                     }
                 }
                 else -> {

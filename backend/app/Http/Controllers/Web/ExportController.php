@@ -22,13 +22,18 @@ class ExportController extends Controller
             ->orderByDesc('updated_at')
             ->get();
 
-        if ($format === 'html') {
-            return $this->exportAsHtml('My Study Notes', $notes->map(fn ($n) => [
-                'title' => $n->title ?? 'Untitled',
-                'content' => $n->content ?? '',
-                'ref' => $n->book_osis_id ? "{$n->book_osis_id} {$n->chapter_number}" . ($n->verse_start ? ":{$n->verse_start}" : '') : null,
-                'date' => $n->updated_at->format('Y-m-d'),
-            ])->toArray());
+        $mapped = $notes->map(fn ($n) => [
+            'title'   => $n->title ?? 'Untitled',
+            'content' => $n->content ?? '',
+            'ref'     => $n->book_osis_id ? "{$n->book_osis_id} {$n->chapter_number}" . ($n->verse_start ? ":{$n->verse_start}" : '') : null,
+            'date'    => $n->updated_at->format('Y-m-d'),
+        ])->toArray();
+
+        if ($format === 'html' || $format === 'pdf') {
+            return $this->exportAsHtml('My Study Notes', $mapped, autoPrint: $format === 'pdf');
+        }
+        if ($format === 'docx') {
+            return $this->exportAsDocx('My Study Notes', $mapped);
         }
 
         $content = "# My Study Notes\n\n";
@@ -62,13 +67,18 @@ class ExportController extends Controller
             ->orderBy('verse_start')
             ->get();
 
-        if ($format === 'html') {
-            return $this->exportAsHtml('My Bookmarks', $bookmarks->map(fn ($b) => [
-                'title' => $b->label ?? "{$b->book_osis_id} {$b->chapter_number}:{$b->verse_start}",
-                'content' => $b->description ?? '',
-                'ref' => "{$b->book_osis_id} {$b->chapter_number}:{$b->verse_start}",
-                'date' => $b->created_at->format('Y-m-d'),
-            ])->toArray());
+        $mapped = $bookmarks->map(fn ($b) => [
+            'title'   => $b->label ?? "{$b->book_osis_id} {$b->chapter_number}:{$b->verse_start}",
+            'content' => $b->description ?? '',
+            'ref'     => "{$b->book_osis_id} {$b->chapter_number}:{$b->verse_start}",
+            'date'    => $b->created_at->format('Y-m-d'),
+        ])->toArray();
+
+        if ($format === 'html' || $format === 'pdf') {
+            return $this->exportAsHtml('My Bookmarks', $mapped, autoPrint: $format === 'pdf');
+        }
+        if ($format === 'docx') {
+            return $this->exportAsDocx('My Bookmarks', $mapped);
         }
 
         $content = "# My Bookmarks\n\n";
@@ -100,13 +110,18 @@ class ExportController extends Controller
             ->orderBy('verse_number')
             ->get();
 
-        if ($format === 'html') {
-            return $this->exportAsHtml('My Highlights', $highlights->map(fn ($h) => [
-                'title' => "{$h->book_osis_id} {$h->chapter_number}:{$h->verse_number}",
-                'content' => "Color: {$h->color}",
-                'ref' => "{$h->book_osis_id} {$h->chapter_number}:{$h->verse_number}",
-                'date' => $h->created_at->format('Y-m-d'),
-            ])->toArray());
+        $mapped = $highlights->map(fn ($h) => [
+            'title'   => "{$h->book_osis_id} {$h->chapter_number}:{$h->verse_number}",
+            'content' => "Color: {$h->color}",
+            'ref'     => "{$h->book_osis_id} {$h->chapter_number}:{$h->verse_number}",
+            'date'    => $h->created_at->format('Y-m-d'),
+        ])->toArray();
+
+        if ($format === 'html' || $format === 'pdf') {
+            return $this->exportAsHtml('My Highlights', $mapped, autoPrint: $format === 'pdf');
+        }
+        if ($format === 'docx') {
+            return $this->exportAsDocx('My Highlights', $mapped);
         }
 
         $content = "# My Highlights\n\n";
@@ -122,9 +137,9 @@ class ExportController extends Controller
     }
 
     /**
-     * Generate a printable HTML document.
+     * Generate a printable HTML document (or auto-print PDF view).
      */
-    private function exportAsHtml(string $title, array $items): Response
+    private function exportAsHtml(string $title, array $items, bool $autoPrint = false): Response
     {
         $html = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>{$title}</title>";
         $html .= '<style>body{font-family:Georgia,serif;max-width:700px;margin:40px auto;padding:20px;color:#333;line-height:1.6}';
@@ -143,10 +158,74 @@ class ExportController extends Controller
             $html .= '</div>';
         }
 
+        if ($autoPrint) {
+            $html .= '<script>window.addEventListener("load", () => window.print());</script>';
+        }
         $html .= '</body></html>';
+
+        $disposition = $autoPrint
+            ? 'inline; filename="HisWord-' . str_replace(' ', '-', strtolower($title)) . '.html"'
+            : 'attachment; filename="HisWord-' . str_replace(' ', '-', strtolower($title)) . '.html"';
 
         return response($html)
             ->header('Content-Type', 'text/html; charset=utf-8')
-            ->header('Content-Disposition', 'attachment; filename="HisWord-' . str_replace(' ', '-', strtolower($title)) . '.html"');
+            ->header('Content-Disposition', $disposition);
+    }
+
+    /**
+     * Generate a valid OOXML Microsoft Word (.docx) archive using PHP ZipArchive.
+     */
+    private function exportAsDocx(string $title, array $items): Response
+    {
+        $xmlEscape = static fn (string $s): string => htmlspecialchars($s, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+
+        $paragraphs = [];
+        $paragraphs[] = '<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="36"/></w:rPr><w:t>' . $xmlEscape($title) . '</w:t></w:r></w:p>';
+        $paragraphs[] = '<w:p><w:r><w:rPr><w:i/><w:color w:val="666666"/></w:rPr><w:t>Exported on ' . $xmlEscape(now()->format('F j, Y')) . '</w:t></w:r></w:p>';
+
+        foreach ($items as $item) {
+            $paragraphs[] = '<w:p><w:r><w:rPr><w:b/><w:sz w:val="26"/><w:color w:val="4F46E5"/></w:rPr><w:t>' . $xmlEscape($item['title']) . '</w:t></w:r></w:p>';
+            if (!empty($item['ref'])) {
+                $paragraphs[] = '<w:p><w:r><w:rPr><w:i/><w:color w:val="6B7280"/></w:rPr><w:t>' . $xmlEscape($item['ref']) . '</w:t></w:r></w:p>';
+            }
+            if (!empty($item['content'])) {
+                foreach (preg_split('/\r?\n/', (string) $item['content']) as $line) {
+                    $paragraphs[] = '<w:p><w:r><w:t xml:space="preserve">' . $xmlEscape($line) . '</w:t></w:r></w:p>';
+                }
+            }
+        }
+
+        $documentXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+            . implode('', $paragraphs)
+            . '<w:sectPr/></w:body></w:document>';
+
+        $contentTypesXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            . '<Default Extension="xml" ContentType="application/xml"/>'
+            . '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+            . '</Types>';
+
+        $relsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+            . '</Relationships>';
+
+        $tmpFile = tempnam(sys_get_temp_dir(), 'hisword_docx_');
+        $zip = new \ZipArchive();
+        $zip->open($tmpFile, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
+        $zip->addFromString('[Content_Types].xml', $contentTypesXml);
+        $zip->addFromString('_rels/.rels', $relsXml);
+        $zip->addFromString('word/document.xml', $documentXml);
+        $zip->close();
+
+        $binary = (string) file_get_contents($tmpFile);
+        @unlink($tmpFile);
+
+        $slug = str_replace(' ', '-', strtolower($title));
+        return response($binary)
+            ->header('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+            ->header('Content-Disposition', "attachment; filename=\"HisWord-{$slug}.docx\"");
     }
 }

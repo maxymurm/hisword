@@ -7,6 +7,7 @@ import DictionaryPopup from '@/components/DictionaryPopup';
 import VerseActionPopover from '@/components/VerseActionPopover';
 import VerseImageModal from '@/components/VerseImageModal';
 import { useSwipe } from '@/hooks/useSwipe';
+import { parseMorphCode, type MorphParse } from '@/utils/morphology';
 import type { PageProps } from '@/types';
 
 // ── Types ───────────────────────────────────────────────────────
@@ -222,9 +223,11 @@ export default function Reader() {
         return false;
     });
     const [isFullscreen, setIsFullscreen] = useState(false);
-    const [parallelModule, setParallelModule] = useState<string | null>(null);
-    const [parallelVerses, setParallelVerses] = useState<VerseData[]>([]);
+    const [parallelModules, setParallelModules] = useState<string[]>([]);
+    const [parallelVersesMap, setParallelVersesMap] = useState<Record<string, VerseData[]>>({});
     const [showParallelSelector, setShowParallelSelector] = useState(false);
+    const [morphPopup, setMorphPopup] = useState<{ parsed: MorphParse; pos: { top: number; left: number } } | null>(null);
+    const parallelModule = parallelModules[0] ?? null;
     const contentRef = useRef<HTMLDivElement>(null);
 
     // Swipe gestures for chapter navigation on mobile
@@ -273,19 +276,30 @@ export default function Reader() {
         }
     }, []);
 
-    // Fetch parallel verses when parallel module is selected
+    // Fetch parallel verses for all active parallel columns (supports 2–4 columns)
     useEffect(() => {
-        if (!parallelModule || !currentBook) {
-            setParallelVerses([]);
+        if (parallelModules.length === 0 || !currentBook) {
+            setParallelVersesMap({});
             return;
         }
         let cancelled = false;
-        fetch(`/api/read/${parallelModule}/${currentBook.osis_id}/${chapterNumber}`)
-            .then(r => r.json())
-            .then(data => { if (!cancelled) setParallelVerses(data.verses || []); })
-            .catch(() => { if (!cancelled) setParallelVerses([]); });
+        Promise.all(
+            parallelModules.map(async (modKey) => {
+                try {
+                    const r = await fetch(`/api/read/${modKey}/${currentBook.osis_id}/${chapterNumber}`);
+                    const data = await r.json();
+                    return [modKey, (data.verses || []) as VerseData[]] as const;
+                } catch {
+                    return [modKey, [] as VerseData[]] as const;
+                }
+            })
+        ).then((entries) => {
+            if (!cancelled) {
+                setParallelVersesMap(Object.fromEntries(entries));
+            }
+        });
         return () => { cancelled = true; };
-    }, [parallelModule, currentBook?.osis_id, chapterNumber]);
+    }, [parallelModules, currentBook?.osis_id, chapterNumber]);
 
     // Strong's, footnote, and cross-reference click handler
     useEffect(() => {
@@ -322,6 +336,24 @@ export default function Reader() {
                     pos: { top: rect.bottom + 6, left: Math.max(16, Math.min(rect.left, window.innerWidth - 340)) },
                 });
                 return;
+            }
+
+            // Morphology tag click (Robinson's Greek / OSHM Hebrew)
+            const morphEl = target.closest<HTMLElement>('[data-morph], .morph-code');
+            if (morphEl) {
+                e.preventDefault();
+                e.stopPropagation();
+                const code = morphEl.dataset.morph || morphEl.textContent?.trim() || '';
+                if (code) {
+                    const rect = morphEl.getBoundingClientRect();
+                    setDictLookup(null);
+                    setNotePopup(null);
+                    setMorphPopup({
+                        parsed: parseMorphCode(code),
+                        pos: { top: rect.bottom + 6, left: Math.max(16, Math.min(rect.left, window.innerWidth - 320)) },
+                    });
+                    return;
+                }
             }
 
             const strongsEl = target.closest('[data-strongs], a.strongs, .strongs-number');
@@ -511,21 +543,16 @@ export default function Reader() {
                                 </button>
                             )}
 
-                            {/* Parallel reading */}
+                            {/* Parallel reading (supports 2–4 columns) */}
                             {modules.length > 1 && (
                                 <button
                                     onClick={() => {
-                                        if (parallelModule) {
-                                            setParallelModule(null);
-                                            setShowParallelSelector(false);
-                                        } else {
-                                            setShowParallelSelector(!showParallelSelector);
-                                            setShowBookSelector(false);
-                                            setShowModuleSelector(false);
-                                        }
+                                        setShowParallelSelector(!showParallelSelector);
+                                        setShowBookSelector(false);
+                                        setShowModuleSelector(false);
                                     }}
-                                    className={`rounded p-1.5 transition-colors ${parallelModule ? 'text-cyan-600 dark:text-cyan-400 bg-cyan-50 dark:bg-cyan-900/20' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
-                                    title={parallelModule ? `Parallel: ${parallelModule} (click to close)` : 'Compare translations'}
+                                    className={`rounded p-1.5 transition-colors ${parallelModules.length > 0 ? 'text-cyan-600 dark:text-cyan-400 bg-cyan-50 dark:bg-cyan-900/20' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
+                                    title={parallelModules.length > 0 ? `Parallel (${parallelModules.length + 1} columns)` : 'Compare translations side-by-side'}
                                 >
                                     <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
                                         <path strokeLinecap="round" strokeLinejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125Z" />
@@ -608,29 +635,51 @@ export default function Reader() {
                     />
                 )}
                 {showParallelSelector && (
-                    <div className="flex-none border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-lg max-h-60 overflow-y-auto">
+                    <div className="flex-none border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-lg max-h-64 overflow-y-auto">
                         <div className="mx-auto max-w-5xl px-4 py-3">
                             <div className="flex items-center justify-between mb-3">
-                                <span className="text-sm font-medium text-gray-900 dark:text-white">Compare with Translation</span>
-                                <button onClick={() => setShowParallelSelector(false)} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
-                                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
-                                </button>
+                                <span className="text-sm font-medium text-gray-900 dark:text-white">
+                                    Parallel Translations (select up to 3 additional columns)
+                                </span>
+                                <div className="flex items-center gap-2">
+                                    {parallelModules.length > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setParallelModules([])}
+                                            className="text-xs text-red-500 hover:underline"
+                                        >
+                                            Clear all
+                                        </button>
+                                    )}
+                                    <button onClick={() => setShowParallelSelector(false)} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
+                                        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
+                                    </button>
+                                </div>
                             </div>
                             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-                                {modules.filter(m => m.key !== moduleKey).map(mod => (
-                                    <button
-                                        key={mod.key}
-                                        onClick={() => { setParallelModule(mod.key); setShowParallelSelector(false); }}
-                                        className={`flex flex-col p-3 rounded-lg text-left transition-colors ${
-                                            mod.key === parallelModule
-                                                ? 'bg-cyan-100 dark:bg-cyan-900/30 ring-2 ring-cyan-500'
-                                                : 'bg-gray-50 dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700'
-                                        }`}
-                                    >
-                                        <span className="text-sm font-semibold text-gray-900 dark:text-white">{mod.key}</span>
-                                        <span className="text-xs text-gray-500 dark:text-gray-400 truncate">{mod.name}</span>
-                                    </button>
-                                ))}
+                                {modules.filter(m => m.key !== moduleKey).map(mod => {
+                                    const active = parallelModules.includes(mod.key);
+                                    return (
+                                        <button
+                                            key={mod.key}
+                                            onClick={() => {
+                                                setParallelModules(prev =>
+                                                    prev.includes(mod.key)
+                                                        ? prev.filter(k => k !== mod.key)
+                                                        : prev.length < 3 ? [...prev, mod.key] : prev
+                                                );
+                                            }}
+                                            className={`flex flex-col p-3 rounded-lg text-left transition-colors ${
+                                                active
+                                                    ? 'bg-cyan-100 dark:bg-cyan-900/30 ring-2 ring-cyan-500'
+                                                    : 'bg-gray-50 dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700'
+                                            }`}
+                                        >
+                                            <span className="text-sm font-semibold text-gray-900 dark:text-white">{mod.key}</span>
+                                            <span className="text-xs text-gray-500 dark:text-gray-400 truncate">{mod.name}</span>
+                                        </button>
+                                    );
+                                })}
                             </div>
                         </div>
                     </div>
@@ -640,13 +689,13 @@ export default function Reader() {
                 <div className="flex flex-1 overflow-hidden">
                     {/* Main content */}
                     <div ref={setContentRef} className={`flex-1 overflow-y-auto pb-16 sm:pb-0 ${showCommentary ? 'lg:border-r lg:border-gray-200 lg:dark:border-gray-800' : ''} ${showStrongs ? '' : 'hide-strongs'}`}>
-                        <div className={`mx-auto px-4 sm:px-8 py-8 ${parallelModule ? 'max-w-5xl' : 'max-w-3xl'}`}>
+                        <div className={`mx-auto px-4 sm:px-8 py-8 ${parallelModules.length > 0 ? 'max-w-7xl' : 'max-w-3xl'}`}>
                         {/* Chapter heading */}
                         <h2 className="mb-6 text-center text-xl font-semibold text-gray-400 dark:text-gray-500">
                             {currentBook?.name} {chapterNumber}
-                            {parallelModule && (
+                            {parallelModules.length > 0 && (
                                 <span className="ml-2 text-sm text-cyan-500 dark:text-cyan-400">
-                                    ({moduleKey} / {parallelModule})
+                                    ({[moduleKey, ...parallelModules].join(' / ')})
                                 </span>
                             )}
                         </h2>
@@ -663,7 +712,11 @@ export default function Reader() {
                                     const note = noteMap.get(verse.number);
                                     const isSelected = selectedVerses.has(verse.number);
                                     const isAudioActive = audioHighlightVerse === verse.number;
-                                    const pVerse = parallelModule ? parallelVerses.find(v => v.number === verse.number) : null;
+                                    const totalCols = 1 + parallelModules.length;
+                                    const gridColsClass =
+                                        totalCols === 2 ? 'grid grid-cols-1 md:grid-cols-2 gap-4' :
+                                        totalCols === 3 ? 'grid grid-cols-1 md:grid-cols-3 gap-4' :
+                                        totalCols >= 4 ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4' : '';
 
                                     return paragraphMode ? (
                                         <span
@@ -712,19 +765,23 @@ export default function Reader() {
                                                     </span>
                                                 )}
                                             </span>
-                                            <div className={`flex-1 ${parallelModule ? 'grid grid-cols-2 gap-4' : ''}`}>
+                                            <div className={`flex-1 ${gridColsClass}`}>
                                                 <span
                                                     style={{ fontSize: `${fontSize}px`, lineHeight: '1.8' }}
                                                     className="text-gray-900 dark:text-gray-100"
                                                     dangerouslySetInnerHTML={{ __html: renderedVerseHtml }}
                                                 />
-                                                {parallelModule && pVerse && (
-                                                    <span
-                                                        style={{ fontSize: `${fontSize}px`, lineHeight: '1.8' }}
-                                                        className="text-gray-700 dark:text-gray-300 border-l border-gray-200 dark:border-gray-700 pl-4"
-                                                        dangerouslySetInnerHTML={{ __html: pVerse.text }}
-                                                    />
-                                                )}
+                                                {parallelModules.map((pMod) => {
+                                                    const pMatch = (parallelVersesMap[pMod] ?? []).find(v => v.number === verse.number);
+                                                    return (
+                                                        <span
+                                                            key={pMod}
+                                                            style={{ fontSize: `${fontSize}px`, lineHeight: '1.8' }}
+                                                            className="text-gray-700 dark:text-gray-300 md:border-l md:border-gray-200 md:dark:border-gray-700 md:pl-4"
+                                                            dangerouslySetInnerHTML={{ __html: pMatch?.text ?? '—' }}
+                                                        />
+                                                    );
+                                                })}
                                             </div>
                                             {note && (
                                                 <span className="flex-none text-amber-500" title={note.title}>
@@ -833,6 +890,30 @@ export default function Reader() {
                         }}
                         onCompare={openVerseCompare}
                     />
+                )}
+
+                {/* Inline Morphology Popover (Robinson's Greek / OSHM Hebrew) */}
+                {morphPopup && (
+                    <div
+                        className="fixed z-50 w-72 max-w-[90vw] rounded-xl border border-purple-200 dark:border-purple-800 bg-white dark:bg-gray-900 shadow-xl p-4"
+                        style={{ top: Math.min(morphPopup.pos.top, window.innerHeight - 180), left: morphPopup.pos.left }}
+                    >
+                        <div className="flex items-center justify-between mb-1.5">
+                            <span className="text-xs font-semibold uppercase tracking-wide text-purple-600 dark:text-purple-400">
+                                {morphPopup.parsed.language} Morphology · {morphPopup.parsed.code}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => setMorphPopup(null)}
+                                className="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                            >
+                                Close
+                            </button>
+                        </div>
+                        <p className="text-sm font-medium text-gray-900 dark:text-white">
+                            {morphPopup.parsed.summary}
+                        </p>
+                    </div>
                 )}
 
                 {/* Inline Footnote / Cross-Reference Popover */}

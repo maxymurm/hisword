@@ -12,7 +12,9 @@ import org.androidbible.data.auth.TokenStorage
 import org.androidbible.data.local.AndroidBibleDatabase
 import org.androidbible.data.sword.SwordModuleInitializer
 import org.androidbible.data.sync.BackgroundSyncScheduler
+import org.androidbible.util.BibleTtsPlayer
 import org.androidbible.util.PlatformShareManager
+import org.androidbible.util.VerseImageCardRenderer
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
@@ -36,4 +38,6 @@ actual val platformModule = module {
     single { GoogleSignInManager(androidContext()) }
     single { AppleSignInManager() }
     single { PlatformShareManager(androidContext()) }
+    single { BibleTtsPlayer(androidContext()) }
+    single { VerseImageCardRenderer(androidContext()) }
 }

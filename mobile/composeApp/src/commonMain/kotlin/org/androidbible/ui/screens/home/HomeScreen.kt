@@ -39,8 +39,10 @@ import org.androidbible.ui.screens.settings.SettingsScreen
 import org.androidbible.ui.screens.songs.SongsScreen
 import org.androidbible.ui.screens.study.DictionaryScreen
 import org.androidbible.ui.screens.study.GenBookScreen
+import org.androidbible.ui.screens.study.ParallelPassagesScreen
 import org.androidbible.ui.screens.study.StudyPadScreen
 import org.androidbible.ui.screens.study.WordStudyScreen
+import org.androidbible.ui.screens.versions.ModuleCatalogScreen
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -224,6 +226,24 @@ class HomeScreen : Screen {
                         subtitle = "5 quick-jump pins",
                         modifier = Modifier.weight(1f),
                         onClick = { navigator.push(PinsScreen()) },
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    QuickActionCard(
+                        title = "Parallel\nPassages",
+                        subtitle = "Gospel harmonies",
+                        modifier = Modifier.weight(1f),
+                        onClick = { navigator.push(ParallelPassagesScreen()) },
+                    )
+                    QuickActionCard(
+                        title = "Module\nCatalog",
+                        subtitle = "Download SWORD",
+                        modifier = Modifier.weight(1f),
+                        onClick = { navigator.push(ModuleCatalogScreen()) },
                     )
                 }
 

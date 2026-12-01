@@ -21,6 +21,7 @@ use App\Http\Controllers\Web\ExportController;
 use App\Http\Controllers\Web\PrintController;
 use App\Http\Controllers\Web\ModuleWizardController;
 use App\Http\Controllers\Web\CrossReferenceController as WebCrossRefController;
+use App\Http\Controllers\Web\ParallelPassageController;
 use App\Http\Controllers\Web\HistoryController;
 use App\Http\Controllers\Web\VerseOfDayController;
 use App\Http\Controllers\Web\DevotionalController;
@@ -56,9 +57,10 @@ Route::get('/search/query', [SearchController::class, 'query'])->name('search.qu
 // ── Word Study ──────────────────────────────────────────────────
 Route::get('/word-study', [WordStudyController::class, 'show'])->name('word-study');
 
-// ── Cross References ────────────────────────────────────────────
+// ── Cross References & Parallel Passages ────────────────────────
 Route::get('/cross-references', [WebCrossRefController::class, 'index'])->name('cross-references');
 Route::get('/cross-references/lookup', [WebCrossRefController::class, 'lookup'])->name('cross-references.lookup');
+Route::get('/parallel-passages', [ParallelPassageController::class, 'index'])->name('parallel-passages');
 
 // ── Print Templates ─────────────────────────────────────────────
 Route::get('/print/{module}/{book}/{chapter}', [PrintController::class, 'chapter'])

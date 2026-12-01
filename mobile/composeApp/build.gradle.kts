@@ -122,6 +122,18 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+
+        val baseUrl = (project.findProperty("hiswordBaseUrl") as? String) ?: "http://10.0.2.2:8000/"
+        val wsUrl = (project.findProperty("hiswordWsUrl") as? String) ?: "ws://10.0.2.2:8080/"
+        val googleWebClientId = (project.findProperty("hiswordGoogleWebClientId") as? String) ?: ""
+
+        buildConfigField("String", "HISWORD_BASE_URL", "\"$baseUrl\"")
+        buildConfigField("String", "HISWORD_WS_URL", "\"$wsUrl\"")
+        buildConfigField("String", "HISWORD_GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     packaging {

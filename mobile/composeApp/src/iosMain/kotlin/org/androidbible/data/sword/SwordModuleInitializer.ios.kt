@@ -42,6 +42,28 @@ actual class SwordModuleInitializer {
         fm.createDirectoryAtPath(swordDir, withIntermediateDirectories = true, attributes = null, error = null)
         return false
     }
+
+    @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+    actual suspend fun uninstallModule(moduleKey: String, relativeDataPath: String?): Boolean {
+        val fm = NSFileManager.defaultManager
+        val lower = moduleKey.lowercase()
+        val confPath = ((swordDir as NSString).stringByAppendingPathComponent("mods.d") as NSString)
+            .stringByAppendingPathComponent("$lower.conf")
+        var removed = false
+        if (fm.fileExistsAtPath(confPath)) {
+            removed = fm.removeItemAtPath(confPath, error = null) || removed
+        }
+        if (!relativeDataPath.isNullOrBlank() && !relativeDataPath.contains("..")) {
+            val clean = relativeDataPath.trimStart('.', '/')
+            if (clean.isNotBlank()) {
+                val dataPath = (swordDir as NSString).stringByAppendingPathComponent(clean)
+                if (fm.fileExistsAtPath(dataPath)) {
+                    removed = fm.removeItemAtPath(dataPath, error = null) || removed
+                }
+            }
+        }
+        return removed
+    }
 }
 
 private fun NSSearchPathForDirectoriesInDomains(

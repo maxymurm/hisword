@@ -41,6 +41,9 @@ import org.androidbible.ui.screens.study.WordStudyScreen
 import org.androidbible.ui.screens.versions.VersionsScreen
 import org.androidbible.ui.theme.*
 import org.androidbible.util.Ari
+import org.androidbible.util.BibleTtsPlayer
+import org.androidbible.util.VerseImageCardRenderer
+import org.koin.compose.koinInject
 
 /**
  * Main Bible reader screen for SWORD modules.
@@ -58,12 +61,20 @@ class BibleReaderScreen(
         val navigator = LocalNavigator.currentOrThrow
         val viewModel = rememberScreenModel { BibleReaderViewModel() }
         val state by viewModel.state.collectAsState()
+        val ttsPlayer: BibleTtsPlayer = koinInject()
+        val cardRenderer: VerseImageCardRenderer = koinInject()
+        val isSpeaking by ttsPlayer.isSpeaking.collectAsState()
         var showAppearance by remember { mutableStateOf(false) }
         var showCommentary by remember { mutableStateOf(false) }
         var noteEditorAri by remember { mutableStateOf<Int?>(null) }
         var partialHighlightVerse by remember { mutableStateOf<Verse?>(null) }
+        var shareCardData by remember { mutableStateOf<Pair<String, String>?>(null) }
         var activeStrongs by remember { mutableStateOf<String?>(null) }
         var activeVerseNotes by remember { mutableStateOf<ReaderItem.VerseItemData?>(null) }
+
+        DisposableEffect(Unit) {
+            onDispose { ttsPlayer.stop() }
+        }
 
         LaunchedEffect(initialAri) {
             if (initialAri != 0) {
@@ -103,6 +114,17 @@ class BibleReaderScreen(
                         )
                     },
                     onToggleStrongs = { viewModel.toggleShowStrongs() },
+                    isSpeaking = isSpeaking,
+                    onToggleTts = {
+                        if (isSpeaking) {
+                            ttsPlayer.stop()
+                        } else {
+                            val pairs = state.items
+                                .filterIsInstance<ReaderItem.VerseItemData>()
+                                .map { it.verse.verse to (it.verse.textWithoutFormatting ?: OsisTextFilter.stripMarkup(it.verse.text)) }
+                            ttsPlayer.speakChapter(pairs)
+                        }
+                    },
                     onAppearance = { showAppearance = !showAppearance },
                     onCommentary = { showCommentary = !showCommentary },
                 )
@@ -136,6 +158,18 @@ class BibleReaderScreen(
                             if (primaryAri != 0) {
                                 viewModel.clearSelection()
                                 navigator.push(CrossReferenceScreen(ari = primaryAri))
+                            }
+                        },
+                        onShareCard = {
+                            val selectedVerse = state.items
+                                .filterIsInstance<ReaderItem.VerseItemData>()
+                                .firstOrNull { it.verse.ari == primaryAri }
+                                ?.verse
+                            if (selectedVerse != null) {
+                                val plain = selectedVerse.textWithoutFormatting ?: OsisTextFilter.stripMarkup(selectedVerse.text)
+                                val ref = "${state.bookName} ${state.chapter}:${selectedVerse.verse} (${state.moduleName})"
+                                shareCardData = plain to ref
+                                viewModel.clearSelection()
                             }
                         },
                         onCancel = { viewModel.clearSelection() },
@@ -217,6 +251,16 @@ class BibleReaderScreen(
             )
         }
 
+        // Verse Image Card Generator Dialog (EX.4)
+        shareCardData?.let { (verseText, ref) ->
+            VerseImageCardDialog(
+                verseText = verseText,
+                reference = ref,
+                renderer = cardRenderer,
+                onDismiss = { shareCardData = null },
+            )
+        }
+
         // Inline Strong's quick-lookup dialog
         activeStrongs?.let { strongsNum ->
             val definition = remember(strongsNum) { viewModel.lookupStrongsAuto(strongsNum) }
@@ -295,6 +339,8 @@ private fun ReaderTopBar(
     onVersionPicker: () -> Unit,
     onSplit: () -> Unit,
     onToggleStrongs: () -> Unit,
+    isSpeaking: Boolean = false,
+    onToggleTts: () -> Unit = {},
     onAppearance: () -> Unit,
     onCommentary: () -> Unit,
 ) {
@@ -334,6 +380,9 @@ private fun ReaderTopBar(
                     fontWeight = if (showStrongs) FontWeight.Bold else FontWeight.Normal,
                     color = if (showStrongs) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            TextButton(onClick = onToggleTts, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                Text(if (isSpeaking) "\u23F9" else "\uD83D\uDD0A")
             }
             TextButton(onClick = onAppearance, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Aa") }
             TextButton(onClick = onCommentary, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Cm") }
@@ -647,6 +696,7 @@ private fun VerseActionsBar(
     onOpenNoteEditor: () -> Unit,
     onCompare: () -> Unit,
     onCrossRefs: () -> Unit,
+    onShareCard: () -> Unit,
     onCancel: () -> Unit,
 ) {
     Surface(
@@ -687,6 +737,9 @@ private fun VerseActionsBar(
                 OutlinedButton(onClick = onOpenNoteEditor) { Text("Note") }
                 OutlinedButton(onClick = onCompare) { Text("Compare") }
                 OutlinedButton(onClick = onCrossRefs) { Text("Cross-Refs") }
+                if (selectedCount == 1) {
+                    OutlinedButton(onClick = onShareCard) { Text("Card") }
+                }
             }
         }
     }

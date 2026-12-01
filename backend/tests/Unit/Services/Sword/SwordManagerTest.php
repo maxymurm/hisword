@@ -11,6 +11,8 @@ class SwordManagerTest extends TestCase
 {
     use RefreshDatabase;
 
+    private static ?array $cachedModules = null;
+
     private SwordManager $manager;
 
     protected function setUp(): void
@@ -22,8 +24,18 @@ class SwordManagerTest extends TestCase
 
     private function ensureModulesInstalled(): void
     {
+        if (self::$cachedModules === null) {
+            if (!Module::where('key', 'KJV')->where('is_installed', true)->exists()) {
+                $this->artisan('sword:install-bundled');
+            }
+            self::$cachedModules = Module::all()->map(fn (Module $m) => $m->getAttributes())->all();
+            return;
+        }
+
         if (!Module::where('key', 'KJV')->where('is_installed', true)->exists()) {
-            $this->artisan('sword:install-bundled');
+            foreach (self::$cachedModules as $attrs) {
+                Module::unguarded(fn () => Module::create($attrs));
+            }
         }
     }
 

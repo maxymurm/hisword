@@ -189,6 +189,7 @@ async function syncAnnotationsFromIDB() {
         // Push to server
         const response = await fetch('/api/v1/sync/push', {
             method: 'POST',
+            credentials: 'same-origin',
             headers: {
                 'Content-Type': 'application/json',
                 'Accept': 'application/json',

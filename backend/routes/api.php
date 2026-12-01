@@ -130,6 +130,10 @@ Route::prefix('v1')->group(function () {
         Route::get('cross-references', [\App\Http\Controllers\Api\V1\CrossReferenceController::class, 'forVerse']);
         Route::get('cross-references/chapter', [\App\Http\Controllers\Api\V1\CrossReferenceController::class, 'forChapter']);
 
+        // Parallel Passages (Gospel Harmony & OT/NT Parallels)
+        Route::get('parallel-passages', [\App\Http\Controllers\Api\V1\ParallelPassageController::class, 'index']);
+        Route::get('parallel-passages/{id}', [\App\Http\Controllers\Api\V1\ParallelPassageController::class, 'show']);
+
         // Audio Bible
         Route::get('audio/{module}/available', [\App\Http\Controllers\Api\V1\AudioController::class, 'available']);
         Route::get('audio/{module}/{book}', [\App\Http\Controllers\Api\V1\AudioController::class, 'bookChapters']);

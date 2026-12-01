@@ -31,7 +31,45 @@ function saveLayout(layout: Layout) {
 export function useWorkspace() {
     const [layout, setLayout] = useState<Layout>(loadLayout);
 
-    useEffect(() => { saveLayout(layout); }, [layout]);
+    // Hydrate workspace layout from backend user_preferences when signed in
+    useEffect(() => {
+        let cancelled = false;
+        fetch('/api/v1/settings', {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+        })
+            .then(r => (r.ok ? r.json() : null))
+            .then(res => {
+                if (cancelled || !res) return;
+                const prefs = res.data ?? res;
+                const remote = Array.isArray(prefs)
+                    ? prefs.find((p: { key?: string }) => p.key === 'workspace_layout')?.value
+                    : prefs?.workspace_layout;
+                if (remote && typeof remote === 'object' && Array.isArray(remote.tabs) && remote.tabs.length > 0) {
+                    setLayout(prev => (prev.tabs.length === 0 ? remote : prev));
+                }
+            })
+            .catch(() => { /* offline or guest */ });
+        return () => { cancelled = true; };
+    }, []);
+
+    useEffect(() => {
+        saveLayout(layout);
+        const timer = setTimeout(() => {
+            const csrf = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content || '';
+            fetch('/api/v1/settings', {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrf,
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({ key: 'workspace_layout', value: layout }),
+            }).catch(() => { /* offline or guest */ });
+        }, 1200);
+        return () => clearTimeout(timer);
+    }, [layout]);
 
     const addTab = useCallback((tab: Omit<Tab, 'id'>) => {
         const id = `tab-${Date.now()}`;
