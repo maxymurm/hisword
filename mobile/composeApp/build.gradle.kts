@@ -10,6 +10,10 @@ plugins {
     alias(libs.plugins.sqldelight)
 }
 
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 kotlin {
     androidTarget {
         @OptIn(ExperimentalKotlinGradlePluginApi::class)
@@ -93,6 +97,7 @@ kotlin {
             implementation(libs.androidx.credentials)
             implementation(libs.androidx.credentials.play.services)
             implementation(libs.googleid)
+            implementation(libs.android.billing.ktx)
             implementation(libs.koin.android)
             implementation(libs.ktor.client.okhttp)
             implementation(libs.sqldelight.android)
@@ -126,10 +131,16 @@ android {
         val baseUrl = (project.findProperty("hiswordBaseUrl") as? String) ?: "http://10.0.2.2:8000/"
         val wsUrl = (project.findProperty("hiswordWsUrl") as? String) ?: "ws://10.0.2.2:8080/"
         val googleWebClientId = (project.findProperty("hiswordGoogleWebClientId") as? String) ?: ""
+        val firebaseProjectId = (project.findProperty("hiswordFirebaseProjectId") as? String) ?: "hisword-144"
+        val firebaseApiKey = (project.findProperty("hiswordFirebaseApiKey") as? String) ?: ""
+        val functionsBaseUrl = (project.findProperty("hiswordFunctionsBaseUrl") as? String) ?: "https://us-central1-hisword-144.cloudfunctions.net/"
 
         buildConfigField("String", "HISWORD_BASE_URL", "\"$baseUrl\"")
         buildConfigField("String", "HISWORD_WS_URL", "\"$wsUrl\"")
         buildConfigField("String", "HISWORD_GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
+        buildConfigField("String", "HISWORD_FIREBASE_PROJECT_ID", "\"$firebaseProjectId\"")
+        buildConfigField("String", "HISWORD_FIREBASE_API_KEY", "\"$firebaseApiKey\"")
+        buildConfigField("String", "HISWORD_FUNCTIONS_BASE_URL", "\"$functionsBaseUrl\"")
     }
 
     buildFeatures {

@@ -1,26 +1,69 @@
 package com.adventdigital.hisword.data.billing
 
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+
 /**
- * iOS StoreKit 2 billing bridge.
- * Ready to delegate to Swift StoreKit 2 (`Product.purchase()` / `Transaction.currentEntitlements`)
- * once App Store Connect IAPs (`hisword_sync_monthly`, `hisword_sync_yearly`) & `GoogleService-Info.plist` are linked.
+ * Callback interface implemented in Swift (`StoreKit2Bridge.swift`) using native
+ * iOS StoreKit 2 (`Product.products(for:)`, `product.purchase()`, `Transaction.currentEntitlements`).
  */
+interface IosStoreKit2Delegate {
+    fun purchase(productId: String, onComplete: (success: Boolean, productId: String?, jwsReceipt: String?, error: String?) -> Unit)
+    fun restore(onComplete: (success: Boolean, productId: String?, jwsReceipt: String?, error: String?) -> Unit)
+}
+
+object StoreKit2BridgeHolder {
+    var delegate: IosStoreKit2Delegate? = null
+}
+
 actual class BillingPlatformBridge {
 
     actual val storeName: String = "App Store"
 
     actual suspend fun purchaseSubscription(productId: String): PurchaseResult {
-        return PurchaseResult(
-            success = false,
-            productId = productId,
-            errorMessage = "Configure App Store Connect product '$productId' & StoreKit 2 bridge to complete live checkout.",
-        )
+        val delegate = StoreKit2BridgeHolder.delegate
+            ?: return PurchaseResult(
+                success = false,
+                productId = productId,
+                errorMessage = "StoreKit 2 delegate not registered in iOSApp.swift.",
+            )
+
+        return suspendCancellableCoroutine { cont ->
+            delegate.purchase(productId) { success, prodId, receipt, error ->
+                if (cont.isActive) {
+                    cont.resume(
+                        PurchaseResult(
+                            success = success,
+                            productId = prodId,
+                            purchaseToken = receipt,
+                            errorMessage = error,
+                        ),
+                    )
+                }
+            }
+        }
     }
 
     actual suspend fun restorePurchases(): PurchaseResult {
-        return PurchaseResult(
-            success = false,
-            errorMessage = "No active App Store subscription found for this Apple ID.",
-        )
+        val delegate = StoreKit2BridgeHolder.delegate
+            ?: return PurchaseResult(
+                success = false,
+                errorMessage = "StoreKit 2 delegate not registered in iOSApp.swift.",
+            )
+
+        return suspendCancellableCoroutine { cont ->
+            delegate.restore { success, prodId, receipt, error ->
+                if (cont.isActive) {
+                    cont.resume(
+                        PurchaseResult(
+                            success = success,
+                            productId = prodId,
+                            purchaseToken = receipt,
+                            errorMessage = error,
+                        ),
+                    )
+                }
+            }
+        }
     }
 }

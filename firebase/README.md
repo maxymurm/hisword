@@ -1,21 +1,35 @@
-# HisWord Firebase Configuration (Paid Cloud Sync)
+# HisWord Firebase Configuration (`hisword-144` — Paid Cloud Sync)
 
-This directory holds the Cloud Firestore Security Rules and composite indexes for **HisWord Paid Cloud Sync**.
+This directory contains the Firebase project configuration, Cloud Firestore Security Rules, composite indexes, and TypeScript Cloud Functions for **HisWord Paid Cloud Sync**.
 
-## Files
+## Project Details
+- **Project Name:** HisWord
+- **Project ID:** `hisword-144` (configured in `.firebaserc`)
+- **Project Number:** `849832919951`
+- **Secret Config Files (gitignored):**
+  - `../credentials.md`
+  - `../mobile/composeApp/google-services.json`
+  - `../mobile/iosApp/iosApp/GoogleService-Info.plist`
 
-- `firestore.rules` — Enforces that every sync collection (`markers`, `labels`, `pins`, `studypads`, `preferences`, `reading_progress`) under `users/{uid}/...` requires:
-  1. Authenticated owner (`request.auth.uid == uid`), AND
-  2. Active paid subscription claim (`request.auth.token.sync_active == true`), set exclusively by server-side App Store / Google Play receipt verification.
-- `firestore.indexes.json` — Indexes `updatedAt` for delta pulls.
-
-## Deployment
+## Deploy Firestore Rules & Indexes
 
 ```bash
-npm install -g firebase-tools
+cd firebase
 firebase login
-firebase use <your-hisword-firebase-project-id>
+firebase use hisword-144
 firebase deploy --only firestore:rules,firestore:indexes
 ```
 
-See [../docs/FIREBASE_PAID_SYNC_ARCHITECTURE.md](../docs/FIREBASE_PAID_SYNC_ARCHITECTURE.md) for the complete receipt verification and client billing integration guide.
+## Deploy Receipt Verification Cloud Functions
+
+```bash
+cd firebase/functions
+npm install
+npm run build
+cd ..
+firebase functions:secrets:set GOOGLE_PLAY_SERVICE_ACCOUNT_JSON
+firebase functions:secrets:set REVENUECAT_WEBHOOK_AUTH
+firebase deploy --only functions
+```
+
+See [../docs/FIREBASE_PAID_SYNC_ARCHITECTURE.md](../docs/FIREBASE_PAID_SYNC_ARCHITECTURE.md) for the complete architecture, product IDs (`hisword_sync_monthly`, `hisword_sync_yearly`), and store setup checklist.

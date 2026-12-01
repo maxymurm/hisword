@@ -1,6 +1,10 @@
 package com.adventdigital.hisword.data.billing
 
+import com.adventdigital.hisword.data.auth.FirebaseAuthClient
 import com.russhwolf.settings.Settings
+import io.ktor.client.*
+import io.ktor.client.request.*
+import io.ktor.http.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,6 +56,9 @@ expect class BillingPlatformBridge {
 class SubscriptionManager(
     private val settings: Settings,
     private val billingBridge: BillingPlatformBridge? = null,
+    private val httpClient: HttpClient? = null,
+    private val firebaseAuth: FirebaseAuthClient? = null,
+    private val functionsBaseUrlProvider: () -> String = { "" },
 ) {
     private val _entitlement = MutableStateFlow(loadStoredEntitlement())
     val entitlement: StateFlow<SyncEntitlement> = _entitlement.asStateFlow()
@@ -75,7 +82,21 @@ class SubscriptionManager(
         )
         val result = bridge.purchaseSubscription(productId)
         if (result.success) {
-            grantEntitlement(productId = productId, state = SyncEntitlement.ACTIVE_SUBSCRIBER)
+            val verified = verifyReceiptOnServer(
+                store = if (bridge.storeName.contains("Google", ignoreCase = true)) "google_play" else "app_store",
+                productId = result.productId ?: productId,
+                receiptToken = result.purchaseToken,
+            )
+            if (verified) {
+                grantEntitlement(productId = result.productId ?: productId, state = SyncEntitlement.ACTIVE_SUBSCRIBER)
+            } else {
+                return PurchaseResult(
+                    success = false,
+                    productId = result.productId ?: productId,
+                    purchaseToken = result.purchaseToken,
+                    errorMessage = "Purchase succeeded on ${bridge.storeName}, but server receipt verification failed. Please sign in and tap Restore Purchases.",
+                )
+            }
         }
         return result
     }
@@ -87,9 +108,59 @@ class SubscriptionManager(
         )
         val result = bridge.restorePurchases()
         if (result.success && result.productId != null) {
-            grantEntitlement(productId = result.productId, state = SyncEntitlement.ACTIVE_SUBSCRIBER)
+            val verified = verifyReceiptOnServer(
+                store = if (bridge.storeName.contains("Google", ignoreCase = true)) "google_play" else "app_store",
+                productId = result.productId,
+                receiptToken = result.purchaseToken,
+            )
+            if (verified) {
+                grantEntitlement(productId = result.productId, state = SyncEntitlement.ACTIVE_SUBSCRIBER)
+            }
         }
         return result
+    }
+
+    /**
+     * Submits the App Store JWS or Google Play purchase token to Firebase Cloud Function
+     * `verifySubscriptionReceipt` so the server validates the receipt and sets the
+     * Firebase Auth custom claim `sync_active: true`, then refreshes the ID token.
+     */
+    private suspend fun verifyReceiptOnServer(
+        store: String,
+        productId: String,
+        receiptToken: String?,
+    ): Boolean {
+        val client = httpClient ?: return true
+        val auth = firebaseAuth ?: return true
+        val baseUrl = functionsBaseUrlProvider().trimEnd('/')
+        val idToken = auth.currentIdToken()
+        if (baseUrl.isBlank() || idToken.isNullOrBlank() || receiptToken.isNullOrBlank()) {
+            return false
+        }
+
+        return try {
+            val response = client.post("$baseUrl/verifySubscriptionReceipt") {
+                header(HttpHeaders.Authorization, "Bearer $idToken")
+                contentType(ContentType.Application.Json)
+                setBody(
+                    mapOf(
+                        "store" to store,
+                        "productId" to productId,
+                        "receiptToken" to receiptToken,
+                        "packageName" to "com.adventdigital.hisword",
+                    ),
+                )
+            }
+            if (response.status.isSuccess()) {
+                // Refresh JWT immediately so new `sync_active: true` claim takes effect in Firestore
+                auth.refreshSession()
+                true
+            } else {
+                false
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /**

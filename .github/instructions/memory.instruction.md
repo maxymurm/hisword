@@ -15,11 +15,12 @@ projectName: 'HisWord'
 
 **Architecture:** SWORD-only across Backend, Web, and Mobile (YES1/YES2/Bintex reader support retired on 2026-11-30)
 **Current Branch:** main
-**Master Tracker:** `docs/PROJECT_TRACKER.md` (Sprints 1–5 complete! See Section 4 `Needs Your Advice — Decision TODOs` for the 5 open product/infra decisions)
+**Master Tracker:** `docs/PROJECT_TRACKER.md` (Sprints 1–5 + Package Refactor + Songs/Hymns + Starter Pack + Firebase `hisword-144` & App Store Billing complete!)
+**Firebase Project:** `hisword-144` (credentials stored strictly in gitignored `credentials.md`, `mobile/composeApp/google-services.json`, `mobile/iosApp/iosApp/GoogleService-Info.plist`)
 **Next Priorities:**
-1. Review `docs/PROJECT_TRACKER.md` Section 4 (`Needs Your Advice — Decision TODOs`): `EX.2` Songs strategy, `SW.5` starter SWORD bundle, `PL.5` Desktop target, `PL.7` package namespace, and production credentials/domains (`BASE_URL`, `WS_URL`, Google/Apple OAuth, Sentry DSN, Laravel Forge secrets).
-2. Push `main` to GitHub to run the full CI pipeline (Backend PHPUnit + Web Vite/tsc + Playwright E2E + Android unit tests/APK + macOS iOS Kotlin framework compile).
-3. Optional polish after decisions: Glance/WidgetKit VOTD widgets (`EX.7`), Sentry KMP SDK (`EX.8`), Forge deployment verification (`PL.6`).
+1. Deploy Firebase rules, indexes & Cloud Functions (`cd firebase && firebase deploy`) and enable Auth providers + Play Console / App Store Connect subscriptions (`hisword_sync_monthly`, `hisword_sync_yearly`).
+2. Scaffold NativePHP desktop wrapper later (`docs/DESKTOP_STRATEGY.md`).
+3. Optional polish: Glance/WidgetKit VOTD widgets (`EX.7`) & Sentry DSNs (`EX.8`).
 
 ---
 

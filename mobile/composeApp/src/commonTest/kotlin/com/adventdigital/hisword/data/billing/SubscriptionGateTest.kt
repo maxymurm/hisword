@@ -1,5 +1,6 @@
 package com.adventdigital.hisword.data.billing
 
+import com.adventdigital.hisword.data.auth.FirebaseAuthClient
 import com.adventdigital.hisword.data.sync.FirestoreSyncClient
 import com.adventdigital.hisword.data.sync.FirestoreSyncPayload
 import com.russhwolf.settings.Settings
@@ -85,5 +86,17 @@ class SubscriptionGateTest {
         reloaded.revokeToOfflineFree()
         assertFalse(reloaded.isCloudSyncAllowed)
         assertEquals(SyncEntitlement.FREE_OFFLINE, reloaded.entitlement.value)
+    }
+
+    @Test
+    fun parsesFirebaseSyncActiveJwtClaim() {
+        // Payload: {"sub":"u1","sync_active":true}
+        val activeJwt = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1MSIsInN5bmNfYWN0aXZlIjp0cnVlfQ.sig"
+        // Payload: {"sub":"u1","sync_active":false}
+        val inactiveJwt = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1MSIsInN5bmNfYWN0aXZlIjpmYWxzZX0.sig"
+
+        assertTrue(FirebaseAuthClient.hasSyncActiveClaim(activeJwt))
+        assertFalse(FirebaseAuthClient.hasSyncActiveClaim(inactiveJwt))
+        assertFalse(FirebaseAuthClient.hasSyncActiveClaim("malformed"))
     }
 }

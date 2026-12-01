@@ -1,6 +1,7 @@
 package com.adventdigital.hisword.di
 
 import com.russhwolf.settings.Settings
+import com.adventdigital.hisword.data.auth.FirebaseAuthClient
 import com.adventdigital.hisword.data.billing.SubscriptionManager
 import com.adventdigital.hisword.data.local.AndroidBibleDatabase
 import com.adventdigital.hisword.data.remote.ApiService
@@ -78,15 +79,30 @@ val appModule = module {
     // Backup & Export Service
     single { MarkerExportService(get()) }
 
-    // Paid Cloud Sync Subscription Gate & Firebase Firestore Sync Transport
-    single { SubscriptionManager(settings = get(), billingBridge = get()) }
+    // Firebase Auth + Paid Cloud Sync Subscription Gate + Cloud Firestore Sync
     single {
-        val authRepo: AuthRepository = get()
+        FirebaseAuthClient(
+            httpClient = get(),
+            tokenStorage = get(),
+            apiKeyProvider = { ApiConfig.FIREBASE_API_KEY },
+        )
+    }
+    single {
+        SubscriptionManager(
+            settings = get(),
+            billingBridge = get(),
+            httpClient = get(),
+            firebaseAuth = get(),
+            functionsBaseUrlProvider = { ApiConfig.FUNCTIONS_BASE_URL },
+        )
+    }
+    single {
+        val firebaseAuth: FirebaseAuthClient = get()
         FirestoreSyncClient(
             httpClient = get(),
             subscriptionManager = get(),
             projectIdProvider = { ApiConfig.FIREBASE_PROJECT_ID },
-            idTokenProvider = { authRepo.getToken() },
+            idTokenProvider = { firebaseAuth.currentIdToken() },
         )
     }
 
@@ -101,7 +117,9 @@ object ApiConfig {
     var BASE_URL: String = "http://10.0.2.2:8000/"
     var WS_URL: String = "ws://10.0.2.2:8080/"
     var GOOGLE_WEB_CLIENT_ID: String = ""
-    var FIREBASE_PROJECT_ID: String = ""
+    var FIREBASE_PROJECT_ID: String = "hisword-144"
+    var FIREBASE_API_KEY: String = ""
+    var FUNCTIONS_BASE_URL: String = "https://us-central1-hisword-144.cloudfunctions.net/"
 }
 
 fun initKoin(appDeclaration: KoinApplication.() -> Unit = {}) {

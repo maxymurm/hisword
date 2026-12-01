@@ -2,6 +2,7 @@ package com.adventdigital.hisword
 
 import android.app.Application
 import com.adventdigital.hisword.BuildConfig
+import com.adventdigital.hisword.data.billing.AndroidActivityTracker
 import io.github.aakira.napier.DebugAntilog
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CoroutineScope
@@ -25,10 +26,18 @@ class AndroidBibleApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         Napier.base(DebugAntilog())
+        registerActivityLifecycleCallbacks(AndroidActivityTracker)
 
         ApiConfig.BASE_URL = BuildConfig.HISWORD_BASE_URL
         ApiConfig.WS_URL = BuildConfig.HISWORD_WS_URL
         ApiConfig.GOOGLE_WEB_CLIENT_ID = BuildConfig.HISWORD_GOOGLE_WEB_CLIENT_ID
+        ApiConfig.FIREBASE_PROJECT_ID = BuildConfig.HISWORD_FIREBASE_PROJECT_ID.ifBlank {
+            readGoogleServicesString("project_id") ?: "hisword-144"
+        }
+        ApiConfig.FIREBASE_API_KEY = BuildConfig.HISWORD_FIREBASE_API_KEY.ifBlank {
+            readGoogleServicesString("google_api_key") ?: ""
+        }
+        ApiConfig.FUNCTIONS_BASE_URL = BuildConfig.HISWORD_FUNCTIONS_BASE_URL
 
         initKoin {
             androidLogger(Level.DEBUG)
@@ -46,5 +55,14 @@ class AndroidBibleApplication : Application() {
         }
 
         syncScheduler.schedulePeriodicSync()
+    }
+
+    private fun readGoogleServicesString(resName: String): String? {
+        return try {
+            val id = resources.getIdentifier(resName, "string", packageName)
+            if (id != 0) getString(id) else null
+        } catch (_: Exception) {
+            null
+        }
     }
 }

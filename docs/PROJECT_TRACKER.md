@@ -258,8 +258,8 @@ These are the highest-leverage fixes because several already-built features cann
   - Set up Android release signing & Play Console Internal Track CI job.
 - [x] **PL.5 — Desktop Target Strategy** *(Recommended **NativePHP** wrapping `hisword/backend/` + existing Web PWA; full architectural trade-off comparison documented in `docs/DESKTOP_STRATEGY.md`)*
   - Decide whether to add a Compose Multiplatform `jvm("desktop")` target in `mobile/composeApp/build.gradle.kts` (currently Android + iOS only) or keep Desktop served via Web PWA.
-- [ ] **PL.6 — Firebase Paid Cloud Sync & App Store Billing Deployment** *(Architecture, `firebase/firestore.rules`, `firestore.indexes.json`, `SubscriptionManager`, `BillingPlatformBridge`, `FirestoreSyncClient`, `SyncPaywallScreen`, and `SubscriptionGateTest` implemented — see `docs/FIREBASE_PAID_SYNC_ARCHITECTURE.md`; awaiting live Firebase project files `google-services.json` / `GoogleService-Info.plist` & Play Console / App Store Connect subscription IDs)*
-  - Verify Firebase Auth + Cloud Firestore rules deployment (`firebase deploy --only firestore:rules,firestore:indexes`), Google Play Billing / StoreKit 2 (or RevenueCat) receipt validation Cloud Function setting `sync_active: true`, and Sentry DSNs.
+- [x] **PL.6 — Firebase Paid Cloud Sync & App Store Billing Integration** *(Configured Firebase project `hisword-144` in `firebase/.firebaserc`, `firebase/firebase.json`, `firebase/firestore.rules`, `firebase/firestore.indexes.json`, TypeScript Cloud Functions `verifySubscriptionReceipt` & `revenueCatWebhook`, pure-KMP `FirebaseAuthClient`, real Android Google Play `BillingClient` 7.1.1 in `BillingPlatformBridge.android.kt`, real iOS StoreKit 2 `StoreKit2Bridge.swift`, conditional `com.google.gms.google-services` Gradle wiring, and gitignored `credentials.md` + `google-services.json` + `GoogleService-Info.plist`)*
+  - Remaining manual console actions: run `firebase deploy` from `firebase/`, enable Google/Apple Sign-In in Firebase Console, and create `hisword_sync_monthly` / `hisword_sync_yearly` subscriptions in Play Console & App Store Connect.
 - [x] **PL.7 — Package Namespace Cleanup** *(Refactored all 145 mobile Kotlin, SQLDelight, Gradle, ProGuard, and manifest files from `org.androidbible.*` → `com.adventdigital.hisword.*`, verified green with `:composeApp:testDebugUnitTest` & `:composeApp:assembleDebug`)*
 
 ---
@@ -282,9 +282,10 @@ These are the highest-leverage fixes because several already-built features cann
 - [x] **DECISION 2 (`SW.5` — Starter SWORD Modules):** Implemented Hybrid (lean store APK with one-tap Onboarding Starter Pack downloader + optional offline `assets/sword/` drop-in). See `docs/STARTER_MODULES.md`.
 - [x] **DECISION 3 (`PL.5` — Desktop Target):** Recommended **NativePHP** wrapping `hisword/backend/` (zero UI duplication, 100% offline SWORD + SQLite FTS5, Firebase JS sync). See `docs/DESKTOP_STRATEGY.md`.
 - [x] **DECISION 4 (`PL.7` — Kotlin Package Namespace):** Refactored completely to `com.adventdigital.hisword.*` across all 145 mobile files.
-- [ ] **DECISION 5 (`PL.6` / `EX.7` / `EX.8` — Firebase & App Store Production Credentials):**
-  - Pivoted cloud sync from Laravel Forge/Reverb to **Firebase (Auth + Firestore)** gated strictly behind **App Store / Google Play Paid Subscriptions** (offline reading & annotations stay 100% free forever — see `docs/FIREBASE_PAID_SYNC_ARCHITECTURE.md`).
-  - Remaining external items requiring your account credentials (never commit secrets):
-    1. Create Firebase project, add `google-services.json` (`mobile/composeApp/`) & `GoogleService-Info.plist` (`mobile/iosApp/iosApp/`), and run `firebase deploy --only firestore:rules,firestore:indexes`.
-    2. Create subscription products `hisword_sync_monthly` & `hisword_sync_yearly` in Google Play Console & App Store Connect (and confirm whether you want direct Play Billing/StoreKit 2 Cloud Functions or RevenueCat).
-    3. Provide optional Sentry DSNs (`EX.8`) and confirm if you want NativePHP scaffolded next + Android Glance / iOS WidgetKit home widgets (`EX.7`).
+- [ ] **DECISION 5 (`PL.6` / `EX.7` / `EX.8` — Store Console & Firebase Deployment Steps):**
+  - Firebase project **`hisword-144`** (`google-services.json`, `GoogleService-Info.plist`, and `credentials.md` — all gitignored) is now wired into Android (`com.google.gms.google-services` + Google Play `BillingClient 7.1.1`), iOS (`StoreKit2Bridge.swift` + `GoogleService-Info.plist` loader), and Firebase Cloud Functions (`firebase/functions/src/index.ts`).
+  - Remaining external console actions (when ready to publish):
+    1. Run `cd firebase && firebase login && firebase deploy --only firestore:rules,firestore:indexes,functions` (after setting `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` secret).
+    2. Enable **Email/Password**, **Google**, and **Apple** sign-in providers in Firebase Auth Console (and add Android SHA-1 to populate Web OAuth Client ID in `google-services.json`).
+    3. Create `hisword_sync_monthly` & `hisword_sync_yearly` subscriptions in Google Play Console & App Store Connect.
+    4. Optional later: NativePHP desktop wrapper (`PL.5`), Sentry DSNs (`EX.8`), Glance/WidgetKit home widgets (`EX.7`).

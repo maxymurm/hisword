@@ -41,3 +41,14 @@ Thumbs.db
 !mobile/**/resources/
 storage/app/private/sword-modules/
 storage/app/sword-search/
+
+# Credentials & Firebase secrets (never commit)
+credentials.md
+**/credentials.md
+**/google-services.json
+**/GoogleService-Info.plist
+firebase/functions/node_modules/
+firebase/functions/lib/
+firebase/.firebase/
+firebase/functions/.env*
+HisWord.code-workspace

@@ -5,6 +5,18 @@ import ComposeApp
 struct iOSApp: App {
 
     init() {
+        // Hydrate Firebase project config from bundled GoogleService-Info.plist (gitignored)
+        if let plistPath = Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist"),
+           let dict = NSDictionary(contentsOfFile: plistPath) {
+            if let projectId = dict["PROJECT_ID"] as? String {
+                ApiConfig.shared.FIREBASE_PROJECT_ID = projectId
+            }
+            if let apiKey = dict["API_KEY"] as? String {
+                ApiConfig.shared.FIREBASE_API_KEY = apiKey
+            }
+        }
+
+        StoreKit2BridgeHolder.shared.delegate = StoreKit2Bridge()
         KoinHelperKt.doInitKoinIos()
     }
 

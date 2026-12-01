@@ -32,10 +32,11 @@
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 
-# AndroidX Credentials & Google Sign-In
+# AndroidX Credentials & Google Sign-In & Play Billing
 -keep class androidx.credentials.** { *; }
 -keep class com.google.android.libraries.identity.googleid.** { *; }
 -dontwarn com.google.android.libraries.identity.googleid.**
+-keep class com.android.billingclient.api.** { *; }
 
 # Voyager Navigation Screens (Parcelable / Serializable)
 -keep class com.adventdigital.hisword.ui.screens.** { *; }
