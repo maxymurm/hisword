@@ -7,6 +7,7 @@ import com.adventdigital.hisword.data.andbible.SpeakBookmarkItem
 import com.adventdigital.hisword.data.andbible.StudyPadEntryItem
 import com.adventdigital.hisword.data.andbible.UserDocumentItem
 import com.adventdigital.hisword.data.andbible.WorkspaceEntity
+import com.adventdigital.hisword.data.ezra.EzraStateSnapshot
 import com.adventdigital.hisword.data.repository.BookmarkFolderRepository
 import com.adventdigital.hisword.data.repository.HistoryRepository
 import com.russhwolf.settings.Settings
@@ -63,6 +64,8 @@ data class HisWordBackupBundle(
     val studyPadEntries: List<StudyPadEntryItem> = emptyList(),
     val speakBookmarks: List<SpeakBookmarkItem> = emptyList(),
     val userDocuments: List<UserDocumentItem> = emptyList(),
+    // v4 Ezra Parity Data Section (EZ.9: verseTags, tagGroups, tagNotes, noteFiles, bookNotes)
+    val ezraSnapshot: EzraStateSnapshot? = null,
 )
 
 data class BackupPreview(

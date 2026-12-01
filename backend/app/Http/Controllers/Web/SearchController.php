@@ -57,7 +57,11 @@ class SearchController extends Controller
                 $request->query('scope', 'all'),
                 $request->query('book'),
                 (int) $request->query('page', 1),
-                25
+                25,
+                $request->query('search_type', 'multi_word'),
+                $request->boolean('case_sensitive'),
+                $request->boolean('word_boundaries'),
+                $request->boolean('extended_verse_boundaries'),
             );
         }
 
@@ -81,6 +85,10 @@ class SearchController extends Controller
             'scope' => ['sometimes', 'string', 'in:all,ot,nt,book'],
             'book' => ['sometimes', 'nullable', 'string', 'max:20'],
             'page' => ['sometimes', 'integer', 'min:1'],
+            'search_type' => ['sometimes', 'string', 'in:phrase,multi_word,strongs'],
+            'case_sensitive' => ['sometimes', 'boolean'],
+            'word_boundaries' => ['sometimes', 'boolean'],
+            'extended_verse_boundaries' => ['sometimes', 'boolean'],
         ]);
 
         $results = $this->performSearch(
@@ -89,7 +97,11 @@ class SearchController extends Controller
             $validated['scope'] ?? 'all',
             $validated['book'] ?? null,
             $validated['page'] ?? 1,
-            25
+            25,
+            $validated['search_type'] ?? 'multi_word',
+            (bool) ($validated['case_sensitive'] ?? false),
+            (bool) ($validated['word_boundaries'] ?? false),
+            (bool) ($validated['extended_verse_boundaries'] ?? false),
         );
 
         return response()->json($results);
@@ -104,27 +116,31 @@ class SearchController extends Controller
         string $scope,
         ?string $book,
         int $page,
-        int $perPage
+        int $perPage,
+        string $searchType = 'multi_word',
+        bool $caseSensitive = false,
+        bool $wholeWord = false,
+        bool $extendedVerseBoundaries = false,
     ): array {
         // Strong's number query support (e.g. H1254, G26, H0430)
         $trimmed = trim($q);
-        if (preg_match('/^[HG]\d{1,5}$/i', $trimmed)) {
+        if ($searchType === 'strongs' || preg_match('/^[HG]\d{1,5}$/i', $trimmed)) {
             $strongsHits = $this->performStrongsSearch(strtoupper($trimmed), $module, $scope, $book, $page, $perPage);
-            if ($strongsHits['meta']['total'] > 0) {
+            if ($strongsHits['meta']['total'] > 0 || $searchType === 'strongs') {
                 return $strongsHits;
             }
         }
 
         // Try SWORD FTS5 search first (supports Bible and Commentary modules)
-        if ($module) {
+        if ($module && !$extendedVerseBoundaries) {
             $moduleModel = Module::where('key', $module)->where('is_installed', true)->first();
             if ($moduleModel && $this->searcher->hasIndex($moduleModel)) {
-                return $this->performFtsSearch($moduleModel, $q, $scope, $book, $page, $perPage);
+                return $this->performFtsSearch($moduleModel, $q, $scope, $book, $page, $perPage, $searchType, $caseSensitive, $wholeWord);
             }
         }
 
-        // DB fallback
-        return $this->performDbSearch($q, $module, $scope, $book, $page, $perPage);
+        // DB fallback (also supports extended verse boundaries across adjacent verses)
+        return $this->performDbSearch($q, $module, $scope, $book, $page, $perPage, $searchType, $caseSensitive, $wholeWord, $extendedVerseBoundaries);
     }
 
     /**
@@ -161,7 +177,14 @@ class SearchController extends Controller
                 ->orWhere('strongs_data', $likeOp, "%{$unpadded}%");
         });
 
-        $total = (clone $query)->count();
+        $bookStats = (clone $query)
+            ->selectRaw('book_osis_id, COUNT(*) as cnt')
+            ->groupBy('book_osis_id')
+            ->pluck('cnt', 'book_osis_id')
+            ->map(fn ($c) => (int) $c)
+            ->toArray();
+
+        $total = array_sum($bookStats);
         $lastPage = max(1, (int) ceil($total / $perPage));
         $verses = $query->orderBy('book_osis_id')->orderBy('chapter_number')->orderBy('verse_number')
             ->skip(($page - 1) * $perPage)->take($perPage)->get();
@@ -182,6 +205,7 @@ class SearchController extends Controller
 
         return [
             'hits' => $hits,
+            'book_stats' => $bookStats,
             'meta' => [
                 'query' => $strongsNum,
                 'current_page' => $page,
@@ -193,7 +217,7 @@ class SearchController extends Controller
     }
 
     /**
-     * Search using SWORD FTS5 index.
+     * Search using SWORD FTS5 index with exact pre-pagination scope/book filtering.
      */
     private function performFtsSearch(
         Module $moduleModel,
@@ -202,15 +226,29 @@ class SearchController extends Controller
         ?string $book,
         int $page,
         int $perPage,
+        string $searchType = 'multi_word',
+        bool $caseSensitive = false,
+        bool $wholeWord = false,
     ): array {
-        $result = $this->searcher->search($moduleModel, $q, $perPage, ($page - 1) * $perPage);
+        $booksFilter = match ($scope) {
+            'ot' => config('bible.ot_books', []),
+            'nt' => config('bible.nt_books', []),
+            'book' => $book ? [$book] : null,
+            default => null,
+        };
 
-        // Apply scope/book filters post-query (FTS5 searches all verses)
-        $otBooks = config('bible.ot_books', []);
+        $result = $this->searcher->search(
+            $moduleModel,
+            $q,
+            $perPage,
+            ($page - 1) * $perPage,
+            $booksFilter,
+            $searchType,
+            $caseSensitive,
+            $wholeWord,
+        );
+
         $hits = collect($result['hits'])
-            ->when($scope === 'ot', fn ($c) => $c->filter(fn ($h) => in_array($h['book_osis_id'], $otBooks)))
-            ->when($scope === 'nt', fn ($c) => $c->filter(fn ($h) => !in_array($h['book_osis_id'], $otBooks)))
-            ->when($scope === 'book' && $book, fn ($c) => $c->filter(fn ($h) => $h['book_osis_id'] === $book))
             ->map(fn ($h) => array_merge($h, [
                 'module_key'  => $moduleModel->key,
                 'module_name' => $moduleModel->name,
@@ -223,6 +261,7 @@ class SearchController extends Controller
 
         return [
             'hits' => $hits,
+            'book_stats' => $result['book_stats'] ?? [],
             'meta' => [
                 'query'        => $q,
                 'current_page' => $page,
@@ -234,7 +273,8 @@ class SearchController extends Controller
     }
 
     /**
-     * Search using database LIKE query (original implementation).
+     * Search using database LIKE query with Ezra search_type, case_sensitive, word_boundaries,
+     * extended_verse_boundaries, and canonical book_stats.
      */
     private function performDbSearch(
         string $q,
@@ -243,10 +283,13 @@ class SearchController extends Controller
         ?string $book,
         int $page,
         int $perPage,
+        string $searchType = 'multi_word',
+        bool $caseSensitive = false,
+        bool $wholeWord = false,
+        bool $extendedVerseBoundaries = false,
     ): array {
         $query = Verse::query()->with('module:id,key,name');
 
-        // Module filter – resolve to module_id directly (avoids correlated subquery)
         if ($module) {
             $moduleModel = Module::where('key', $module)->first();
             if ($moduleModel) {
@@ -254,7 +297,6 @@ class SearchController extends Controller
             }
         }
 
-        // Scope filter
         match ($scope) {
             'ot' => $query->whereIn('book_osis_id', config('bible.ot_books', [])),
             'nt' => $query->whereIn('book_osis_id', config('bible.nt_books', [])),
@@ -262,23 +304,83 @@ class SearchController extends Controller
             default => null,
         };
 
-        // Text search
         $likeOp = config('database.default') === 'pgsql' ? 'ILIKE' : 'LIKE';
-        $query->where('text_raw', $likeOp, '%' . $q . '%');
+        $terms = $searchType === 'phrase'
+            ? [trim($q, "\"' ")]
+            : array_values(array_filter(preg_split('/\s+/', trim($q)) ?: []));
 
-        // Use a single query with SQL_CALC_FOUND_ROWS equivalent
-        $total = (clone $query)->count();
-        $lastPage = max(1, (int) ceil($total / $perPage));
-
-        $verses = $query
-            ->orderBy('book_osis_id')
-            ->orderBy('chapter_number')
-            ->orderBy('verse_number')
-            ->skip(($page - 1) * $perPage)
-            ->take($perPage)
-            ->get();
+        if (!$extendedVerseBoundaries) {
+            foreach ($terms as $term) {
+                $query->where('text_raw', $likeOp, '%' . $term . '%');
+            }
+        } else {
+            // For extended boundaries, match verses containing at least the first term, then verify combined v + v+1
+            $firstTerm = $terms[0] ?? $q;
+            $query->where('text_raw', $likeOp, '%' . $firstTerm . '%');
+        }
 
         $bookNames = config('bible.osis_to_name', []);
+
+        if ($caseSensitive || $wholeWord || $extendedVerseBoundaries) {
+            $candidates = $query
+                ->orderBy('book_osis_id')
+                ->orderBy('chapter_number')
+                ->orderBy('verse_number')
+                ->get();
+
+            $flags = $caseSensitive ? 'u' : 'iu';
+            $filtered = collect();
+            $bookStats = [];
+
+            foreach ($candidates as $v) {
+                $haystack = (string) $v->text_raw;
+                if ($extendedVerseBoundaries) {
+                    $nextVerse = Verse::where('module_id', $v->module_id)
+                        ->where('book_osis_id', $v->book_osis_id)
+                        ->where('chapter_number', $v->chapter_number)
+                        ->where('verse_number', $v->verse_number + 1)
+                        ->value('text_raw');
+                    if ($nextVerse) {
+                        $haystack .= ' ' . $nextVerse;
+                    }
+                }
+                $ok = true;
+                foreach ($terms as $term) {
+                    $esc = preg_quote($term, '/');
+                    $pat = $wholeWord ? "/\\b{$esc}\\b/{$flags}" : "/{$esc}/{$flags}";
+                    if (!preg_match($pat, $haystack)) {
+                        $ok = false;
+                        break;
+                    }
+                }
+                if ($ok) {
+                    $bookStats[$v->book_osis_id] = ($bookStats[$v->book_osis_id] ?? 0) + 1;
+                    $filtered->push($v);
+                }
+            }
+
+            $total = $filtered->count();
+            $lastPage = max(1, (int) ceil($total / $perPage));
+            $verses = $filtered->slice(($page - 1) * $perPage, $perPage)->values();
+        } else {
+            $bookStats = (clone $query)
+                ->selectRaw('book_osis_id, COUNT(*) as cnt')
+                ->groupBy('book_osis_id')
+                ->pluck('cnt', 'book_osis_id')
+                ->map(fn ($c) => (int) $c)
+                ->toArray();
+
+            $total = array_sum($bookStats);
+            $lastPage = max(1, (int) ceil($total / $perPage));
+
+            $verses = $query
+                ->orderBy('book_osis_id')
+                ->orderBy('chapter_number')
+                ->orderBy('verse_number')
+                ->skip(($page - 1) * $perPage)
+                ->take($perPage)
+                ->get();
+        }
 
         $hits = $verses->map(fn($v) => [
             'id' => $v->id,
@@ -295,6 +397,7 @@ class SearchController extends Controller
 
         return [
             'hits' => $hits,
+            'book_stats' => $bookStats,
             'meta' => [
                 'query' => $q,
                 'current_page' => $page,

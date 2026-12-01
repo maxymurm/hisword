@@ -107,6 +107,15 @@ export default function Settings({ user, appVersion, phpVersion, laravelVersion 
 
     const saveSetting = (key: string, value: string) => {
         localStorage.setItem(key, value);
+        if (user) {
+            const token = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content || '';
+            fetch('/api/v1/settings', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': token },
+                credentials: 'same-origin',
+                body: JSON.stringify({ key, value }),
+            }).catch(() => {});
+        }
     };
 
     const clearCache = async () => {
@@ -307,21 +316,82 @@ export default function Settings({ user, appVersion, phpVersion, laravelVersion 
                     </SettingsRow>
 
                     <SettingsRow label="Language">
+                        <div className="flex items-center gap-2">
+                            <select
+                                value={language}
+                                onChange={e => handleLanguageChange(e.target.value)}
+                                className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-1.5 text-sm"
+                            >
+                                <option value="en">English</option>
+                                <option value="ar">العربية (Arabic)</option>
+                                <option value="cs">Čeština (Czech)</option>
+                                <option value="de">Deutsch</option>
+                                <option value="es">Español</option>
+                                <option value="fr">Français</option>
+                                <option value="it">Italiano</option>
+                                <option value="ja">日本語</option>
+                                <option value="ko">한국어</option>
+                                <option value="nl">Nederlands</option>
+                                <option value="pt">Português</option>
+                                <option value="pt-BR">Português (Brasil)</option>
+                                <option value="ro">Română (Romanian)</option>
+                                <option value="ru">Русский</option>
+                                <option value="sk">Slovenčina (Slovak)</option>
+                                <option value="sl">Slovenščina (Slovenian)</option>
+                                <option value="sv">Svenska</option>
+                                <option value="th">ไทย (Thai)</option>
+                                <option value="uk">Українська</option>
+                                <option value="zh-Hans">中文 (简体)</option>
+                                <option value="zh-Hant">中文 (繁體)</option>
+                            </select>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const nav = navigator.language || 'en';
+                                    const supported = ['en','ar','cs','de','es','fr','it','ja','ko','nl','pt','pt-BR','ro','ru','sk','sl','sv','th','uk','zh-Hans','zh-Hant'];
+                                    const match = supported.find(l => l.toLowerCase() === nav.toLowerCase())
+                                        ?? supported.find(l => l.toLowerCase() === nav.split('-')[0].toLowerCase())
+                                        ?? 'en';
+                                    handleLanguageChange(match);
+                                    setStatusMessage(`Detected system locale: ${match}`);
+                                }}
+                                className="rounded-lg border border-gray-300 dark:border-gray-700 px-2.5 py-1.5 text-xs font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"
+                            >
+                                Auto-Detect
+                            </button>
+                        </div>
+                    </SettingsRow>
+                    <SettingsRow label="Copy Reference Before Text" description="Place 'John 3:16' above copied verse text">
+                        <Toggle
+                            checked={localStorage.getItem('ezra_copy_ref_before') === 'true'}
+                            onChange={v => {
+                                saveSetting('ezra_copy_ref_before', String(v));
+                                setStatusMessage(v ? 'Reference placed before copied text.' : 'Reference placed after copied text.');
+                            }}
+                        />
+                    </SettingsRow>
+                    <SettingsRow label="Limit Text Width (60ch)" description="Optimal column width for long study sessions">
+                        <Toggle
+                            checked={localStorage.getItem('ezra_limit_width') !== 'false'}
+                            onChange={v => {
+                                saveSetting('ezra_limit_width', String(v));
+                                setStatusMessage(v ? 'Reading column width limited to 60ch.' : 'Wide reading column enabled.');
+                            }}
+                        />
+                    </SettingsRow>
+                    <SettingsRow label="User Content Font (Tags & Notes)" description="Separate typeface for notes and tag badges">
                         <select
-                            value={language}
-                            onChange={e => handleLanguageChange(e.target.value)}
+                            defaultValue={localStorage.getItem('ezra_user_font') || 'same'}
+                            onChange={e => {
+                                saveSetting('ezra_user_font', e.target.value);
+                                setStatusMessage(`User content font set to ${e.target.value}.`);
+                            }}
                             className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-1.5 text-sm"
                         >
-                            <option value="en">English</option>
-                            <option value="es">Español</option>
-                            <option value="fr">Français</option>
-                            <option value="de">Deutsch</option>
-                            <option value="pt">Português</option>
-                            <option value="ar">العربية</option>
-                            <option value="zh">中文</option>
-                            <option value="ko">한국어</option>
-                            <option value="ja">日本語</option>
-                            <option value="ru">Русский</option>
+                            <option value="same">Same as Bible content</option>
+                            <option value="sans-serif">Sans-serif</option>
+                            <option value="serif">Serif</option>
+                            <option value="monospace">Monospace</option>
                         </select>
                     </SettingsRow>
                 </SettingsSection>

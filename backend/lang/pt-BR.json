@@ -1,0 +1,7 @@
+{
+    "app": { "name": "HisWord", "tagline": "Seu companheiro bíblico" },
+    "nav": { "read": "Ler", "search": "Pesquisar", "bookmarks": "Favoritos", "notes": "Anotações", "plans": "Planos", "settings": "Configurações", "home": "Início" },
+    "reader": { "chapter": "Capítulo", "verse": "Versículo", "previous": "Anterior", "next": "Próximo", "select_module": "Selecionar tradução", "select_book": "Selecionar livro", "select_chapter": "Selecionar capítulo", "old_testament": "Antigo Testamento", "new_testament": "Novo Testamento", "commentary": "Comentário", "dictionary": "Dicionário", "strongs": "Números de Strong", "footnotes": "Notas de rodapé", "cross_references": "Referências cruzadas" },
+    "search": { "title": "Pesquisa", "placeholder": "Pesquisar na Bíblia...", "results": "Resultados", "no_results": "Nenhum resultado encontrado" },
+    "settings": { "title": "Configurações", "theme": "Tema", "language": "Idioma", "font_size": "Tamanho da fonte" }
+}

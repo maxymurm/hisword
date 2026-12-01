@@ -135,7 +135,26 @@ class WordStudyScreen(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            // Strong's number header
+                            // Breadcrumb History Chips (Ezra parity)
+                            if (state.breadcrumbHistory.isNotEmpty()) {
+                                item {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text("History:", style = MaterialTheme.typography.labelSmall)
+                                        state.breadcrumbHistory.takeLast(5).forEach { prev ->
+                                            AssistChip(
+                                                onClick = { screenModel.lookup(prev, recordBreadcrumb = false) },
+                                                label = { Text(prev, style = MaterialTheme.typography.labelSmall) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Strong's number + Lemma + Transliteration + Pronunciation header
                             item {
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
@@ -143,35 +162,80 @@ class WordStudyScreen(
                                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                                     ),
                                 ) {
-                                    Column(modifier = Modifier.padding(16.dp)) {
+                                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                buildString {
+                                                    append(state.query.uppercase())
+                                                    if (state.lemma.isNotBlank()) append(" · ${state.lemma}")
+                                                },
+                                                style = MaterialTheme.typography.headlineSmall,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                            val lang = if (state.query.uppercase().startsWith("H")) "Hebrew" else "Greek"
+                                            Text(
+                                                lang,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            )
+                                        }
+                                        if (state.transliteration.isNotBlank() || state.pronunciation.isNotBlank()) {
+                                            Text(
+                                                listOfNotNull(
+                                                    state.transliteration.takeIf { it.isNotBlank() },
+                                                    state.pronunciation.takeIf { it.isNotBlank() }?.let { "($it)" },
+                                                ).joinToString(" "),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // All Installed Lexicons (stacked cards — Ezra parity)
+                            items(state.allDefinitions, key = { it.moduleKey }) { lex ->
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(
-                                            state.query.uppercase(),
-                                            style = MaterialTheme.typography.headlineSmall,
+                                            lex.moduleKey,
+                                            style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
                                         )
-                                        val lang = if (state.query.uppercase().startsWith("H"))
-                                            "Hebrew" else "Greek"
                                         Text(
-                                            lang,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            lex.text,
+                                            style = MaterialTheme.typography.bodyMedium,
                                         )
                                     }
                                 }
                             }
 
-                            // Definition
-                            item {
-                                Text(
-                                    "Definition",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    state.definition!!,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                )
+                            // Related Strong's Chips (Ezra parity)
+                            if (state.relatedStrongs.isNotEmpty()) {
+                                item {
+                                    Text(
+                                        "Related Strong's",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        state.relatedStrongs.take(6).forEach { rel ->
+                                            SuggestionChip(
+                                                onClick = { screenModel.lookup(rel) },
+                                                label = { Text(rel) },
+                                            )
+                                        }
+                                    }
+                                }
                             }
 
                             // Book distribution chart + occurrences
@@ -310,9 +374,20 @@ data class StrongsOccurrenceItem(
     val ari: Int,
 )
 
+data class LexiconEntryCard(
+    val moduleKey: String,
+    val text: String,
+)
+
 data class WordStudyState(
     val query: String = "",
     val definition: String? = null,
+    val allDefinitions: List<LexiconEntryCard> = emptyList(),
+    val lemma: String = "",
+    val transliteration: String = "",
+    val pronunciation: String = "",
+    val relatedStrongs: List<String> = emptyList(),
+    val breadcrumbHistory: List<String> = emptyList(),
     val occurrences: List<StrongsOccurrenceItem> = emptyList(),
     val availableDictModules: List<String> = emptyList(),
     val isLoading: Boolean = false,
@@ -336,7 +411,7 @@ class WordStudyScreenModel : ScreenModel, KoinComponent {
         _state.value = _state.value.copy(query = query.trim())
     }
 
-    fun lookup(strongsNumber: String) {
+    fun lookup(strongsNumber: String, recordBreadcrumb: Boolean = true) {
         val num = strongsNumber.trim().uppercase()
         if (num.isBlank()) return
         if (!num.matches(Regex("^[HG]\\d+$"))) {
@@ -346,34 +421,49 @@ class WordStudyScreenModel : ScreenModel, KoinComponent {
             return
         }
 
+        val prev = _state.value.query
+        val nextHistory = if (recordBreadcrumb && prev.isNotBlank() && prev != num) {
+            (_state.value.breadcrumbHistory + prev).takeLast(10)
+        } else {
+            _state.value.breadcrumbHistory
+        }
+
         _state.value = _state.value.copy(
             query = num,
+            breadcrumbHistory = nextHistory,
             isLoading = true,
             error = null,
             definition = null,
+            allDefinitions = emptyList(),
+            lemma = "",
+            transliteration = "",
+            pronunciation = "",
+            relatedStrongs = emptyList(),
             occurrences = emptyList(),
         )
 
         screenModelScope.launch {
             withContext(Dispatchers.IO) {
-                // Look up definition in available dictionary modules
-                var definition: String? = null
+                // Aggregate entries across ALL installed Strong's lexicons (Ezra parity!)
+                val entries = mutableListOf<LexiconEntryCard>()
+                val numOnly = num.removePrefix("H").removePrefix("G")
+                val numPadded = numOnly.padStart(5, '0')
                 for (moduleKey in _state.value.availableDictModules) {
-                    val result = swordManager.lookupDictionary(moduleKey, num)
-                    if (result.isNotBlank()) {
-                        definition = swordManager.filterMarkup(moduleKey, result)
-                        break
+                    val candidates = listOf(num, numPadded, numOnly, num.first() + numPadded)
+                    var found: String? = null
+                    for (cand in candidates) {
+                        val res = swordManager.lookupDictionary(moduleKey, cand)
+                        if (res.isNotBlank()) {
+                            found = swordManager.filterMarkup(moduleKey, res)
+                            break
+                        }
                     }
-                    // Try without prefix
-                    val numOnly = num.removePrefix("H").removePrefix("G")
-                    val alt = swordManager.lookupDictionary(moduleKey, numOnly)
-                    if (alt.isNotBlank()) {
-                        definition = swordManager.filterMarkup(moduleKey, alt)
-                        break
+                    if (!found.isNullOrBlank()) {
+                        entries.add(LexiconEntryCard(moduleKey, found))
                     }
                 }
 
-                if (definition == null) {
+                if (entries.isEmpty()) {
                     _state.value = _state.value.copy(
                         isLoading = false,
                         error = "No definition found for $num. " +
@@ -382,13 +472,36 @@ class WordStudyScreenModel : ScreenModel, KoinComponent {
                     return@withContext
                 }
 
-                _state.value = _state.value.copy(definition = definition, searchProgress = "definitions")
+                val primaryDef = entries.first().text
+                val isHebrew = num.startsWith("H")
+                val scriptRegex = if (isHebrew) Regex("[\\u0590-\\u05FF]+") else Regex("[\\u0370-\\u03FF\\u1F00-\\u1FFF]+")
+                val lemma = scriptRegex.find(primaryDef)?.value.orEmpty()
+                val pron = Regex("\\(([^()]{2,40})\\)").find(primaryDef)?.groupValues?.getOrNull(1).orEmpty()
+                val translit = if (lemma.isNotEmpty()) {
+                    val after = primaryDef.substringAfter(lemma, "")
+                    Regex("^\\s*[,;:]?\\s*([A-Za-z\\u00C0-\\u024F'\\-]{2,35})").find(after)?.groupValues?.getOrNull(1).orEmpty()
+                } else ""
+                val related = entries.flatMap { e ->
+                    Regex("\\b([HG]0?\\d{1,5})\\b", RegexOption.IGNORE_CASE).findAll(e.text).map { m ->
+                        val raw = m.groupValues[1].uppercase()
+                        raw.first() + (raw.substring(1).trimStart('0').ifEmpty { "0" })
+                    }.toList()
+                }.distinct().filter { it != num }.take(12)
+
+                _state.value = _state.value.copy(
+                    definition = primaryDef,
+                    allDefinitions = entries,
+                    lemma = lemma,
+                    transliteration = translit,
+                    pronunciation = pron,
+                    relatedStrongs = related,
+                    searchProgress = "occurrences",
+                )
 
                 // Search for occurrences in Bible text modules
                 val bibleModules = swordManager.getBibleModules()
                 val firstBibleKey = bibleModules.keys.firstOrNull()
                 if (firstBibleKey != null) {
-                    _state.value = _state.value.copy(searchProgress = "occurrences")
                     val occurrences = swordManager.searchStrongsOccurrences(firstBibleKey, num)
                     val items = occurrences.map { occ ->
                         val bookDef = swordManager.getBooks().firstOrNull { it.osisId == occ.bookOsisId }

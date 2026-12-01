@@ -1,0 +1,7 @@
+{
+    "app": { "name": "HisWord", "tagline": "Tvoj svetopisemski spremljevalec" },
+    "nav": { "read": "Beri", "search": "Išči", "bookmarks": "Zaznamki", "notes": "Opombe", "plans": "Načrti", "settings": "Nastavitve", "home": "Domov" },
+    "reader": { "chapter": "Poglavje", "verse": "Vrstica", "previous": "Prejšnje", "next": "Naslednje", "select_module": "Izberi prevod", "select_book": "Izberi knjigo", "select_chapter": "Izberi poglavje", "old_testament": "Stara zaveza", "new_testament": "Nova zaveza", "commentary": "Komentar", "dictionary": "Slovar", "strongs": "Strongove številke", "footnotes": "Opombe pod črto", "cross_references": "Navzkrižni sklici" },
+    "search": { "title": "Iskanje", "placeholder": "Išči po Svetem pismu...", "results": "Rezultati", "no_results": "Ni najdenih rezultatov" },
+    "settings": { "title": "Nastavitve", "theme": "Tema", "language": "Jezik", "font_size": "Velikost pisave" }
+}

@@ -213,6 +213,7 @@ class ModuleController extends Controller
 
     /**
      * Save or update a CipherKey for an encrypted SWORD module.
+     * Persists both top-level `cipher_key` column (read by ModuleInstaller) and `meta.cipher_key`.
      */
     public function setCipherKey(Request $request, string $moduleKey): JsonResponse
     {
@@ -223,12 +224,76 @@ class ModuleController extends Controller
         $module = Module::where('key', $moduleKey)->firstOrFail();
         $meta = is_array($module->meta) ? $module->meta : [];
         $meta['cipher_key'] = $validated['cipher_key'];
-        $module->update(['meta' => $meta]);
+        $module->update([
+            'cipher_key' => $validated['cipher_key'],
+            'meta' => $meta,
+        ]);
 
         return response()->json([
             'success' => true,
             'message' => "Cipher key saved for {$moduleKey}.",
         ]);
+    }
+
+    /**
+     * Check installed SWORD modules for available remote upgrades (with History_X.Y changelog).
+     */
+    public function upgrades(): JsonResponse
+    {
+        $upgrades = $this->browser->checkUpgrades();
+
+        return response()->json([
+            'upgrades' => $upgrades,
+            'count' => count($upgrades),
+        ]);
+    }
+
+    /**
+     * Bulk update outdated SWORD modules.
+     */
+    public function bulkUpdate(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'modules' => ['required', 'array', 'min:1'],
+            'modules.*' => ['string', 'max:50'],
+        ]);
+
+        $results = [];
+        foreach ($validated['modules'] as $key) {
+            try {
+                $this->installer->install($key, true);
+                $results[$key] = ['status' => 'updated'];
+            } catch (\Throwable $e) {
+                $results[$key] = ['status' => 'error', 'message' => $e->getMessage()];
+            }
+        }
+
+        return response()->json(['success' => true, 'results' => $results]);
+    }
+
+    /**
+     * Upload & install a local SWORD module .zip archive (Ezra Dropbox/ZIP parity).
+     */
+    public function uploadZip(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'archive' => ['required', 'file', 'mimes:zip', 'max:102400'],
+        ]);
+
+        $path = $request->file('archive')->getRealPath();
+        if (!$path || !file_exists($path)) {
+            return response()->json(['error' => 'Uploaded archive could not be read.'], 422);
+        }
+
+        try {
+            $installed = $this->installer->installFromZip($path);
+            return response()->json([
+                'success' => true,
+                'module' => $installed,
+            ], 201);
+        } catch (\Throwable $e) {
+            return response()->json(['error' => $e->getMessage()], 422);
+        }
     }
 
     /**

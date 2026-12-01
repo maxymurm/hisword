@@ -1,0 +1,7 @@
+{
+    "app": { "name": "HisWord", "tagline": "Tvoj biblický spoločník" },
+    "nav": { "read": "Čítať", "search": "Hľadať", "bookmarks": "Záložky", "notes": "Poznámky", "plans": "Plány", "settings": "Nastavenia", "home": "Domov" },
+    "reader": { "chapter": "Kapitola", "verse": "Verš", "previous": "Predchádzajúca", "next": "Ďalšia", "select_module": "Vybrať preklad", "select_book": "Vybrať knihu", "select_chapter": "Vybrať kapitolu", "old_testament": "Starý zákon", "new_testament": "Nový zákon", "commentary": "Komentár", "dictionary": "Slovník", "strongs": "Strongove čísla", "footnotes": "Poznámky pod čiarou", "cross_references": "Krížové odkazy" },
+    "search": { "title": "Vyhľadávanie", "placeholder": "Hľadať v Biblii...", "results": "Výsledky", "no_results": "Nenašli sa žiadne výsledky" },
+    "settings": { "title": "Nastavenia", "theme": "Téma", "language": "Jazyk", "font_size": "Veľkosť písma" }
+}

@@ -22,6 +22,7 @@ class Note extends Model
         'content',
         'content_format',
         'is_public',
+        'note_file_id',
         'is_deleted',
         'vector_clock',
     ];

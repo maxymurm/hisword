@@ -20,6 +20,8 @@ class Tag extends Model
         'sort_order',
         'favourite',
         'custom_icon',
+        'note_file_id',
+        'last_used_at',
         'marker_style',
         'marker_style_whole_verse',
         'underline_style',
@@ -33,6 +35,7 @@ class Tag extends Model
     protected $casts = [
         'sort_order' => 'integer',
         'favourite' => 'boolean',
+        'last_used_at' => 'datetime',
         'marker_style' => 'boolean',
         'marker_style_whole_verse' => 'boolean',
         'underline_style' => 'boolean',
@@ -64,5 +67,26 @@ class Tag extends Model
     public function highlights()
     {
         return $this->morphedByMany(Highlight::class, 'taggable');
+    }
+
+    public function verseTags()
+    {
+        return $this->hasMany(VerseTag::class);
+    }
+
+    public function tagGroups()
+    {
+        return $this->belongsToMany(TagGroup::class, 'tag_group_members', 'tag_id', 'tag_group_id')
+            ->withTimestamps();
+    }
+
+    public function tagNote()
+    {
+        return $this->hasOne(TagNote::class);
+    }
+
+    public function noteFile(): BelongsTo
+    {
+        return $this->belongsTo(NoteFile::class, 'note_file_id');
     }
 }

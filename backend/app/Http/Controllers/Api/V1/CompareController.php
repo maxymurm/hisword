@@ -16,39 +16,53 @@ class CompareController extends BaseApiController
     ) {}
 
     /**
-     * GET /api/v1/compare/verse/{ari}?versions=KJV,ASV
+     * GET /api/v1/compare/verse/{ari}?versions=KJV,ASV&verse_end=18
+     * Supports single verse or multi-verse range across all installed (or requested) Bibles with RTL metadata.
      */
     public function verse(Request $request, int $ari): JsonResponse
     {
         $decoded = AriHelper::decode($ari);
+        $verseStart = max(1, $decoded['verse']);
+        $verseEnd = max($verseStart, (int) $request->query('verse_end', $verseStart));
         $modules = $this->resolveModules($request);
 
+        $rtlLanguages = ['ar', 'he', 'hbo', 'fa', 'ur', 'syr', 'yi'];
         $comparisons = [];
         foreach ($modules as $mod) {
-            $text = null;
+            $parts = [];
             if ($this->swordManager->hasDataFiles($mod)) {
-                try {
-                    $result = $this->swordManager->readVerse($mod, $decoded['osis'], $decoded['chapter'], max(1, $decoded['verse']));
-                    $text = $result['plain'] ?? strip_tags($result['html'] ?? '');
-                } catch (\Throwable) {
-                    $text = null;
+                for ($v = $verseStart; $v <= $verseEnd; $v++) {
+                    try {
+                        $result = $this->swordManager->readVerse($mod, $decoded['osis'], $decoded['chapter'], $v);
+                        $t = trim((string) ($result['plain'] ?? strip_tags($result['html'] ?? '')));
+                        if ($t !== '') {
+                            $parts[] = $verseEnd > $verseStart ? "{$v} {$t}" : $t;
+                        }
+                    } catch (\Throwable) {
+                        // skip missing verse
+                    }
                 }
             }
+            $lang = strtolower((string) ($mod->language ?? 'en'));
             $comparisons[] = [
                 'module_key' => $mod->key,
                 'module_name' => $mod->name,
                 'language' => $mod->language,
-                'text' => $text ?? '',
+                'direction' => in_array(explode('-', $lang)[0], $rtlLanguages, true) ? 'rtl' : 'ltr',
+                'text' => implode(' ', $parts),
             ];
         }
+
+        $refSuffix = $verseEnd > $verseStart ? "{$verseStart}-{$verseEnd}" : (string) $verseStart;
 
         return $this->success([
             'ari' => $ari,
             'book_osis_id' => $decoded['osis'],
             'book_name' => $decoded['name'],
             'chapter' => $decoded['chapter'],
-            'verse' => max(1, $decoded['verse']),
-            'reference' => "{$decoded['name']} {$decoded['chapter']}:" . max(1, $decoded['verse']),
+            'verse' => $verseStart,
+            'verse_end' => $verseEnd,
+            'reference' => "{$decoded['name']} {$decoded['chapter']}:{$refSuffix}",
             'versions' => $comparisons,
         ]);
     }
@@ -112,6 +126,6 @@ class CompareController extends BaseApiController
             $query->whereIn('key', $versionsParam);
         }
 
-        return $query->orderBy('sort_order')->orderBy('key')->limit(6)->get();
+        return $query->orderBy('sort_order')->orderBy('key')->get();
     }
 }

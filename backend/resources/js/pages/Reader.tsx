@@ -4,10 +4,15 @@ import AppLayout from '@/layouts/AppLayout';
 import AudioPlayer from '@/components/AudioPlayer';
 import CommentaryPanel from '@/components/CommentaryPanel';
 import DictionaryPopup from '@/components/DictionaryPopup';
+import EzraNavigationPane from '@/components/EzraNavigationPane';
+import EzraToolPanel, { type EzraToolTab } from '@/components/EzraToolPanel';
+import TabSearchBar from '@/components/TabSearchBar';
 import VerseActionPopover from '@/components/VerseActionPopover';
 import VerseImageModal from '@/components/VerseImageModal';
+import VerseListPopup, { type VerseListItem } from '@/components/VerseListPopup';
 import { useSwipe } from '@/hooks/useSwipe';
 import { parseMorphCode, type MorphParse } from '@/utils/morphology';
+import { copyFormattedVerses } from '@/utils/swordUrl';
 import type { PageProps } from '@/types';
 
 // ── Types ───────────────────────────────────────────────────────
@@ -248,6 +253,128 @@ export default function Reader() {
         }
         return false;
     });
+    // Ezra Study Studio state (Navigation Pane, 7-Tool Panel, In-Tab Find, Verse Tags & Book Intro)
+    const [showNavPane, setShowNavPane] = useState(() => typeof window !== 'undefined' && localStorage.getItem('ezra_show_nav') === 'true');
+    const [showSectionHeaders, setShowSectionHeaders] = useState(true);
+    const [bookIntro, setBookIntro] = useState<string | null>(null);
+    const [showBookIntro, setShowBookIntro] = useState(true);
+    const [showEzraTools, setShowEzraTools] = useState(() => typeof window !== 'undefined' && localStorage.getItem('ezra_show_tools') === 'true');
+    const [ezraToolTab, setEzraToolTab] = useState<EzraToolTab>('tags');
+    const [activeNoteFileId, setActiveNoteFileId] = useState<string | null>(null);
+    const [activeTagGroupId, setActiveTagGroupId] = useState<string | null>(null);
+    const [taggedChapters, setTaggedChapters] = useState<number[]>([]);
+    const [bookVerseTags, setBookVerseTags] = useState<Record<string, Array<{ id: string; name: string; color?: string }>>>({});
+    const [highFreqTagIds, setHighFreqTagIds] = useState<string[]>([]);
+    const [verseListPopup, setVerseListPopup] = useState<{ title: string; verses: VerseListItem[] } | null>(null);
+    const [showTabSearch, setShowTabSearch] = useState(false);
+    const [tabSearchQuery, setTabSearchQuery] = useState('');
+    const [tabSearchCase, setTabSearchCase] = useState(false);
+    const [tabSearchWhole, setTabSearchWhole] = useState(false);
+    const [tabSearchType, setTabSearchType] = useState<'phrase' | 'multi_word'>('phrase');
+    const [tabSearchIdx, setTabSearchIdx] = useState(0);
+
+    const refreshBookVerseTags = useCallback(() => {
+        if (!currentBook?.osis_id) return;
+        const gParam = activeTagGroupId ? `?tag_group_id=${encodeURIComponent(activeTagGroupId)}` : '';
+        fetch(`/api/v1/verse-tags/book/${encodeURIComponent(currentBook.osis_id)}${gParam}`, {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+        })
+            .then(r => (r.ok ? r.json() : null))
+            .then(j => {
+                if (!j?.data) return;
+                setTaggedChapters(j.data.tagged_chapters ?? []);
+                setBookVerseTags(j.data.by_verse ?? {});
+            })
+            .catch(() => {});
+    }, [currentBook?.osis_id, activeTagGroupId]);
+
+    useEffect(() => {
+        refreshBookVerseTags();
+    }, [refreshBookVerseTags]);
+
+    // Compute in-tab search matching verse numbers
+    const tabSearchMatches = (() => {
+        const q = tabSearchQuery.trim();
+        if (!showTabSearch || q.length < 2) return [] as number[];
+        const terms = tabSearchType === 'phrase' ? [q] : q.split(/\s+/).filter(Boolean);
+        const flags = tabSearchCase ? '' : 'i';
+        return verses
+            .filter(v => {
+                const plain = v.text.replace(/<[^>]+>/g, '');
+                return terms.every(t => {
+                    const esc = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                    const re = new RegExp(tabSearchWhole ? `\\b${esc}\\b` : esc, flags);
+                    return re.test(plain);
+                });
+            })
+            .map(v => v.number);
+    })();
+
+    useEffect(() => {
+        setTabSearchIdx(0);
+    }, [tabSearchQuery, tabSearchCase, tabSearchWhole, tabSearchType]);
+
+    useEffect(() => {
+        if (tabSearchMatches.length > 0) {
+            const targetV = tabSearchMatches[tabSearchIdx % tabSearchMatches.length];
+            const el = document.getElementById(`verse-${targetV}`);
+            el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    }, [tabSearchIdx, tabSearchMatches.length]);
+
+    // Ezra keyboard shortcuts: Ctrl+F (in-page find), F11 (fullscreen), Ctrl+=/-/0 (font size), Ctrl+C (formatted copy)
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            const tag = (e.target as HTMLElement)?.tagName;
+            const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+                e.preventDefault();
+                setShowTabSearch(true);
+            } else if (e.key === 'F11') {
+                e.preventDefault();
+                toggleFullscreen();
+            } else if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')) {
+                e.preventDefault();
+                setFontSize(s => Math.min(32, s + 2));
+            } else if ((e.ctrlKey || e.metaKey) && e.key === '-') {
+                e.preventDefault();
+                setFontSize(s => Math.max(12, s - 2));
+            } else if ((e.ctrlKey || e.metaKey) && e.key === '0') {
+                e.preventDefault();
+                setFontSize(18);
+            } else if (!inInput && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && selectedVerses.size > 0 && !window.getSelection()?.toString()) {
+                e.preventDefault();
+                const picked = verses
+                    .filter(v => selectedVerses.has(v.number))
+                    .map(v => ({ number: v.number, text: v.text.replace(/<[^>]+>/g, '').trim() }));
+                copyFormattedVerses({
+                    verses: picked,
+                    bookName: currentBook?.name ?? currentBook?.osis_id ?? '',
+                    chapter: chapterNumber,
+                    moduleKey,
+                    referenceBeforeText: localStorage.getItem('ezra_copy_ref_before') === 'true',
+                });
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [selectedVerses, verses, currentBook, chapterNumber, moduleKey]);
+
+    const openTagVerseListPopup = async (tagId: string, tagName: string) => {
+        try {
+            const res = await fetch(
+                `/api/v1/verse-lists/tags?tag_ids=${encodeURIComponent(tagId)}&module=${encodeURIComponent(moduleKey)}`,
+                { headers: { Accept: 'application/json' }, credentials: 'same-origin' },
+            );
+            if (res.ok) {
+                const j = await res.json();
+                setVerseListPopup({ title: `Tag: ${tagName}`, verses: j?.data?.verses ?? [] });
+            }
+        } catch {
+            // ignore
+        }
+    };
     const [dictLookup, setDictLookup] = useState<{ key: string; module: string; pos: { top: number; left: number } } | null>(null);
     const [notePopup, setNotePopup] = useState<{
         kind: 'footnote' | 'xref';
@@ -731,6 +858,54 @@ export default function Reader() {
                                 </button>
                             )}
 
+                            {/* Ezra Left Navigation & Outline toggle */}
+                            <button
+                                onClick={() => {
+                                    const next = !showNavPane;
+                                    setShowNavPane(next);
+                                    localStorage.setItem('ezra_show_nav', String(next));
+                                }}
+                                className={`hidden md:inline-flex rounded px-2 py-1 text-xs font-medium transition-colors ${showNavPane ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/20' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
+                                title="Toggle Chapter & Section Outline Pane"
+                            >
+                                ☰
+                            </button>
+
+                            {/* Ezra In-Tab Find Bar (Ctrl+F) */}
+                            <button
+                                onClick={() => setShowTabSearch(v => !v)}
+                                className={`rounded px-2 py-1 text-xs font-medium transition-colors ${showTabSearch ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/20' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
+                                title="Find in chapter (Ctrl+F)"
+                            >
+                                🔍
+                            </button>
+
+                            {/* Ezra 7-Tool Study Panel toggle */}
+                            <button
+                                onClick={() => {
+                                    const next = !showEzraTools;
+                                    setShowEzraTools(next);
+                                    localStorage.setItem('ezra_show_tools', String(next));
+                                }}
+                                className={`hidden lg:inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold transition-colors ${showEzraTools ? 'text-white bg-indigo-600' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
+                                title="Ezra Study Panel (Tags, Stats, Word Study, Dict, Multi-Commentary, Compare, Note Files)"
+                            >
+                                Study
+                            </button>
+
+                            {/* Print Chapter button */}
+                            {currentBook && (
+                                <a
+                                    href={`/print/${encodeURIComponent(moduleKey)}/${encodeURIComponent(currentBook.osis_id)}/${chapterNumber}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="hidden sm:inline-flex rounded px-2 py-1 text-xs text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"
+                                    title="Print Chapter"
+                                >
+                                    🖨️
+                                </a>
+                            )}
+
                             {/* Quick SWORD Display & Font Settings button */}
                             <button
                                 onClick={() => {
@@ -937,8 +1112,40 @@ export default function Reader() {
                     </div>
                 )}
 
-                {/* Content + Commentary split layout */}
+                {/* Ezra In-Tab Find Bar */}
+                <TabSearchBar
+                    open={showTabSearch}
+                    query={tabSearchQuery}
+                    caseSensitive={tabSearchCase}
+                    wholeWord={tabSearchWhole}
+                    searchType={tabSearchType}
+                    currentMatch={tabSearchIdx}
+                    totalMatches={tabSearchMatches.length}
+                    onQueryChange={setTabSearchQuery}
+                    onToggleCaseSensitive={() => setTabSearchCase(v => !v)}
+                    onToggleWholeWord={() => setTabSearchWhole(v => !v)}
+                    onSearchTypeChange={setTabSearchType}
+                    onNext={() => setTabSearchIdx(i => (tabSearchMatches.length ? (i + 1) % tabSearchMatches.length : 0))}
+                    onPrev={() => setTabSearchIdx(i => (tabSearchMatches.length ? (i - 1 + tabSearchMatches.length) % tabSearchMatches.length : 0))}
+                    onClose={() => { setShowTabSearch(false); setTabSearchQuery(''); }}
+                />
+
+                {/* Content + Navigation Pane + Ezra Study Panel / Commentary split layout */}
                 <div className="flex flex-1 overflow-hidden">
+                    {showNavPane && currentBook && (
+                        <EzraNavigationPane
+                            moduleKey={moduleKey}
+                            bookOsis={currentBook.osis_id}
+                            bookName={currentBook.name}
+                            chapterCount={currentBook.chapter_count}
+                            currentChapter={chapterNumber}
+                            taggedChapters={taggedChapters}
+                            showSectionHeaders={showSectionHeaders}
+                            onToggleSectionHeaders={() => setShowSectionHeaders(v => !v)}
+                            onClose={() => { setShowNavPane(false); localStorage.setItem('ezra_show_nav', 'false'); }}
+                            onBookIntroLoaded={setBookIntro}
+                        />
+                    )}
                     {/* Main content */}
                     <div
                         ref={setContentRef}
@@ -968,6 +1175,21 @@ export default function Reader() {
                                 </span>
                             )}
                         </h2>
+
+                        {/* SWORD Book Introduction (Chapter 1) */}
+                        {chapterNumber === 1 && showBookIntro && bookIntro && (
+                            <div className="mb-6 rounded-xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/40 dark:bg-indigo-950/20 p-4 text-sm text-gray-700 dark:text-gray-300">
+                                <div className="flex items-center justify-between mb-1.5">
+                                    <span className="text-xs font-bold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
+                                        {currentBook?.name} — Book Introduction
+                                    </span>
+                                    <button type="button" onClick={() => setShowBookIntro(false)} className="text-xs text-gray-400 hover:text-gray-600">
+                                        Hide
+                                    </button>
+                                </div>
+                                <div dangerouslySetInnerHTML={{ __html: bookIntro }} />
+                            </div>
+                        )}
 
                         {/* Verses */}
                         {verses.length > 0 ? (
@@ -1123,7 +1345,39 @@ export default function Reader() {
                             </div>
                         </>
                     )}
+                    {/* Ezra Docked 7-Tool Resizable Study Panel */}
+                    {showEzraTools && currentBook && (
+                        <EzraToolPanel
+                            activeTab={ezraToolTab}
+                            onTabChange={setEzraToolTab}
+                            onClose={() => { setShowEzraTools(false); localStorage.setItem('ezra_show_tools', 'false'); }}
+                            moduleKey={moduleKey}
+                            bookOsis={currentBook.osis_id}
+                            bookName={currentBook.name}
+                            chapter={chapterNumber}
+                            selectedVerses={[...selectedVerses].sort((a, b) => a - b)}
+                            activeStrongs={dictLookup?.key ?? null}
+                            activeNoteFileId={activeNoteFileId}
+                            onActiveNoteFileChange={setActiveNoteFileId}
+                            activeTagGroupId={activeTagGroupId}
+                            onActiveTagGroupChange={setActiveTagGroupId}
+                            onTagsChanged={refreshBookVerseTags}
+                            onHighFrequencyTagsLoaded={setHighFreqTagIds}
+                            onOpenTagPopup={openTagVerseListPopup}
+                        />
+                    )}
                 </div>
+
+                {/* Ezra VerseListPopup for inline tag / xref inspection */}
+                {verseListPopup && (
+                    <VerseListPopup
+                        title={verseListPopup.title}
+                        verses={verseListPopup.verses}
+                        currentBookOsis={currentBook?.osis_id}
+                        moduleKey={moduleKey}
+                        onClose={() => setVerseListPopup(null)}
+                    />
+                )}
 
                 {/* Dictionary Popup */}
                 {dictLookup && dictionaryModules.length > 0 && (
@@ -1136,13 +1390,14 @@ export default function Reader() {
                     />
                 )}
 
-                {/* Verse Action Popover */}
+                {/* Verse Action Popover — passes verseTexts so Copy copies full verse text! */}
                 {selectedVerses.size > 0 && popoverPos && currentBook && (
                     <VerseActionPopover
                         selectedVerses={[...selectedVerses].sort((a, b) => a - b)}
                         bookOsis={currentBook.osis_id}
                         chapter={chapterNumber}
                         moduleKey={moduleKey}
+                        verseTexts={Object.fromEntries(verses.map(v => [v.number, v.text.replace(/<[^>]+>/g, '').trim()]))}
                         existingHighlight={
                             selectedVerses.size === 1
                                 ? highlightMap.get([...selectedVerses][0]) ?? null

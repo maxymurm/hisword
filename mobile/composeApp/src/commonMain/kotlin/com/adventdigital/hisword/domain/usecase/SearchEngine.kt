@@ -13,8 +13,8 @@ import kotlin.math.min
 object SearchEngine {
 
     sealed class Token {
-        data class Word(val text: String, val negated: Boolean = false) : Token()
-        data class Phrase(val text: String, val negated: Boolean = false) : Token()
+        data class Word(val text: String, val negated: Boolean = false, val rawText: String = text) : Token()
+        data class Phrase(val text: String, val negated: Boolean = false, val rawText: String = text) : Token()
         data class Wildcard(val pattern: String, val regex: Regex, val negated: Boolean = false) : Token()
         data object OrOp : Token()
     }
@@ -60,7 +60,7 @@ object SearchEngine {
                 cleaned.startsWith("\"") && cleaned.endsWith("\"") && cleaned.length >= 2 -> {
                     val phrase = cleaned.substring(1, cleaned.length - 1).trim()
                     if (!isNegated && phrase.isNotEmpty()) highlights.add(phrase)
-                    Token.Phrase(phrase.lowercase(), isNegated)
+                    Token.Phrase(phrase.lowercase(), isNegated, rawText = phrase)
                 }
                 cleaned.contains('*') -> {
                     val escaped = cleaned.split('*').joinToString(".*") { Regex.escape(it) }
@@ -71,7 +71,7 @@ object SearchEngine {
                 }
                 else -> {
                     if (!isNegated && cleaned.isNotEmpty()) highlights.add(cleaned)
-                    Token.Word(cleaned.lowercase(), isNegated)
+                    Token.Word(cleaned.lowercase(), isNegated, rawText = cleaned)
                 }
             }
             groups.last().add(token)
@@ -88,11 +88,12 @@ object SearchEngine {
         query: ParsedQuery,
         fuzzy: Boolean = false,
         wholeWord: Boolean = false,
+        caseSensitive: Boolean = false,
     ): Boolean {
         if (query.orGroups.isEmpty()) return false
-        val lowerText = text.lowercase()
+        val targetText = if (caseSensitive) text else text.lowercase()
         val words = if (fuzzy || wholeWord) {
-            lowerText.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+            targetText.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
         } else {
             emptyList()
         }
@@ -102,24 +103,26 @@ object SearchEngine {
             andGroup.all { token ->
                 val hit = when (token) {
                     is Token.Phrase -> {
+                        val needle = if (caseSensitive) token.rawText else token.text
                         if (wholeWord) {
-                            Regex("\\b${Regex.escape(token.text)}\\b").containsMatchIn(lowerText)
+                            Regex("\\b${Regex.escape(needle)}\\b").containsMatchIn(targetText)
                         } else {
-                            lowerText.contains(token.text)
+                            targetText.contains(needle)
                         }
                     }
-                    is Token.Wildcard -> token.regex.containsMatchIn(lowerText)
+                    is Token.Wildcard -> token.regex.containsMatchIn(targetText)
                     is Token.Word -> {
+                        val needle = if (caseSensitive) token.rawText else token.text
                         val directHit = if (wholeWord) {
-                            token.text in wordSet
+                            needle in wordSet
                         } else {
-                            lowerText.contains(token.text)
+                            targetText.contains(needle)
                         }
                         if (directHit) {
                             true
-                        } else if (fuzzy && token.text.length >= 4) {
-                            val maxDist = if (token.text.length >= 7) 2 else 1
-                            words.any { w -> levenshtein(w, token.text) <= maxDist }
+                        } else if (fuzzy && needle.length >= 4) {
+                            val maxDist = if (needle.length >= 7) 2 else 1
+                            words.any { w -> levenshtein(w, needle) <= maxDist }
                         } else {
                             false
                         }
@@ -135,6 +138,22 @@ object SearchEngine {
                 if (negated) !hit else hit
             }
         }
+    }
+
+    /**
+     * Ezra Extended Verse Boundaries search: matches multi-word queries spanning two adjacent verses.
+     */
+    fun matchesExtended(
+        verseText: String,
+        nextVerseText: String?,
+        query: ParsedQuery,
+        fuzzy: Boolean = false,
+        wholeWord: Boolean = false,
+        caseSensitive: Boolean = false,
+    ): Boolean {
+        if (matches(verseText, query, fuzzy, wholeWord, caseSensitive)) return true
+        if (nextVerseText.isNullOrBlank()) return false
+        return matches("$verseText $nextVerseText", query, fuzzy, wholeWord, caseSensitive)
     }
 
     fun findHighlightRanges(text: String, highlightTerms: List<String>): List<IntRange> {

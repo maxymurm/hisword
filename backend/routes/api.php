@@ -63,9 +63,12 @@ Route::prefix('v1')->group(function () {
         });
 
         // Bible Content
+        Route::get('read/{module}/{book}/headers', [\App\Http\Controllers\Api\V1\BibleController::class, 'bookHeaders']);
         Route::get('read/{moduleKey}/{book}/{chapter}', [\App\Http\Controllers\Api\V1\BibleController::class, 'read'])
             ->where('chapter', '[0-9]+');
         Route::get('modules/available', [\App\Http\Controllers\Api\V1\ModuleController::class, 'available']);
+        Route::get('modules/upgrades', [\App\Http\Controllers\Web\ModuleController::class, 'upgrades']);
+        Route::post('modules/bulk-update', [\App\Http\Controllers\Web\ModuleController::class, 'bulkUpdate']);
         Route::apiResource('modules', \App\Http\Controllers\Api\V1\ModuleController::class)->only(['index', 'show']);
         Route::post('modules/{module}/install', [\App\Http\Controllers\Api\V1\ModuleController::class, 'install']);
         Route::post('modules/{module}/uninstall', [\App\Http\Controllers\Api\V1\ModuleController::class, 'uninstall']);
@@ -99,11 +102,13 @@ Route::prefix('v1')->group(function () {
 
         // Commentaries
         Route::get('commentaries', [\App\Http\Controllers\Api\V1\CommentaryController::class, 'index']);
+        Route::get('commentaries/verse', [\App\Http\Controllers\Api\V1\CommentaryController::class, 'verseBatch']);
         Route::get('commentaries/{module}', [\App\Http\Controllers\Api\V1\CommentaryController::class, 'show']);
         Route::get('commentaries/{module}/entry', [\App\Http\Controllers\Api\V1\CommentaryController::class, 'entry']);
 
         // Dictionaries
         Route::get('dictionaries', [\App\Http\Controllers\Api\V1\DictionaryController::class, 'index']);
+        Route::get('dictionaries/{module}/letters', [\App\Http\Controllers\Api\V1\DictionaryController::class, 'letters']);
         Route::get('dictionaries/{module}', [\App\Http\Controllers\Api\V1\DictionaryController::class, 'show']);
         Route::get('dictionaries/{module}/entry/{key}', [\App\Http\Controllers\Api\V1\DictionaryController::class, 'entry']);
         Route::get('dictionaries/{module}/entries', [\App\Http\Controllers\Api\V1\DictionaryController::class, 'entries']);
@@ -201,6 +206,41 @@ Route::prefix('v1')->group(function () {
         Route::delete('ai-study/prompts/{id}', [\App\Http\Controllers\Api\V1\AiStudyController::class, 'destroyPrompt']);
         Route::get('ai-study/cache', [\App\Http\Controllers\Api\V1\AiStudyController::class, 'cacheIndex']);
         Route::post('ai-study/cache', [\App\Http\Controllers\Api\V1\AiStudyController::class, 'storeCache']);
+
+        // ── Ezra Bible App Parity Endpoints (EZ.2 – EZ.4) ──────────────
+        // Tag Groups
+        Route::get('tag-groups', [\App\Http\Controllers\Api\V1\TagGroupController::class, 'index']);
+        Route::post('tag-groups', [\App\Http\Controllers\Api\V1\TagGroupController::class, 'store']);
+        Route::put('tag-groups/{tagGroup}', [\App\Http\Controllers\Api\V1\TagGroupController::class, 'update']);
+        Route::delete('tag-groups/{tagGroup}', [\App\Http\Controllers\Api\V1\TagGroupController::class, 'destroy']);
+        Route::post('tag-groups/{tagGroup}/tags', [\App\Http\Controllers\Api\V1\TagGroupController::class, 'addTags']);
+        Route::delete('tag-groups/{tagGroup}/tags/{tag}', [\App\Http\Controllers\Api\V1\TagGroupController::class, 'removeTag']);
+
+        // Direct Verse Tagging, Tag Statistics, 2D Matrix, Multi-Tag Verse Lists & Tag Notes
+        Route::post('verse-tags/batch', [\App\Http\Controllers\Api\V1\VerseTagController::class, 'batchAssign']);
+        Route::delete('verse-tags/batch', [\App\Http\Controllers\Api\V1\VerseTagController::class, 'batchRemove']);
+        Route::get('verse-tags/book/{book}', [\App\Http\Controllers\Api\V1\VerseTagController::class, 'forBook']);
+        Route::get('tags/book-statistics/{book}', [\App\Http\Controllers\Api\V1\VerseTagController::class, 'bookStatistics']);
+        Route::get('tags/distribution-matrix', [\App\Http\Controllers\Api\V1\VerseTagController::class, 'distributionMatrix']);
+        Route::get('tags/{tag}/note', [\App\Http\Controllers\Api\V1\VerseTagController::class, 'showTagNote']);
+        Route::put('tags/{tag}/note', [\App\Http\Controllers\Api\V1\VerseTagController::class, 'upsertTagNote']);
+        Route::get('verse-lists/tags', [\App\Http\Controllers\Api\V1\VerseTagController::class, 'multiTagVerseList']);
+        Route::get('verse-lists/xrefs', [\App\Http\Controllers\Api\V1\VerseTagController::class, 'xrefVerseList']);
+
+        // Note Files (Switchable Notebooks)
+        Route::get('note-files', [\App\Http\Controllers\Api\V1\NoteFileController::class, 'index']);
+        Route::post('note-files', [\App\Http\Controllers\Api\V1\NoteFileController::class, 'store']);
+        Route::put('note-files/{noteFile}', [\App\Http\Controllers\Api\V1\NoteFileController::class, 'update']);
+        Route::delete('note-files/{noteFile}', [\App\Http\Controllers\Api\V1\NoteFileController::class, 'destroy']);
+
+        // Deep Word Study (EZ.4)
+        Route::get('word-study/{strongsParam}', [\App\Http\Controllers\Web\WordStudyController::class, 'show']);
+
+        // Ezra Rich Document Exports (DOCX & Ezra CSV)
+        Route::get('export/docx/tagged-verses', [\App\Http\Controllers\Api\V1\DocumentExportController::class, 'taggedVersesDocx']);
+        Route::get('export/docx/book-notes', [\App\Http\Controllers\Api\V1\DocumentExportController::class, 'bookNotesDocx']);
+        Route::get('export/docx/search', [\App\Http\Controllers\Api\V1\DocumentExportController::class, 'searchResultsDocx']);
+        Route::get('export/csv/ezra', [\App\Http\Controllers\Api\V1\DocumentExportController::class, 'ezraCsv']);
 
         // Devotionals (SWORD + Editorial CMS)
         Route::get('devotionals/editorial', [\App\Http\Controllers\Api\V1\EditorialDevotionalController::class, 'index']);

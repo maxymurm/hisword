@@ -19,8 +19,8 @@ class SetLocale
 {
     public const SUPPORTED_LOCALES = [
         'en', 'ar', 'cs', 'de', 'es', 'fr', 'it',
-        'ja', 'ko', 'nl', 'pt', 'ru', 'sv', 'th',
-        'uk', 'zh-Hans', 'zh-Hant',
+        'ja', 'ko', 'nl', 'pt', 'pt-BR', 'ro', 'ru',
+        'sk', 'sl', 'sv', 'th', 'uk', 'zh-Hans', 'zh-Hant',
     ];
 
     public const RTL_LOCALES = ['ar'];

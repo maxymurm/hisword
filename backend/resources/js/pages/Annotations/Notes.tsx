@@ -16,16 +16,17 @@ interface NoteData {
 }
 
 interface Props {
-    notes: NoteData[];
+    notes: NoteData[] | { data: NoteData[]; total?: number };
 }
 
-export default function Notes({ notes }: Props) {
+export default function Notes({ notes: rawNotes }: Props) {
+    const notes: NoteData[] = Array.isArray(rawNotes) ? rawNotes : (rawNotes?.data ?? []);
     const [search, setSearch] = useState('');
 
     const filtered = search
         ? notes.filter(n =>
-            n.title.toLowerCase().includes(search.toLowerCase()) ||
-            n.content.toLowerCase().includes(search.toLowerCase())
+            (n.title ?? '').toLowerCase().includes(search.toLowerCase()) ||
+            (n.content ?? '').toLowerCase().includes(search.toLowerCase())
         )
         : notes;
 

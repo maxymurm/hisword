@@ -1,0 +1,7 @@
+{
+    "app": { "name": "HisWord", "tagline": "Însoțitorul tău biblic" },
+    "nav": { "read": "Citește", "search": "Caută", "bookmarks": "Semne de carte", "notes": "Notițe", "plans": "Planuri", "settings": "Setări", "home": "Acasă" },
+    "reader": { "chapter": "Capitolul", "verse": "Verset", "previous": "Anterior", "next": "Următor", "select_module": "Selectează traducerea", "select_book": "Selectează cartea", "select_chapter": "Selectează capitolul", "old_testament": "Vechiul Testament", "new_testament": "Noul Testament", "commentary": "Comentariu", "dictionary": "Dicționar", "strongs": "Numere Strong", "footnotes": "Note de subsol", "cross_references": "Referințe încrucișate" },
+    "search": { "title": "Căutare", "placeholder": "Caută în Biblie...", "results": "Rezultate", "no_results": "Nu s-au găsit rezultate" },
+    "settings": { "title": "Setări", "theme": "Temă", "language": "Limbă", "font_size": "Dimensiune font" }
+}

@@ -14,14 +14,55 @@ class LabelController extends BaseApiController
 {
     public function index(Request $request): JsonResponse
     {
-        $labels = Tag::where('user_id', $request->user()->id)
-            ->where('is_deleted', false)
-            ->withCount(['bookmarks', 'notes', 'highlights'])
-            ->orderBy('sort_order')
-            ->orderBy('name')
-            ->get();
+        $userId = $request->user()->id;
+        $bookOsis = $request->query('book_osis_id');
+        $filter = (string) $request->query('filter', 'all');
+        $tagGroupId = $request->query('tag_group_id');
 
-        return $this->success($labels);
+        $query = Tag::where('user_id', $userId)
+            ->where('is_deleted', false)
+            ->withCount(['bookmarks', 'notes', 'highlights', 'verseTags' => fn ($q) => $q->where('is_deleted', false)])
+            ->with(['tagGroups' => fn ($q) => $q->where('is_deleted', false)->select('tag_groups.id', 'tag_groups.title')]);
+
+        if (is_string($tagGroupId) && $tagGroupId !== '' && $tagGroupId !== '-1') {
+            $query->whereHas('tagGroups', fn ($q) => $q->where('tag_groups.id', $tagGroupId)->where('tag_groups.is_deleted', false));
+        }
+
+        $labels = $query->orderBy('sort_order')->orderBy('name')->get();
+
+        $bookCounts = [];
+        if (is_string($bookOsis) && $bookOsis !== '') {
+            $bookCounts = \App\Models\VerseTag::where('user_id', $userId)
+                ->where('is_deleted', false)
+                ->where('book_osis_id', $bookOsis)
+                ->selectRaw('tag_id, COUNT(*) as cnt')
+                ->groupBy('tag_id')
+                ->pluck('cnt', 'tag_id')
+                ->map(fn ($c) => (int) $c)
+                ->toArray();
+        }
+
+        $enriched = $labels->map(function (Tag $tag) use ($bookCounts) {
+            $arr = $tag->toArray();
+            $arr['global_count'] = (int) ($tag->verse_tags_count ?? 0) + (int) ($tag->bookmarks_count ?? 0);
+            $arr['book_count'] = (int) ($bookCounts[$tag->id] ?? 0);
+            $arr['tag_group_ids'] = $tag->tagGroups->pluck('id')->values()->toArray();
+            return $arr;
+        });
+
+        if ($filter === 'assigned') {
+            $enriched = $enriched->filter(fn ($t) => $t['book_count'] > 0 || $t['global_count'] > 0)->values();
+        } elseif ($filter === 'unassigned') {
+            $enriched = $enriched->filter(fn ($t) => $t['book_count'] === 0)->values();
+        } elseif ($filter === 'recently_used') {
+            $enriched = $enriched
+                ->filter(fn ($t) => !empty($t['last_used_at']))
+                ->sortByDesc('last_used_at')
+                ->take(15)
+                ->values();
+        }
+
+        return $this->success($enriched);
     }
 
     public function store(Request $request): JsonResponse

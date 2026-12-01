@@ -225,8 +225,11 @@ class BibleReaderScreen(
                         },
                         onCompare = {
                             if (primaryAri != 0) {
+                                val sortedAris = state.selectedAris.sorted()
+                                val firstAri = sortedAris.first()
+                                val count = sortedAris.size.coerceAtLeast(1)
                                 viewModel.clearSelection()
-                                navigator.push(CompareScreen(CompareScreenData(primaryAri)))
+                                navigator.push(CompareScreen(CompareScreenData(firstAri, count)))
                             }
                         },
                         onCrossRefs = {

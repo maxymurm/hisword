@@ -136,6 +136,14 @@ data class ReaderPreferences(
     val tiltToScroll: Boolean = false,
     val ambientLightAutoNight: Boolean = false,
     val continuousScroll: Boolean = false,
+    // Ezra Study & Layout Options (EZ.10)
+    val copyVerseReferenceBeforeText: Boolean = false,
+    val userContentFontFamily: String = "same",
+    val bookLoadingMode: String = "chapter", // chapter | large_books | complete_book
+    val showBookIntro: Boolean = true,
+    val showInlineTags: Boolean = true,
+    val showInlineNotes: Boolean = false,
+    val wifiOnlySync: Boolean = false,
 ) {
     val effectiveBgColor: Color
         get() = when {
@@ -254,6 +262,13 @@ object ReaderPreferencesStore {
             tiltToScroll = settings.getBoolean("reader_tilt_to_scroll", false),
             ambientLightAutoNight = settings.getBoolean("reader_light_auto_night", false),
             continuousScroll = settings.getBoolean("reader_continuous_scroll", false),
+            copyVerseReferenceBeforeText = settings.getBoolean("ezra_copy_ref_before", false),
+            userContentFontFamily = settings.getString("ezra_user_font", "same"),
+            bookLoadingMode = settings.getString("ezra_book_loading_mode", "chapter"),
+            showBookIntro = settings.getBoolean("ezra_show_book_intro", true),
+            showInlineTags = settings.getBoolean("ezra_show_inline_tags", true),
+            showInlineNotes = settings.getBoolean("ezra_show_inline_notes", false),
+            wifiOnlySync = settings.getBoolean("ezra_wifi_only_sync", false),
         )
         _prefs.value = loaded
         return loaded
@@ -328,6 +343,13 @@ object ReaderPreferencesStore {
         settings.putBoolean("reader_tilt_to_scroll", prefs.tiltToScroll)
         settings.putBoolean("reader_light_auto_night", prefs.ambientLightAutoNight)
         settings.putBoolean("reader_continuous_scroll", prefs.continuousScroll)
+        settings.putBoolean("ezra_copy_ref_before", prefs.copyVerseReferenceBeforeText)
+        settings.putString("ezra_user_font", prefs.userContentFontFamily)
+        settings.putString("ezra_book_loading_mode", prefs.bookLoadingMode)
+        settings.putBoolean("ezra_show_book_intro", prefs.showBookIntro)
+        settings.putBoolean("ezra_show_inline_tags", prefs.showInlineTags)
+        settings.putBoolean("ezra_show_inline_notes", prefs.showInlineNotes)
+        settings.putBoolean("ezra_wifi_only_sync", prefs.wifiOnlySync)
     }
 
     fun reset(settings: Settings): ReaderPreferences {

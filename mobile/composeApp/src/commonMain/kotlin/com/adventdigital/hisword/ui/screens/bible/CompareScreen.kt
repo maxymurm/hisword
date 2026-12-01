@@ -9,10 +9,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.adventdigital.hisword.ui.theme.HighlightYellow
 import cafe.adriel.voyager.core.model.ScreenModel
@@ -63,10 +65,11 @@ class CompareScreen(private val data: CompareScreenData) : Screen {
         val activeWs = workspaces.find { it.id == AndBibleStore.activeWorkspaceId.value } ?: workspaces.firstOrNull()
         val hiddenModules = activeWs?.hiddenCompareModules?.toSet() ?: emptySet()
 
-        val screenModel = rememberScreenModel { CompareScreenModel(data.ari) }
+        val screenModel = rememberScreenModel { CompareScreenModel(data.ari, data.verseCount) }
         val state by screenModel.state.collectAsState()
         val (bookId, chapter, verse) = Ari.decode(data.ari)
         val bookName = BibleReaderViewModel.getBookName(bookId)
+        val rangeLabel = if (data.verseCount > 1) "$bookName $chapter:$verse-${verse + data.verseCount - 1}" else "$bookName $chapter:$verse"
         var highlightDiffs by remember { mutableStateOf(true) }
 
         val visibleComparisons = state.comparisons.filterNot { it.moduleKey in hiddenModules }
@@ -84,7 +87,7 @@ class CompareScreen(private val data: CompareScreenData) : Screen {
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("Compare — $bookName $chapter:$verse") },
+                    title = { Text("Compare — $rangeLabel") },
                     navigationIcon = {
                         TextButton(onClick = { navigator.pop() }) { Text("Back") }
                     },
@@ -96,12 +99,12 @@ class CompareScreen(private val data: CompareScreenData) : Screen {
                         }
                         TextButton(onClick = {
                             val html = buildString {
-                                appendLine("<h2>$bookName $chapter:$verse</h2>")
+                                appendLine("<h2>$rangeLabel</h2>")
                                 visibleComparisons.forEach { c ->
                                     appendLine("<p><strong>${c.moduleKey}</strong>: ${c.text}</p>")
                                 }
                             }
-                            shareManager.shareText(html, "Compare $bookName $chapter:$verse")
+                            shareManager.shareText(html, "Compare $rangeLabel")
                         }) { Text("Share") }
                         TextButton(onClick = { highlightDiffs = !highlightDiffs }) {
                             Text(if (highlightDiffs) "Diff: On" else "Diff: Off")
@@ -187,18 +190,40 @@ class CompareScreen(private val data: CompareScreenData) : Screen {
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.weight(1f),
                                         )
-                                        Text(
-                                            text = "${comparison.moduleKey.uppercase()} · ${comparison.language.uppercase()}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = "${comparison.moduleKey.uppercase()} · ${comparison.language.uppercase()}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            TextButton(
+                                                onClick = {
+                                                    shareManager.shareText(
+                                                        "${comparison.text}\n— $rangeLabel (${comparison.moduleKey})",
+                                                        "$rangeLabel (${comparison.moduleKey})",
+                                                    )
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                            ) { Text("Copy", style = MaterialTheme.typography.labelSmall) }
+                                            TextButton(
+                                                onClick = { toggleHideModule(comparison.moduleKey) },
+                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                            ) { Text("Hide", style = MaterialTheme.typography.labelSmall) }
+                                        }
                                     }
                                     Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = renderedText,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                    )
+                                    val isRtlLang = comparison.language.lowercase().substringBefore("-") in setOf("ar", "he", "hbo", "fa", "ur", "syr", "yi")
+                                    CompositionLocalProvider(
+                                        LocalLayoutDirection provides if (isRtlLang) LayoutDirection.Rtl else LayoutDirection.Ltr
+                                    ) {
+                                        Text(
+                                            text = renderedText,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -214,7 +239,10 @@ data class CompareState(
     val isLoading: Boolean = true,
 )
 
-class CompareScreenModel(private val ari: Int) : ScreenModel, KoinComponent {
+class CompareScreenModel(
+    private val ari: Int,
+    private val verseCount: Int = 1,
+) : ScreenModel, KoinComponent {
 
     private val swordManager: SwordManager by inject()
 
@@ -228,19 +256,25 @@ class CompareScreenModel(private val ari: Int) : ScreenModel, KoinComponent {
     private fun loadComparisons() {
         screenModelScope.launch {
             val results = withContext(Dispatchers.IO) {
-                val (bookId, chapter, verse) = Ari.decode(ari)
+                val (bookId, chapter, verseStart) = Ari.decode(ari)
+                val count = verseCount.coerceAtLeast(1)
                 val bookDef = SwordBibleReader.bookDefForId(bookId) ?: return@withContext emptyList()
                 swordManager.loadModules()
                 swordManager.getBibleModules().mapNotNull { (key, config) ->
-                    val text = swordManager.readVerse(key, bookDef.osisId, chapter, verse, stripMarkup = true)
-                    if (text.isBlank()) {
+                    val parts = (0 until count).mapNotNull { offset ->
+                        val vNum = verseStart + offset
+                        val t = swordManager.readVerse(key, bookDef.osisId, chapter, vNum, stripMarkup = true).trim()
+                        if (t.isBlank()) null else if (count > 1) "$vNum $t" else t
+                    }
+                    val combined = parts.joinToString(" ")
+                    if (combined.isBlank()) {
                         null
                     } else {
                         OfflineVerseComparison(
                             moduleKey = key,
                             moduleName = config.description.ifBlank { config.moduleName },
                             language = config.language,
-                            text = text,
+                            text = combined,
                         )
                     }
                 }.sortedBy { it.moduleName }

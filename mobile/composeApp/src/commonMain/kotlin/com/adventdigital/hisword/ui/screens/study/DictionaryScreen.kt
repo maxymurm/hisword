@@ -129,19 +129,52 @@ class DictionaryScreen(
                         }
                     }
                 } else if (state.filteredKeys.isNotEmpty()) {
+                    // Ezra-style Alphabetical Collapsible Letter Accordions (A..Z, #)
+                    val grouped = remember(state.filteredKeys) {
+                        state.filteredKeys.groupBy { k ->
+                            val first = k.trim().firstOrNull()?.uppercaseChar()
+                            if (first != null && first.isLetter()) first.toString() else "#"
+                        }.toList().sortedBy { it.first }
+                    }
+                    var expandedLetter by remember(state.selectedModuleKey, state.query) {
+                        mutableStateOf(if (state.query.isNotBlank()) grouped.firstOrNull()?.first else null)
+                    }
                     Text(
-                        "Entries (${state.filteredKeys.size})",
+                        "Entries (${state.filteredKeys.size} across ${grouped.size} sections)",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(4.dp))
                     LazyColumn(modifier = Modifier.weight(1f)) {
-                        items(state.filteredKeys.take(200)) { term ->
-                            ListItem(
-                                headlineContent = { Text(term) },
-                                modifier = Modifier.clickable { viewModel.lookup(term) },
-                            )
-                            HorizontalDivider()
+                        grouped.forEach { (letter, terms) ->
+                            item(key = "letter_$letter") {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        expandedLetter = if (expandedLetter == letter) null else letter
+                                    },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            "${if (expandedLetter == letter) "▾" else "▸"} $letter",
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        Text("${terms.size}", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                            if (expandedLetter == letter) {
+                                items(terms.take(200), key = { "${letter}_$it" }) { term ->
+                                    ListItem(
+                                        headlineContent = { Text(term) },
+                                        modifier = Modifier.clickable { viewModel.lookup(term) },
+                                    )
+                                    HorizontalDivider()
+                                }
+                            }
                         }
                     }
                 }

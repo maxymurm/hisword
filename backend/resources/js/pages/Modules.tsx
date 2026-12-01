@@ -80,6 +80,11 @@ export default function Modules({ modules, counts, types, languages, filters, ac
     const [refreshing, setRefreshing] = useState(false);
     const [confirmUninstall, setConfirmUninstall] = useState<Module | null>(null);
     const [showSourcesModal, setShowSourcesModal] = useState(false);
+    const [upgrades, setUpgrades] = useState<Array<{ key: string; name: string; current_version?: string; remote_version?: string; source?: string }>>([]);
+    const [showUpgradesModal, setShowUpgradesModal] = useState(false);
+    const [checkingUpgrades, setCheckingUpgrades] = useState(false);
+    const [uploadingZip, setUploadingZip] = useState(false);
+    const [zipNotice, setZipNotice] = useState<string | null>(null);
     const [srcCaption, setSrcCaption] = useState('');
     const [srcType, setSrcType] = useState<'HTTPS' | 'HTTP' | 'FTP'>('HTTPS');
     const [srcServer, setSrcServer] = useState('');
@@ -247,7 +252,64 @@ export default function Modules({ modules, counts, types, languages, filters, ac
                             Browse, install, and manage Bible modules, commentaries, dictionaries, and more.
                         </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-1.5 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700">
+                            <span>{uploadingZip ? 'Uploading...' : '📦 Upload .zip'}</span>
+                            <input
+                                type="file"
+                                accept=".zip"
+                                className="hidden"
+                                disabled={uploadingZip}
+                                onChange={async e => {
+                                    const file = e.target.files?.[0];
+                                    if (!file) return;
+                                    setUploadingZip(true);
+                                    setZipNotice(null);
+                                    try {
+                                        const fd = new FormData();
+                                        fd.append('archive', file);
+                                        const res = await fetch('/modules/upload-zip', {
+                                            method: 'POST',
+                                            headers: {
+                                                Accept: 'application/json',
+                                                'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '',
+                                            },
+                                            body: fd,
+                                        });
+                                        const j = await res.json();
+                                        if (res.ok) {
+                                            setZipNotice(`Installed module from ${file.name}.`);
+                                            router.reload();
+                                        } else {
+                                            setZipNotice(j.error || 'Failed to install ZIP module.');
+                                        }
+                                    } finally {
+                                        setUploadingZip(false);
+                                        e.target.value = '';
+                                    }
+                                }}
+                            />
+                        </label>
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            loading={checkingUpgrades}
+                            onClick={async () => {
+                                setCheckingUpgrades(true);
+                                try {
+                                    const res = await fetch('/modules/upgrades', { headers: { Accept: 'application/json' } });
+                                    if (res.ok) {
+                                        const j = await res.json();
+                                        setUpgrades(j.upgrades ?? []);
+                                        setShowUpgradesModal(true);
+                                    }
+                                } finally {
+                                    setCheckingUpgrades(false);
+                                }
+                            }}
+                        >
+                            Check Updates
+                        </Button>
                         <Button
                             variant="secondary"
                             size="sm"
@@ -266,6 +328,61 @@ export default function Modules({ modules, counts, types, languages, filters, ac
                         </Button>
                     </div>
                 </div>
+
+                {zipNotice && (
+                    <div className="rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 px-4 py-2 text-xs text-indigo-700 dark:text-indigo-300">
+                        {zipNotice}
+                    </div>
+                )}
+
+                {showUpgradesModal && (
+                    <Card className="p-4 space-y-3">
+                        <div className="flex items-center justify-between">
+                            <h2 className="text-sm font-semibold text-gray-900 dark:text-white">
+                                Available Module Updates ({upgrades.length})
+                            </h2>
+                            <div className="flex items-center gap-2">
+                                {upgrades.length > 0 && (
+                                    <Button
+                                        size="sm"
+                                        onClick={async () => {
+                                            await fetch('/modules/bulk-update', {
+                                                method: 'POST',
+                                                headers: {
+                                                    'Content-Type': 'application/json',
+                                                    Accept: 'application/json',
+                                                    'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '',
+                                                },
+                                                body: JSON.stringify({ modules: upgrades.map(u => u.key) }),
+                                            });
+                                            setShowUpgradesModal(false);
+                                            router.reload();
+                                        }}
+                                    >
+                                        Update All ({upgrades.length})
+                                    </Button>
+                                )}
+                                <button type="button" onClick={() => setShowUpgradesModal(false)} className="text-xs text-gray-500 hover:underline">
+                                    Close
+                                </button>
+                            </div>
+                        </div>
+                        {upgrades.length === 0 ? (
+                            <p className="text-xs text-gray-500">All installed SWORD modules are up to date.</p>
+                        ) : (
+                            <div className="space-y-1.5 text-xs">
+                                {upgrades.map(u => (
+                                    <div key={u.key} className="flex items-center justify-between rounded border border-gray-200 dark:border-gray-800 px-3 py-2">
+                                        <span className="font-semibold text-gray-900 dark:text-white">{u.name} ({u.key})</span>
+                                        <span className="text-indigo-600 dark:text-indigo-400">
+                                            {u.current_version ?? '1.0'} → {u.remote_version ?? 'latest'}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </Card>
+                )}
 
                 {showSourcesModal && (
                     <Card className="p-4 space-y-4">

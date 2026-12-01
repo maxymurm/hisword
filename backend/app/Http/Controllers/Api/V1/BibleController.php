@@ -145,4 +145,63 @@ class BibleController extends BaseApiController
 
         return $this->success($v);
     }
+
+    /**
+     * Book-wide Section Headers Outline + SWORD Book Introduction (Ezra Navigation Pane).
+     * GET /api/v1/read/{module}/{book}/headers
+     */
+    public function bookHeaders(string $module, string $book): JsonResponse
+    {
+        $mod = Module::where('key', $module)->orWhere('id', $module)->firstOrFail();
+        $swordManager = app(\App\Services\Sword\SwordManager::class);
+        $versification = $swordManager->getVersification($mod);
+        $chapterCount = max(1, $versification->getChapterCount($book));
+
+        $bookIntro = null;
+        $headers = [];
+
+        if ($swordManager->hasDataFiles($mod)) {
+            try {
+                $introRes = $swordManager->readVerse($mod, $book, 0, 0);
+                $introHtml = trim((string) ($introRes['html'] ?? $introRes['plain'] ?? ''));
+                if ($introHtml !== '') {
+                    $bookIntro = $introHtml;
+                }
+            } catch (\Throwable) {
+                $bookIntro = null;
+            }
+
+            for ($ch = 1; $ch <= $chapterCount; $ch++) {
+                try {
+                    $chVerses = $swordManager->readChapter($mod, $book, $ch);
+                    foreach ($chVerses as $vNum => $vData) {
+                        $raw = is_array($vData) ? (string) ($vData['raw'] ?? '') : '';
+                        if ($raw !== '' && preg_match_all('/<title[^>]*>(.*?)<\/title>/is', $raw, $m)) {
+                            foreach ($m[1] as $titleHtml) {
+                                $clean = trim(strip_tags($titleHtml));
+                                if ($clean !== '') {
+                                    $headers[] = [
+                                        'chapter' => $ch,
+                                        'verse' => (int) $vNum,
+                                        'title' => $clean,
+                                    ];
+                                }
+                            }
+                        }
+                    }
+                } catch (\Throwable) {
+                    continue;
+                }
+            }
+        }
+
+        return $this->success([
+            'module_key' => $mod->key,
+            'book_osis_id' => $book,
+            'book_name' => config("bible.osis_to_name.{$book}", $book),
+            'chapter_count' => $chapterCount,
+            'book_intro' => $bookIntro,
+            'headers' => $headers,
+        ]);
+    }
 }

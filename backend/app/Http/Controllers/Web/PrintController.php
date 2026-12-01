@@ -5,23 +5,24 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\Module;
 use App\Models\Verse;
+use App\Services\Sword\BibleReaderFactory;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 class PrintController extends Controller
 {
+    public function __construct(
+        protected BibleReaderFactory $readerFactory,
+    ) {}
+
     /**
-     * Print-optimized chapter view.
+     * Print-optimized chapter view (SWORD binary primary, DB fallback).
      */
     public function chapter(Request $request, string $module, string $book, int $chapter): Response
     {
         $moduleModel = Module::where('key', $module)->where('is_installed', true)->firstOrFail();
 
-        $verses = Verse::where('module_id', $moduleModel->id)
-            ->where('book_osis_id', $book)
-            ->where('chapter_number', $chapter)
-            ->orderBy('verse_number')
-            ->get(['verse_number', 'text']);
+        $verses = $this->loadVerses($moduleModel, $book, $chapter);
 
         $bookName = config("bible.osis_to_name.{$book}", $book);
         $title = "{$bookName} {$chapter} ({$moduleModel->name})";
@@ -32,18 +33,13 @@ class PrintController extends Controller
     }
 
     /**
-     * Print-optimized passage range.
+     * Print-optimized passage range (SWORD binary primary, DB fallback).
      */
     public function passage(Request $request, string $module, string $book, int $chapter, int $verseStart, int $verseEnd): Response
     {
         $moduleModel = Module::where('key', $module)->where('is_installed', true)->firstOrFail();
 
-        $verses = Verse::where('module_id', $moduleModel->id)
-            ->where('book_osis_id', $book)
-            ->where('chapter_number', $chapter)
-            ->whereBetween('verse_number', [$verseStart, $verseEnd])
-            ->orderBy('verse_number')
-            ->get(['verse_number', 'text']);
+        $verses = $this->loadVerses($moduleModel, $book, $chapter, $verseStart, $verseEnd);
 
         $bookName = config("bible.osis_to_name.{$book}", $book);
         $title = "{$bookName} {$chapter}:{$verseStart}-{$verseEnd} ({$moduleModel->name})";
@@ -51,6 +47,52 @@ class PrintController extends Controller
         $html = $this->buildPrintHtml($title, $bookName, $chapter, $verses, $request->query('style', 'classic'));
 
         return response($html)->header('Content-Type', 'text/html; charset=utf-8');
+    }
+
+    private function loadVerses(Module $moduleModel, string $book, int $chapter, ?int $verseStart = null, ?int $verseEnd = null)
+    {
+        if ($this->readerFactory->hasDataFiles($moduleModel)) {
+            try {
+                $raw = $this->readerFactory->readChapter($moduleModel, $book, $chapter);
+                if (!empty($raw)) {
+                    $list = [];
+                    foreach ($raw as $vNum => $vData) {
+                        $num = (int) $vNum;
+                        if ($num <= 0) {
+                            continue;
+                        }
+                        if ($verseStart !== null && $num < $verseStart) {
+                            continue;
+                        }
+                        if ($verseEnd !== null && $num > $verseEnd) {
+                            continue;
+                        }
+                        $text = is_array($vData) ? ($vData['text'] ?? $vData['html'] ?? $vData['raw'] ?? '') : (string) $vData;
+                        $list[] = (object) ['verse_number' => $num, 'text' => $text];
+                    }
+                    if (!empty($list)) {
+                        return collect($list);
+                    }
+                }
+            } catch (\Throwable) {
+                // Fall back to DB verses table
+            }
+        }
+
+        $query = Verse::where('module_id', $moduleModel->id)
+            ->where('book_osis_id', $book)
+            ->where('chapter_number', $chapter)
+            ->orderBy('verse_number');
+
+        if ($verseStart !== null && $verseEnd !== null) {
+            $query->whereBetween('verse_number', [$verseStart, $verseEnd]);
+        }
+
+        return $query->get(['verse_number', 'text_raw', 'text_rendered'])
+            ->map(fn ($v) => (object) [
+                'verse_number' => $v->verse_number,
+                'text' => $v->text_rendered ?? $v->text_raw ?? '',
+            ]);
     }
 
     private function buildPrintHtml(string $title, string $bookName, int $chapter, $verses, string $style): string

@@ -128,6 +128,25 @@ Route::get('/settings', [SettingsController::class, 'index'])->name('settings');
 // ── Statistics ──────────────────────────────────────────────────
 Route::get('/statistics', [StatisticsController::class, 'index'])->name('statistics');
 
+// ── Locale Switcher (fixes Settings.tsx POST /locale 404) ───────
+Route::post('/locale', function (\Illuminate\Http\Request $request) {
+    $locale = (string) ($request->input('locale') ?? $request->input('lang') ?? 'en');
+    $allowed = ['en', 'ar', 'cs', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pt', 'pt-BR', 'ro', 'ru', 'sk', 'sl', 'sv', 'th', 'uk', 'zh-Hans', 'zh-Hant'];
+    if (in_array($locale, $allowed, true)) {
+        session(['locale' => $locale]);
+        app()->setLocale($locale);
+        if ($request->user()) {
+            $request->user()->preferences()->updateOrCreate(['key' => 'locale'], ['value' => $locale]);
+        }
+    }
+    return back();
+})->name('locale.update');
+
+// ── Module Upgrades & ZIP Upload (EZ.4 / EZ.8) ──────────────────
+Route::get('/modules/upgrades', [\App\Http\Controllers\Web\ModuleController::class, 'upgrades'])->name('modules.upgrades');
+Route::post('/modules/bulk-update', [\App\Http\Controllers\Web\ModuleController::class, 'bulkUpdate'])->name('modules.bulk-update');
+Route::post('/modules/upload-zip', [\App\Http\Controllers\Web\ModuleController::class, 'uploadZip'])->name('modules.upload-zip');
+
 // ── Verse of the Day ────────────────────────────────────────────
 Route::get('/verse-of-day', [VerseOfDayController::class, 'show'])->name('verse-of-day');
 

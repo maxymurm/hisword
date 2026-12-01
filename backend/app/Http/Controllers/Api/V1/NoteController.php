@@ -24,6 +24,14 @@ class NoteController extends BaseApiController
         if ($module = $request->query('module_key') ?? $request->query('version')) {
             $query->where('module_key', $module);
         }
+        if ($request->has('note_file_id')) {
+            $nf = $request->query('note_file_id');
+            if ($nf === '' || $nf === 'null' || $nf === null) {
+                $query->whereNull('note_file_id');
+            } else {
+                $query->where('note_file_id', $nf);
+            }
+        }
 
         return $this->paginated($query->orderBy('created_at', 'desc'));
     }
@@ -32,14 +40,15 @@ class NoteController extends BaseApiController
     {
         $validated = $request->validate([
             'book_osis_id' => ['required', 'string', 'max:20'],
-            'chapter_number' => ['required', 'integer', 'min:1'],
-            'verse_start' => ['required', 'integer', 'min:1'],
-            'verse_end' => ['nullable', 'integer', 'min:1'],
+            'chapter_number' => ['required', 'integer', 'min:0'],
+            'verse_start' => ['required', 'integer', 'min:0'],
+            'verse_end' => ['nullable', 'integer', 'min:0'],
             'module_key' => ['nullable', 'string', 'max:50'],
             'title' => ['nullable', 'string', 'max:500'],
             'content' => ['required', 'string'],
             'content_format' => ['sometimes', 'string', 'in:markdown,html'],
             'is_public' => ['sometimes', 'boolean'],
+            'note_file_id' => ['sometimes', 'nullable', 'uuid'],
             'tag_ids' => ['sometimes', 'array'],
             'tag_ids.*' => ['uuid'],
         ]);
