@@ -15,6 +15,19 @@ object SwordUrlRouter {
 
     fun parse(uri: String): SwordUrlTarget? {
         val trimmed = uri.trim()
+        // Bishop internal SWORD HTML link: passagestudy.jsp?key=John+3%3A16&mod=KJV
+        if (trimmed.contains("passagestudy.jsp", ignoreCase = true)) {
+            val qIdx = trimmed.indexOf('?')
+            if (qIdx >= 0) {
+                val params = trimmed.substring(qIdx + 1).split('&').mapNotNull { pair ->
+                    val eq = pair.indexOf('=')
+                    if (eq > 0) pair.substring(0, eq).lowercase() to pair.substring(eq + 1) else null
+                }.toMap()
+                val key = params["key"]?.replace('+', ' ')?.replace("%3A", ":", ignoreCase = true)?.replace("%20", " ")?.trim()
+                val mod = params["mod"]?.trim()?.ifBlank { null }
+                if (!key.isNullOrBlank()) return SwordUrlTarget.Scripture(key, mod)
+            }
+        }
         if (!trimmed.startsWith("sword://", ignoreCase = true)) return null
         val rest = trimmed.substring("sword://".length)
         val slash = rest.indexOf('/')

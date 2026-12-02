@@ -43,6 +43,12 @@
                 <data android:scheme="https" android:host="hisword.app" android:pathPrefix="/search" />
                 <data android:scheme="https" android:host="hisword.app" android:pathPrefix="/plans" />
             </intent-filter>
+            <!-- CrossWire Bishop SWORD .conf unlock/module intent filter (BS.7) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/x-sword-conf" />
+            </intent-filter>
         </activity>
 
         <activity

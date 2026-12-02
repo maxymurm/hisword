@@ -323,15 +323,21 @@ export default function Settings({ user, appVersion, phpVersion, laravelVersion 
                                 className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-1.5 text-sm"
                             >
                                 <option value="en">English</option>
+                                <option value="af">Afrikaans</option>
                                 <option value="ar">العربية (Arabic)</option>
+                                <option value="bg">Български (Bulgarian)</option>
                                 <option value="cs">Čeština (Czech)</option>
                                 <option value="de">Deutsch</option>
                                 <option value="es">Español</option>
                                 <option value="fr">Français</option>
+                                <option value="hu">Magyar (Hungarian)</option>
                                 <option value="it">Italiano</option>
                                 <option value="ja">日本語</option>
                                 <option value="ko">한국어</option>
+                                <option value="lt">Lietuvių (Lithuanian)</option>
+                                <option value="my">မြန်မာ (Burmese)</option>
                                 <option value="nl">Nederlands</option>
+                                <option value="pl">Polski (Polish)</option>
                                 <option value="pt">Português</option>
                                 <option value="pt-BR">Português (Brasil)</option>
                                 <option value="ro">Română (Romanian)</option>
@@ -340,7 +346,9 @@ export default function Settings({ user, appVersion, phpVersion, laravelVersion 
                                 <option value="sl">Slovenščina (Slovenian)</option>
                                 <option value="sv">Svenska</option>
                                 <option value="th">ไทย (Thai)</option>
+                                <option value="tpi">Tok Pisin</option>
                                 <option value="uk">Українська</option>
+                                <option value="vi">Tiếng Việt (Vietnamese)</option>
                                 <option value="zh-Hans">中文 (简体)</option>
                                 <option value="zh-Hant">中文 (繁體)</option>
                             </select>
@@ -348,7 +356,7 @@ export default function Settings({ user, appVersion, phpVersion, laravelVersion 
                                 type="button"
                                 onClick={() => {
                                     const nav = navigator.language || 'en';
-                                    const supported = ['en','ar','cs','de','es','fr','it','ja','ko','nl','pt','pt-BR','ro','ru','sk','sl','sv','th','uk','zh-Hans','zh-Hant'];
+                                    const supported = ['en','af','ar','bg','cs','de','es','fr','hu','it','ja','ko','lt','my','nl','pl','pt','pt-BR','ro','ru','sk','sl','sv','th','tpi','uk','vi','zh-Hans','zh-Hant'];
                                     const match = supported.find(l => l.toLowerCase() === nav.toLowerCase())
                                         ?? supported.find(l => l.toLowerCase() === nav.split('-')[0].toLowerCase())
                                         ?? 'en';

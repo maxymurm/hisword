@@ -54,6 +54,21 @@ data class SwordModuleConfig(
         get() = rawEntries["feature"]?.contains("DailyDevotion", ignoreCase = true) == true ||
             rawEntries["category"]?.contains("Devotional", ignoreCase = true) == true
 
+    // Bishop .conf metadata helpers (BS.6)
+    val unlockInfo: String get() = rawEntries["unlockinfo"].orEmpty()
+    val shortCopyright: String get() = rawEntries["shortcopyright"].orEmpty()
+    val shortPromo: String get() = rawEntries["shortpromo"].orEmpty()
+    val swordVersionDate: String get() = rawEntries["swordversiondate"].orEmpty()
+    val isUnorthodox: Boolean
+        get() = rawEntries["category"]?.let {
+            it.contains("Cults / Unorthodox", ignoreCase = true) || it.contains("Questionable", ignoreCase = true)
+        } == true
+
+    fun localizedDescription(localeCode: String): String =
+        rawEntries["description_${localeCode.lowercase()}"]
+            ?: rawEntries["description_${localeCode.substringBefore('-').lowercase()}"]
+            ?: description
+
     enum class CompressType { NONE, ZIP, LZSS, BZIP2, XZ }
 
     enum class BlockType { BOOK, CHAPTER, VERSE }

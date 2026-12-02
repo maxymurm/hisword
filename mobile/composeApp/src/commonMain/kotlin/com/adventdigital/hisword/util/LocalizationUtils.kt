@@ -22,17 +22,22 @@ object LocalizationUtils {
 
     val supportedLocales: List<AppLocaleInfo> = listOf(
         AppLocaleInfo("en", "English", "English"),
+        AppLocaleInfo("af", "Afrikaans", "Afrikaans"),
         AppLocaleInfo("ar", "Arabic", "العربية", isRtl = true),
+        AppLocaleInfo("bg", "Bulgarian", "Български"),
         AppLocaleInfo("cs", "Czech", "Čeština", chapterVerseSeparator = ","),
         AppLocaleInfo("de", "German", "Deutsch", chapterVerseSeparator = ","),
         AppLocaleInfo("es", "Spanish", "Español"),
         AppLocaleInfo("fr", "French", "Français"),
         AppLocaleInfo("he", "Hebrew", "עברית", isRtl = true),
         AppLocaleInfo("hi", "Hindi", "हिन्दी"),
+        AppLocaleInfo("hu", "Hungarian", "Magyar"),
         AppLocaleInfo("id", "Indonesian", "Bahasa Indonesia"),
         AppLocaleInfo("it", "Italian", "Italiano", chapterVerseSeparator = ","),
         AppLocaleInfo("ja", "Japanese", "日本語"),
         AppLocaleInfo("ko", "Korean", "한국어"),
+        AppLocaleInfo("lt", "Lithuanian", "Lietuvių"),
+        AppLocaleInfo("my", "Burmese", "မြန်မာ"),
         AppLocaleInfo("nl", "Dutch", "Nederlands"),
         AppLocaleInfo("pl", "Polish", "Polski", chapterVerseSeparator = ","),
         AppLocaleInfo("pt", "Portuguese", "Português"),
@@ -44,7 +49,9 @@ object LocalizationUtils {
         AppLocaleInfo("sv", "Swedish", "Svenska"),
         AppLocaleInfo("sw", "Swahili", "Kiswahili"),
         AppLocaleInfo("th", "Thai", "ไทย"),
+        AppLocaleInfo("tpi", "Tok Pisin", "Tok Pisin"),
         AppLocaleInfo("uk", "Ukrainian", "Українська"),
+        AppLocaleInfo("vi", "Vietnamese", "Tiếng Việt"),
         AppLocaleInfo("zh", "Chinese", "中文"),
     )
 

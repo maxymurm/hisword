@@ -118,12 +118,33 @@ class DictionaryScreen(
                                 .padding(16.dp)
                                 .verticalScroll(rememberScrollState()),
                         ) {
-                            Text(
-                                text = state.selectedTerm,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = state.selectedTerm,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                // Bishop Dictionary Prev / Next Entry navigation (BS.7)
+                                val idx = state.allKeys.indexOfFirst { it.equals(state.selectedTerm, ignoreCase = true) }
+                                if (idx >= 0) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        TextButton(
+                                            enabled = idx > 0,
+                                            onClick = { viewModel.lookup(state.allKeys[idx - 1]) },
+                                        ) { Text("◀ Prev") }
+                                        TextButton(
+                                            enabled = idx < state.allKeys.lastIndex,
+                                            onClick = { viewModel.lookup(state.allKeys[idx + 1]) },
+                                        ) { Text("Next ▶") }
+                                    }
+                                }
+                            }
                             Spacer(Modifier.height(8.dp))
                             Text(state.definition, style = MaterialTheme.typography.bodyMedium)
                         }

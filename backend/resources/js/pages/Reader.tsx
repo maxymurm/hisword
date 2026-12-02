@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import AppLayout from '@/layouts/AppLayout';
 import AudioPlayer from '@/components/AudioPlayer';
+import BishopVerseStudyDrawer, { type BishopTab } from '@/components/BishopVerseStudyDrawer';
 import CommentaryPanel from '@/components/CommentaryPanel';
 import DictionaryPopup from '@/components/DictionaryPopup';
 import EzraNavigationPane from '@/components/EzraNavigationPane';
@@ -272,6 +273,9 @@ export default function Reader() {
     const [tabSearchWhole, setTabSearchWhole] = useState(false);
     const [tabSearchType, setTabSearchType] = useState<'phrase' | 'multi_word'>('phrase');
     const [tabSearchIdx, setTabSearchIdx] = useState(0);
+    // Bishop Scholarly Verse Study (Interlinear, NTVMR Witnesses/Variants, Eusebian Canons, BibleSync)
+    const [bishopStudyOpen, setBishopStudyOpen] = useState(false);
+    const [bishopStudyTab, setBishopStudyTab] = useState<BishopTab>('interlinear');
 
     const refreshBookVerseTags = useCallback(() => {
         if (!currentBook?.osis_id) return;
@@ -893,6 +897,18 @@ export default function Reader() {
                                 Study
                             </button>
 
+                            {/* Bishop Scholarly Study (Interlinear, NTVMR Witnesses/Variants, Eusebian Canons, BibleSync) */}
+                            <button
+                                onClick={() => {
+                                    setBishopStudyTab('interlinear');
+                                    setBishopStudyOpen(true);
+                                }}
+                                className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors"
+                                title="Bishop Verse Study (Interlinear, NTVMR Manuscripts & Variants, Eusebian Canons, BibleSync)"
+                            >
+                                📜 Study+
+                            </button>
+
                             {/* Print Chapter button */}
                             {currentBook && (
                                 <a
@@ -1367,6 +1383,20 @@ export default function Reader() {
                         />
                     )}
                 </div>
+
+                {/* Bishop Scholarly Study Drawer */}
+                {currentBook && (
+                    <BishopVerseStudyDrawer
+                        open={bishopStudyOpen}
+                        initialTab={bishopStudyTab}
+                        moduleKey={moduleKey}
+                        bookOsis={currentBook.osis_id}
+                        bookName={currentBook.name}
+                        chapter={chapterNumber}
+                        verse={selectedVerses.size > 0 ? Math.min(...selectedVerses) : 1}
+                        onClose={() => setBishopStudyOpen(false)}
+                    />
+                )}
 
                 {/* Ezra VerseListPopup for inline tag / xref inspection */}
                 {verseListPopup && (

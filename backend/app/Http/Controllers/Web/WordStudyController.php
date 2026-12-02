@@ -58,6 +58,114 @@ class WordStudyController extends Controller
         ]);
     }
 
+    /**
+     * CrossWire Bishop Verse-Level Word-by-Word Interlinear Breakdown (`BS.1`).
+     * GET /api/v1/verse-study/words?module=KJV&book=John&chapter=3&verse=16
+     */
+    public function verseWords(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'module'  => ['sometimes', 'nullable', 'string', 'max:50'],
+            'book'    => ['required', 'string', 'max:20'],
+            'chapter' => ['required', 'integer', 'min:1'],
+            'verse'   => ['required', 'integer', 'min:1'],
+        ]);
+
+        $moduleKey = $validated['module'] ?? 'KJV';
+        $mod = Module::where('key', $moduleKey)->where('is_installed', true)->first()
+            ?? Module::where('type', 'bible')->where('is_installed', true)->first();
+
+        $raw = '';
+        $plain = '';
+        if ($mod && $this->swordManager->hasDataFiles($mod)) {
+            try {
+                $res = $this->swordManager->readVerse($mod, $validated['book'], (int) $validated['chapter'], (int) $validated['verse']);
+                $raw = (string) ($res['raw'] ?? '');
+                $plain = trim((string) ($res['plain'] ?? strip_tags($res['html'] ?? '')));
+            } catch (\Throwable) {
+                $raw = '';
+            }
+        }
+        if ($raw === '' && $plain === '') {
+            $v = \App\Models\Verse::when($mod, fn ($q) => $q->where('module_id', $mod->id))
+                ->where('book_osis_id', $validated['book'])
+                ->where('chapter_number', (int) $validated['chapter'])
+                ->where('verse_number', (int) $validated['verse'])
+                ->first();
+            $raw = (string) ($v?->text_raw ?? '');
+            $plain = trim(strip_tags($raw));
+        }
+
+        $words = [];
+        $idx = 0;
+        if ($raw !== '' && preg_match_all('/<w\b([^>]*)>(.*?)<\/w>/is', $raw, $matches, PREG_SET_ORDER)) {
+            foreach ($matches as $m) {
+                $attrs = $m[1];
+                $surface = trim(strip_tags($m[2]));
+                if ($surface === '') {
+                    continue;
+                }
+                $strongsList = [];
+                if (preg_match('/lemma="([^"]+)"/i', $attrs, $lm) && preg_match_all('/strong:([HG]0?\d+)/i', $lm[1], $sm)) {
+                    foreach ($sm[1] as $s) {
+                        $up = strtoupper($s);
+                        $strongsList[] = substr($up, 0, 1) . (ltrim(substr($up, 1), '0') ?: '0');
+                    }
+                }
+                $morph = preg_match('/morph="([^"]+)"/i', $attrs, $mm)
+                    ? trim(preg_replace('/^[a-zA-Z0-9_-]+:/', '', $mm[1]) ?? $mm[1])
+                    : null;
+                $gloss = preg_match('/gloss="([^"]+)"/i', $attrs, $gm) ? trim($gm[1]) : null;
+
+                $lexicons = [];
+                foreach ($strongsList as $sk) {
+                    $looked = $this->lookupAllLexicons($sk);
+                    foreach ($looked['all_entries'] as $le) {
+                        $lexicons[] = $le;
+                    }
+                }
+
+                $words[] = [
+                    'index' => $idx++,
+                    'text' => $surface,
+                    'strongs' => array_values(array_unique($strongsList)),
+                    'morph' => $morph,
+                    'gloss' => $gloss,
+                    'lexicons' => $lexicons,
+                ];
+            }
+        }
+
+        // Fallback tokenization if the translation lacks OSIS <w> markup
+        if (empty($words) && $plain !== '') {
+            foreach (preg_split('/\s+/', $plain) ?: [] as $tok) {
+                $clean = trim($tok);
+                if ($clean === '') continue;
+                $words[] = [
+                    'index' => $idx++,
+                    'text' => $clean,
+                    'strongs' => [],
+                    'morph' => null,
+                    'gloss' => null,
+                    'lexicons' => [],
+                ];
+            }
+        }
+
+        $bookName = config('bible.osis_to_name.' . $validated['book'], $validated['book']);
+
+        return response()->json([
+            'data' => [
+                'module_key' => $mod?->key ?? $moduleKey,
+                'reference' => "{$bookName} {$validated['chapter']}:{$validated['verse']}",
+                'osis_ref' => "{$validated['book']}.{$validated['chapter']}.{$validated['verse']}",
+                'text' => $plain,
+                'has_strongs' => collect($words)->contains(fn ($w) => !empty($w['strongs'])),
+                'words' => $words,
+            ],
+        ]);
+    }
+
     private function lookupAllLexicons(string $key): array
     {
         $upper = strtoupper(trim($key));

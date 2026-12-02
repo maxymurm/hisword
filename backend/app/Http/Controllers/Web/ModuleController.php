@@ -297,6 +297,39 @@ class ModuleController extends Controller
     }
 
     /**
+     * Download & install a SWORD module .zip archive directly from an HTTPS URL (Bishop InstallMgr parity — BS.5).
+     */
+    public function installFromUrl(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'url' => ['required', 'url', 'max:500'],
+        ]);
+
+        $scheme = strtolower((string) parse_url($validated['url'], PHP_URL_SCHEME));
+        if (!in_array($scheme, ['https', 'http'], true)) {
+            return response()->json(['error' => 'Only HTTP/HTTPS ZIP URLs are allowed.'], 422);
+        }
+
+        $tmpFile = tempnam(sys_get_temp_dir(), 'hisword_url_mod_') . '.zip';
+        try {
+            $res = \Illuminate\Support\Facades\Http::timeout(60)->get($validated['url']);
+            if (!$res->successful()) {
+                return response()->json(['error' => 'Failed to download module archive (HTTP ' . $res->status() . ').'], 422);
+            }
+            file_put_contents($tmpFile, $res->body());
+            $installed = $this->installer->installFromZip($tmpFile);
+            return response()->json([
+                'success' => true,
+                'module' => $installed,
+            ], 201);
+        } catch (\Throwable $e) {
+            return response()->json(['error' => $e->getMessage()], 422);
+        } finally {
+            @unlink($tmpFile);
+        }
+    }
+
+    /**
      * Add a custom SWORD repository source.
      */
     public function storeSource(Request $request): JsonResponse

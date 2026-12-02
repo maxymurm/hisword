@@ -85,6 +85,11 @@ export default function Modules({ modules, counts, types, languages, filters, ac
     const [checkingUpgrades, setCheckingUpgrades] = useState(false);
     const [uploadingZip, setUploadingZip] = useState(false);
     const [zipNotice, setZipNotice] = useState<string | null>(null);
+    const [remoteZipUrl, setRemoteZipUrl] = useState('');
+    const [installingUrl, setInstallingUrl] = useState(false);
+    const [showSecurityDisclaimer, setShowSecurityDisclaimer] = useState(
+        () => typeof window !== 'undefined' && localStorage.getItem('hisword_remote_repo_disclaimer_ack') !== 'true'
+    );
     const [srcCaption, setSrcCaption] = useState('');
     const [srcType, setSrcType] = useState<'HTTPS' | 'HTTP' | 'FTP'>('HTTPS');
     const [srcServer, setSrcServer] = useState('');
@@ -327,6 +332,73 @@ export default function Modules({ modules, counts, types, languages, filters, ac
                             Refresh Sources
                         </Button>
                     </div>
+                </div>
+
+                {showSecurityDisclaimer && (
+                    <Card className="p-4 border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 space-y-2">
+                        <div className="flex items-start justify-between gap-3">
+                            <div className="text-xs text-amber-900 dark:text-amber-200 space-y-1">
+                                <p className="font-bold">⚠️ Remote Repository Security Disclaimer (CrossWire Bishop Notice)</p>
+                                <p>
+                                    If you live in a persecuted region and do not wish to risk detection of Bible module downloads over the network, you should NOT use remote repository downloads (use offline local .zip sideloading instead). Third-party repositories may also contain modules not reviewed by CrossWire.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    localStorage.setItem('hisword_remote_repo_disclaimer_ack', 'true');
+                                    setShowSecurityDisclaimer(false);
+                                }}
+                                className="flex-none rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600"
+                            >
+                                I Understand
+                            </button>
+                        </div>
+                    </Card>
+                )}
+
+                {/* Bishop Advanced Install from HTTPS .zip URL */}
+                <div className="flex flex-wrap gap-2 items-center">
+                    <input
+                        type="url"
+                        value={remoteZipUrl}
+                        onChange={e => setRemoteZipUrl(e.target.value)}
+                        placeholder="Install SWORD .zip directly from HTTPS URL..."
+                        className="flex-1 min-w-[240px] rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-1.5 text-xs"
+                    />
+                    <Button
+                        size="sm"
+                        variant="secondary"
+                        loading={installingUrl}
+                        onClick={async () => {
+                            if (!remoteZipUrl.trim()) return;
+                            setInstallingUrl(true);
+                            setZipNotice(null);
+                            try {
+                                const res = await fetch('/modules/install-from-url', {
+                                    method: 'POST',
+                                    headers: {
+                                        'Content-Type': 'application/json',
+                                        Accept: 'application/json',
+                                        'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '',
+                                    },
+                                    body: JSON.stringify({ url: remoteZipUrl.trim() }),
+                                });
+                                const j = await res.json();
+                                if (res.ok) {
+                                    setZipNotice('Module installed from URL.');
+                                    setRemoteZipUrl('');
+                                    router.reload();
+                                } else {
+                                    setZipNotice(j.error || 'Failed to install from URL.');
+                                }
+                            } finally {
+                                setInstallingUrl(false);
+                            }
+                        }}
+                    >
+                        Install from URL
+                    </Button>
                 </div>
 
                 {zipNotice && (

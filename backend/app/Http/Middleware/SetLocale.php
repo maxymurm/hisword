@@ -18,9 +18,9 @@ use Symfony\Component\HttpFoundation\Response;
 class SetLocale
 {
     public const SUPPORTED_LOCALES = [
-        'en', 'ar', 'cs', 'de', 'es', 'fr', 'it',
-        'ja', 'ko', 'nl', 'pt', 'pt-BR', 'ro', 'ru',
-        'sk', 'sl', 'sv', 'th', 'uk', 'zh-Hans', 'zh-Hant',
+        'en', 'af', 'ar', 'bg', 'cs', 'de', 'es', 'fr', 'hu', 'it',
+        'ja', 'ko', 'lt', 'my', 'nl', 'pl', 'pt', 'pt-BR', 'ro', 'ru',
+        'sk', 'sl', 'sv', 'th', 'tpi', 'uk', 'vi', 'zh-Hans', 'zh-Hant',
     ];
 
     public const RTL_LOCALES = ['ar'];

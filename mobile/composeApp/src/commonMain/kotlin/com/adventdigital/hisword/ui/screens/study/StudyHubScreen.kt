@@ -32,6 +32,7 @@ class StudyHubScreen : Screen {
         val navigator = LocalNavigator.currentOrThrow
 
         val tools = listOf(
+            StudyToolItem("Bishop Verse Study & Manuscripts", "Interlinear, Stacked Commentaries, INTF NTVMR Witnesses, Eusebian Canons I–X & BibleSync") { BishopVerseStudyScreen() },
             StudyToolItem("Ezra Tag Analytics & Note Files", "Tag Groups, Book Tag Stats, 2D Heatmap Matrix, Tag Intro/Conclusion & Notebooks") { EzraTagToolsScreen() },
             StudyToolItem("Scripture Memorization", "Word Blur (2s peek), Word Scramble tiles, First-Letter, Type-In & Flashcards") { MemorizationScreen() },
             StudyToolItem("Study Workspaces", "Unlimited named workspaces, N-pane Pin/Min/Links windows & 6 Sync Groups") { WorkspaceScreen() },

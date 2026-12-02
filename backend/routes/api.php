@@ -233,8 +233,19 @@ Route::prefix('v1')->group(function () {
         Route::put('note-files/{noteFile}', [\App\Http\Controllers\Api\V1\NoteFileController::class, 'update']);
         Route::delete('note-files/{noteFile}', [\App\Http\Controllers\Api\V1\NoteFileController::class, 'destroy']);
 
-        // Deep Word Study (EZ.4)
+        // Deep Word Study (EZ.4) + Bishop Scholarly Study, NTVMR Manuscripts, Eusebian Canons & BibleSync (BS.1-BS.5)
         Route::get('word-study/{strongsParam}', [\App\Http\Controllers\Web\WordStudyController::class, 'show']);
+        Route::get('verse-study/words', [\App\Http\Controllers\Web\WordStudyController::class, 'verseWords']);
+        Route::get('manuscripts/witnesses', [\App\Http\Controllers\Api\V1\BishopStudyController::class, 'witnesses']);
+        Route::get('manuscripts/transcription', [\App\Http\Controllers\Api\V1\BishopStudyController::class, 'transcription']);
+        Route::get('manuscripts/variant-graph', [\App\Http\Controllers\Api\V1\BishopStudyController::class, 'variantGraph']);
+        Route::get('manuscripts/alignment-table', [\App\Http\Controllers\Api\V1\BishopStudyController::class, 'alignmentTable']);
+        Route::get('manuscripts/decm', [\App\Http\Controllers\Api\V1\BishopStudyController::class, 'digitalEcm']);
+        Route::get('eusebian/chapter', [\App\Http\Controllers\Api\V1\BishopStudyController::class, 'eusebianChapter']);
+        Route::get('eusebian/parallels', [\App\Http\Controllers\Api\V1\BishopStudyController::class, 'eusebianParallels']);
+        Route::get('eusebian/tables/{roman}', [\App\Http\Controllers\Api\V1\BishopStudyController::class, 'eusebianTable']);
+        Route::post('biblesync/broadcast', [\App\Http\Controllers\Api\V1\BishopStudyController::class, 'bibleSyncBroadcast']);
+        Route::get('biblesync/poll', [\App\Http\Controllers\Api\V1\BishopStudyController::class, 'bibleSyncPoll']);
 
         // Ezra Rich Document Exports (DOCX & Ezra CSV)
         Route::get('export/docx/tagged-verses', [\App\Http\Controllers\Api\V1\DocumentExportController::class, 'taggedVersesDocx']);

@@ -6,10 +6,22 @@ export interface ParsedSwordUrl {
 }
 
 /**
- * Universal Ezra-style `sword://Module/Key` and `sword:///Key` URI parser.
+ * Universal Ezra/Bishop `sword://Module/Key`, `sword:///Key`, and `passagestudy.jsp?key=...` URI parser.
  */
 export function parseSwordUrl(href: string): ParsedSwordUrl | null {
-    if (!href || !href.toLowerCase().startsWith('sword://')) {
+    if (!href) return null;
+    if (href.toLowerCase().includes('passagestudy.jsp')) {
+        const qIdx = href.indexOf('?');
+        if (qIdx >= 0) {
+            const params = new URLSearchParams(href.slice(qIdx + 1));
+            const key = (params.get('key') || '').trim();
+            const mod = (params.get('mod') || '').trim() || null;
+            if (key) {
+                return { raw: href, moduleKey: mod, targetKey: key, kind: 'scripture' };
+            }
+        }
+    }
+    if (!href.toLowerCase().startsWith('sword://')) {
         return null;
     }
     const stripped = href.slice('sword://'.length);

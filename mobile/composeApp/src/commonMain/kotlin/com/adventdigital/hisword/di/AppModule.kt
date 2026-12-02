@@ -80,9 +80,11 @@ val appModule = module {
     single { BookmarkFolderRepository(get()) }
     single { com.adventdigital.hisword.data.cache.CacheManager(get(), get()) }
 
-    // Backup & Export Service + Ezra Study Store (EZ.9 / EZ.13)
+    // Backup & Export Service + Ezra & Bishop Study Stores (EZ.9 / BS.2 / BS.5)
     single { com.adventdigital.hisword.data.ezra.EzraStore(settings = get()) }
     single { com.adventdigital.hisword.domain.usecase.EzraExportService(ezraStore = get()) }
+    single { com.adventdigital.hisword.data.bishop.NtvmrClient(httpClient = get()) }
+    single { com.adventdigital.hisword.data.bishop.BibleSyncStore(settings = get()) }
     single { MarkerExportService(markerRepo = get(), progressRepo = get(), historyRepo = get(), folderRepo = get()) }
     single { com.adventdigital.hisword.data.sync.WebDavSyncClient(httpClient = get(), settings = get()) }
     single { com.adventdigital.hisword.data.andbible.AiStudyService(httpClient = get(), settings = get()) }

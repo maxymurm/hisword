@@ -133,8 +133,30 @@ class ConfParser
             'features' => $config['Feature'] ?? [],
             'global_option_filters' => $config['GlobalOptionFilter'] ?? [],
             'cipher_key' => $config['CipherKey'] ?? null,
+            'unlock_info' => $this->decodeRtf($config['UnlockInfo'] ?? ''),
+            'short_copyright' => $config['ShortCopyright'] ?? null,
+            'short_promo' => $config['ShortPromo'] ?? null,
+            'is_unorthodox' => stripos((string) ($config['Category'] ?? ''), 'Cults / Unorthodox') !== false
+                || stripos((string) ($config['Category'] ?? ''), 'Questionable') !== false,
+            'localized_descriptions' => $this->extractLocalizedPrefix($config, 'Description_'),
+            'localized_about' => array_map(fn ($v) => $this->decodeRtf((string) $v), $this->extractLocalizedPrefix($config, 'About_')),
+            'localized_short_promo' => $this->extractLocalizedPrefix($config, 'ShortPromo_'),
             'conf_data' => $config,
         ];
+    }
+
+    /**
+     * Extract locale-suffixed SWORD .conf keys such as `Description_de`, `About_fr`, `ShortPromo_es`.
+     */
+    private function extractLocalizedPrefix(array $config, string $prefix): array
+    {
+        $out = [];
+        foreach ($config as $k => $v) {
+            if (is_string($k) && str_starts_with($k, $prefix) && is_string($v)) {
+                $out[substr($k, strlen($prefix))] = $v;
+            }
+        }
+        return $out;
     }
 
     /**
