@@ -20,6 +20,8 @@
 /storage/pail
 /test-results
 /playwright-report
+/dist
+/nativephp
 /vendor
 Homestead.json
 Homestead.yaml

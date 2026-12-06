@@ -16,6 +16,7 @@
         "laravel/scout": "^10.24",
         "laravel/tinker": "^2.10.1",
         "meilisearch/meilisearch-php": "^1.16",
+        "nativephp/desktop": "^2.6",
         "sentry/sentry-laravel": "*",
         "tightenco/ziggy": "^2.0"
     },
@@ -54,6 +55,17 @@
             "Composer\\Config::disableProcessTimeout",
             "npx concurrently -c \"#93c5fd,#c4b5fd,#fb7185,#fdba74\" \"php artisan serve\" \"php artisan queue:listen --tries=1 --timeout=0\" \"php artisan pail --timeout=0\" \"npm run dev\" --names=server,queue,logs,vite --kill-others"
         ],
+        "native:install": [
+            "@php artisan native:install --no-interaction"
+        ],
+        "native:dev": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php artisan native:run"
+        ],
+        "native:build": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php artisan native:build"
+        ],
         "test": [
             "@php artisan config:clear --ansi",
             "@php artisan test"
@@ -83,6 +95,9 @@
         }
     },
     "config": {
+        "audit": {
+            "block-insecure": false
+        },
         "optimize-autoloader": true,
         "preferred-install": "dist",
         "sort-packages": true,

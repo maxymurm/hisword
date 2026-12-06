@@ -267,9 +267,26 @@ export default function XiphosBibleTimeStudio({
     }
   };
 
-  const detachParallelWindow = () => {
+  const detachParallelWindow = async () => {
     const url = `/read?module=${encodeURIComponent(moduleKey)}&book=${encodeURIComponent(bookOsis)}&chapter=${chapter}&parallel=1`;
-    window.open(url, 'hisword-parallel', 'width=1024,height=720');
+    let openedNative = false;
+    try {
+      const csrf = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '';
+      const res = await fetch('/desktop/window/parallel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+        body: JSON.stringify({ module: moduleKey, book: bookOsis, chapter }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        openedNative = data.mode === 'desktop';
+      }
+    } catch {
+      // Fallback to browser popup below
+    }
+    if (!openedNative) {
+      window.open(url, 'hisword-parallel', 'width=1024,height=720');
+    }
     try {
       const ch = new BroadcastChannel('hisword-parallel-sync');
       ch.postMessage({ type: 'navigate', book: bookOsis, chapter, verse, moduleKey });

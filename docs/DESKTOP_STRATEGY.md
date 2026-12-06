@@ -25,3 +25,20 @@
 2. Wrapping `hisword/backend/` in **NativePHP** gives you native Windows (`.exe`/`.msi`), macOS (`.dmg`), and Linux (`.AppImage`) offline Bible study apps **without maintaining a second desktop UI**.
 3. Since Cloud Sync is moving to **Firebase (Auth + Firestore)** gated by paid subscriptions, the React frontend inside NativePHP can talk directly to Firebase Firestore using the exact same `firestore.rules` and `sync_active` custom claim as Android & iOS!
 4. Keep Compose Multiplatform focused cleanly on **Android & iOS** where native touch UX, Google Play Billing, StoreKit 2, and native TTS shine.
+
+---
+
+## Implemented NativePHP Desktop Setup (`nativephp/desktop ^2.6`)
+
+- **Config:** `backend/config/nativephp.php` (`com.adventdigital.hisword`, `hisword://` deep-link scheme, GitHub auto-updater `maxymurm/hisword`, `prebuild: ['npm run build']`).
+- **Provider:** `backend/app/Providers/NativeAppServiceProvider.php` — native OS File/Edit/Study/View/Window/Help menus, global shortcuts (`CmdOrCtrl+Shift+B` Quick Search, `CmdOrCtrl+Shift+P` Parallel Window), MenuBar tray popover (`/desktop/tray`), `1360×860` main window (`rememberState()`), tuned `phpIni()` (`512M` memory / `256M` upload for SWORD ZIPs).
+- **Deep Links & Bootstrap:** `backend/app/Services/Desktop/DesktopBootstrapService.php` + `HandleDesktopDeepLink` (`sword://`, `hisword://`, `bible://`) + `HandleDesktopEvents`.
+- **Native Windows & File Dialogs:** `backend/app/Http/Controllers/Web/DesktopController.php` (`/desktop/tray`, `/desktop/status`, `/desktop/window/parallel`, `/desktop/dialog/import-sword`, `/desktop/dialog/import-bookmarks`) + `backend/resources/js/pages/DesktopTray.tsx`.
+- **CI Releases:** `.github/workflows/desktop.yml` builds Windows (`.exe`), macOS (`.dmg`), and Linux (`.AppImage`) installers on `v*` tags or manual workflow dispatch.
+
+### Local Commands (inside `hisword/backend`)
+```bash
+composer run native:install   # First-time Electron runtime install
+composer run native:dev       # Launch HisWord Desktop locally (php artisan native:run)
+composer run native:build     # Package installer for current OS (php artisan native:build)
+```

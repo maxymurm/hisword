@@ -4,6 +4,7 @@ use App\Http\Controllers\Web\AnnotationsController;
 use App\Http\Controllers\Web\AudioController;
 use App\Http\Controllers\Web\AuthController;
 use App\Http\Controllers\Web\DeepLinkController;
+use App\Http\Controllers\Web\DesktopController;
 use App\Http\Controllers\Web\ModuleController;
 use App\Http\Controllers\Web\NotificationController;
 use App\Http\Controllers\Web\OnboardingController;
@@ -40,6 +41,15 @@ Route::get('/', function () {
 Route::get('/offline', function () {
     return response()->file(public_path('offline.html'));
 })->name('offline');
+
+// ── NativePHP Desktop Routes ────────────────────────────────────
+Route::prefix('desktop')->name('desktop.')->group(function () {
+    Route::get('/tray', [DesktopController::class, 'tray'])->name('tray');
+    Route::get('/status', [DesktopController::class, 'status'])->name('status');
+    Route::post('/window/parallel', [DesktopController::class, 'openParallelWindow'])->name('window.parallel');
+    Route::post('/dialog/import-sword', [DesktopController::class, 'importSwordDialog'])->name('dialog.import-sword');
+    Route::post('/dialog/import-bookmarks', [DesktopController::class, 'importBookmarksDialog'])->name('dialog.import-bookmarks');
+});
 
 // ── Bible Reader ────────────────────────────────────────────────
 Route::redirect('/reader', '/read');

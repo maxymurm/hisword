@@ -42,4 +42,17 @@ test.describe('Ecosystem Parity UI Smoke', () => {
         }
         expect(errors).toEqual([]);
     });
+
+    test('NativePHP Desktop tray popover and status API render cleanly', async ({ page }) => {
+        const statusResp = await page.request.get('/desktop/status');
+        expect(statusResp.status()).toBe(200);
+        const statusJson = await statusResp.json();
+        expect(statusJson.app_id).toBe('com.adventdigital.hisword');
+        expect(statusJson.deeplink_scheme).toBe('hisword');
+
+        await page.goto('/desktop/tray');
+        await expect(page.getByText(/HisWord Desktop/i)).toBeVisible();
+        await expect(page.getByText(/Verse of the Day/i)).toBeVisible();
+        await expect(page.locator('input[placeholder*="Quick jump"]')).toBeVisible();
+    });
 });

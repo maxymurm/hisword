@@ -256,7 +256,7 @@ These are the highest-leverage fixes because several already-built features cann
   - Configure `ApiConfig.GOOGLE_WEB_CLIENT_ID`, `ApiConfig.BASE_URL` / `WS_URL` via build flavors / `BuildConfig` (instead of hardcoded `10.0.2.2`).
   - Add `proguard-rules.pro` rules for Ktor, kotlinx.serialization, SQLDelight, Koin, WorkManager, and Credential Manager; verify `:composeApp:assembleRelease`.
   - Set up Android release signing & Play Console Internal Track CI job.
-- [x] **PL.5 — Desktop Target Strategy** *(Recommended **NativePHP** wrapping `hisword/backend/` + existing Web PWA; full architectural trade-off comparison documented in `docs/DESKTOP_STRATEGY.md`)*
+- [x] **PL.5 — NativePHP Desktop Implementation (`nativephp/desktop` v2.6)** *(Installed `nativephp/desktop ^2.6` in `hisword/backend/`, published `config/nativephp.php` (`com.adventdigital.hisword`, `hisword://` deep links, GitHub auto-updater), implemented `NativeAppServiceProvider` (OS File/Edit/Study/View/Window/Help menus, global shortcuts `CmdOrCtrl+Shift+B` & `CmdOrCtrl+Shift+P`, MenuBar tray `/desktop/tray`, `1360×860` main window w/ `rememberState()`, tuned `phpIni()`), `DesktopBootstrapService` (offline SQLite/SWORD startup + `sword://`/`hisword://`/`bible://` deep-link parser), `DesktopController` (`/desktop/tray`, `/desktop/status`, native secondary Parallel Window, native OS file dialogs for SWORD `.zip` & `<SwordBookmarks>` `.xml`), `DesktopTray.tsx`, `.github/workflows/desktop.yml` Windows/macOS/Linux release matrix, and `NativePhpDesktopTest` (5/5, 50 assertions) + Playwright E2E)*
   - Decide whether to add a Compose Multiplatform `jvm("desktop")` target in `mobile/composeApp/build.gradle.kts` (currently Android + iOS only) or keep Desktop served via Web PWA.
 - [x] **PL.6 — Firebase Paid Cloud Sync & App Store Billing Integration** *(Configured Firebase project `hisword-144` in `firebase/.firebaserc`, `firebase/firebase.json`, `firebase/firestore.rules`, `firebase/firestore.indexes.json`, TypeScript Cloud Functions `verifySubscriptionReceipt` & `revenueCatWebhook`, pure-KMP `FirebaseAuthClient`, real Android Google Play `BillingClient` 7.1.1 in `BillingPlatformBridge.android.kt`, real iOS StoreKit 2 `StoreKit2Bridge.swift`, conditional `com.google.gms.google-services` Gradle wiring, and gitignored `credentials.md` + `google-services.json` + `GoogleService-Info.plist`)*
   - Remaining manual console actions: run `firebase deploy` from `firebase/`, enable Google/Apple Sign-In in Firebase Console, and create `hisword_sync_monthly` / `hisword_sync_yearly` subscriptions in Play Console & App Store Connect.
@@ -280,12 +280,12 @@ These are the highest-leverage fixes because several already-built features cann
 
 - [x] **DECISION 1 (`EX.2` — Songs & Hymns):** Implemented Hybrid (Dedicated Backend API + Web Hymnal + SWORD GenBooks + offline starter hymns). See `docs/SONGS_AND_HYMNS.md`.
 - [x] **DECISION 2 (`SW.5` — Starter SWORD Modules):** Implemented Hybrid (lean store APK with one-tap Onboarding Starter Pack downloader + optional offline `assets/sword/` drop-in). See `docs/STARTER_MODULES.md`.
-- [x] **DECISION 3 (`PL.5` — Desktop Target):** Recommended **NativePHP** wrapping `hisword/backend/` (zero UI duplication, 100% offline SWORD + SQLite FTS5, Firebase JS sync). See `docs/DESKTOP_STRATEGY.md`.
+- [x] **DECISION 3 (`PL.5` — Desktop Target):** Implemented **NativePHP Desktop** (`nativephp/desktop ^2.6`) directly inside `hisword/backend/` (zero UI duplication, 100% offline SWORD + SQLite FTS5, native menus/shortcuts/tray/secondary windows/file dialogs, Windows/macOS/Linux CI build workflow). See `docs/DESKTOP_STRATEGY.md`.
 - [x] **DECISION 4 (`PL.7` — Kotlin Package Namespace):** Refactored completely to `com.adventdigital.hisword.*` across all 145 mobile files.
 - [ ] **DECISION 5 (`PL.6` / `EX.7` / `EX.8` — Deferred Until Final Release Phase):**
   - **Firebase Auth & Firestore (`hisword-144`):** Email/Password, Google, and Apple sign-in are enabled; Firestore rules & indexes configured in `firebase/`; secret files (`credentials.md`, `google-services.json`, `GoogleService-Info.plist`) safely gitignored.
   - **Billing / Payments (DEFERRED TO FINAL RELEASE PHASE per user direction):** Play Console & App Store Connect subscription SKUs (`hisword_sync_monthly`, `hisword_sync_yearly`), `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` secret, and `firebase deploy --only functions` will be configured last before public launch.
-  - **Optional later:** NativePHP desktop wrapper (`PL.5`), Sentry DSN value (`hiswordSentryDsn` Gradle property).
+  - **Optional later:** Sentry DSN value (`hiswordSentryDsn` Gradle property) & production Laravel Forge webhook (`FORGE_DEPLOY_URL`).
 
 ---
 

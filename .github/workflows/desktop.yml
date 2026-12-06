@@ -1,0 +1,78 @@
+name: Desktop Build (NativePHP)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_os:
+        description: 'Target OS (all, win, mac, linux)'
+        required: false
+        default: 'all'
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win
+            artifact_glob: 'backend/dist/*.exe'
+          - os: macos-14
+            platform: mac
+            artifact_glob: 'backend/dist/*.dmg'
+          - os: ubuntu-latest
+            platform: linux
+            artifact_glob: 'backend/dist/*.AppImage'
+
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, pdo_sqlite, zip
+          coverage: none
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'backend/package-lock.json'
+
+      - name: Install Composer & NPM dependencies
+        run: |
+          composer install --no-interaction --prefer-dist --optimize-autoloader
+          npm ci
+          npm run build
+
+      - name: Prepare offline SQLite desktop env
+        shell: bash
+        run: |
+          cp .env.example .env
+          sed -i.bak 's/^DB_CONNECTION=.*/DB_CONNECTION=sqlite/' .env || true
+          touch database/database.sqlite
+          php artisan key:generate
+          php artisan migrate --force
+          php artisan native:install --force --no-interaction
+
+      - name: Build NativePHP Desktop installer (${{ matrix.platform }})
+        env:
+          NATIVEPHP_APP_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '1.0.0' }}
+        run: php artisan native:build ${{ matrix.platform }} --no-interaction
+
+      - name: Upload desktop installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hisword-desktop-${{ matrix.platform }}
+          path: ${{ matrix.artifact_glob }}
+          if-no-files-found: warn
