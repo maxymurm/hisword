@@ -18,12 +18,13 @@ use Symfony\Component\HttpFoundation\Response;
 class SetLocale
 {
     public const SUPPORTED_LOCALES = [
-        'en', 'af', 'ar', 'bg', 'cs', 'de', 'es', 'fr', 'hu', 'it',
-        'ja', 'ko', 'lt', 'my', 'nl', 'pl', 'pt', 'pt-BR', 'ro', 'ru',
-        'sk', 'sl', 'sv', 'th', 'tpi', 'uk', 'vi', 'zh-Hans', 'zh-Hant',
+        'en', 'en-GB', 'af', 'ar', 'bg', 'br', 'cs', 'cy', 'da', 'de', 'es', 'et',
+        'fa', 'fi', 'fr', 'he', 'hu', 'it', 'ja', 'ko', 'lt', 'lv', 'my', 'nb',
+        'nl', 'pl', 'pt', 'pt-BR', 'ro', 'ru', 'sk', 'sl', 'sv', 'th', 'tpi',
+        'tr', 'uk', 'vi', 'zh-Hans', 'zh-Hant',
     ];
 
-    public const RTL_LOCALES = ['ar'];
+    public const RTL_LOCALES = ['ar', 'fa', 'he'];
 
     public function handle(Request $request, Closure $next): Response
     {

@@ -407,6 +407,72 @@ export default function Modules({ modules, counts, types, languages, filters, ac
                     </div>
                 )}
 
+                {/* Xiphos Module Maintenance (XI.10) & BibleTime Bookshelf Grouping / Index Manager (BT.1) */}
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800/40 px-3 py-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-gray-700 dark:text-gray-300">Bookshelf Grouping:</span>
+                        <select
+                            defaultValue={localStorage.getItem('bt_bookshelf_grouping') || 'cat_lang'}
+                            onChange={(e) => {
+                                localStorage.setItem('bt_bookshelf_grouping', e.target.value);
+                                setZipNotice(`Bookshelf grouping mode set to: ${e.target.options[e.target.selectedIndex].text}`);
+                            }}
+                            className="rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-2 py-1 text-xs"
+                        >
+                            <option value="cat_lang">Category → Language</option>
+                            <option value="cat">Category Only</option>
+                            <option value="lang_cat">Language → Category</option>
+                            <option value="lang">Language Only</option>
+                            <option value="none">No Grouping (Flat)</option>
+                            <option value="indexing">Indexed / Unindexed</option>
+                        </select>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={async () => {
+                                const res = await fetch('/api/v1/modules/indexes', { headers: { Accept: 'application/json' } });
+                                if (res.ok) {
+                                    const d = await res.json();
+                                    setZipNotice(`Search Index Maintenance: ${d.indexed?.length ?? 0} indexed, ${d.unindexed?.length ?? 0} unindexed (${d.total_installed ?? 0} installed).`);
+                                }
+                            }}
+                            className="rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-2.5 py-1 font-medium hover:bg-gray-100 dark:hover:bg-gray-800"
+                        >
+                            🔍 Check Search Indexes
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const key = prompt('Enter installed module key to build Fast-Search FTS5 index (e.g. KJV):', 'KJV');
+                                if (!key) return;
+                                fetch(`/api/v1/modules/${encodeURIComponent(key)}/index`, {
+                                    method: 'POST',
+                                    headers: {
+                                        Accept: 'application/json',
+                                        'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '',
+                                    },
+                                })
+                                    .then((r) => r.json())
+                                    .then((d) => setZipNotice(d.indexed ? `Built FTS5 index for ${d.key} (${d.verse_count} verses).` : 'Indexing failed.'));
+                            }}
+                            className="rounded border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/30 px-2.5 py-1 font-medium text-indigo-700 dark:text-indigo-300"
+                        >
+                            ⚡ Build Index
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const key = prompt('Enter installed module key to archive as SWORD .zip (e.g. KJV):', 'KJV');
+                                if (key) window.location.href = `/api/v1/modules/${encodeURIComponent(key)}/archive`;
+                            }}
+                            className="rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-2.5 py-1 font-medium hover:bg-gray-100 dark:hover:bg-gray-800"
+                        >
+                            📦 Archive .zip
+                        </button>
+                    </div>
+                </div>
+
                 {showUpgradesModal && (
                     <Card className="p-4 space-y-3">
                         <div className="flex items-center justify-between">

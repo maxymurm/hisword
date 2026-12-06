@@ -14,20 +14,29 @@ data class AppLocaleInfo(
 )
 
 /**
- * 25-Locale Internationalization & RTL Registry (PS.12 + EZ.15) aligned with Web Backend + Ezra locales
- * (`ro`, `sk`, `sl`, `pt-BR`, `uk`, `cs`, `sv`, `th` included) plus localized reference separator & UI strings.
+ * 43-Locale Internationalization & RTL Registry (PS.12 + EZ.15 + BS.7 + XI.13 + BT.10)
+ * aligned across PocketSword, Ezra, Bishop, Xiphos, and BibleTime locales plus independent
+ * Bible Book-Name Language setting (`BT.10`).
  */
 object LocalizationUtils {
     const val KEY_APP_LOCALE = "app_ui_locale"
+    const val KEY_BOOKNAME_LOCALE = "bible_bookname_locale"
 
     val supportedLocales: List<AppLocaleInfo> = listOf(
         AppLocaleInfo("en", "English", "English"),
+        AppLocaleInfo("en-GB", "English (UK)", "English (UK)"),
         AppLocaleInfo("af", "Afrikaans", "Afrikaans"),
         AppLocaleInfo("ar", "Arabic", "العربية", isRtl = true),
         AppLocaleInfo("bg", "Bulgarian", "Български"),
+        AppLocaleInfo("br", "Breton", "Brezhoneg"),
         AppLocaleInfo("cs", "Czech", "Čeština", chapterVerseSeparator = ","),
+        AppLocaleInfo("cy", "Welsh", "Cymraeg"),
+        AppLocaleInfo("da", "Danish", "Dansk", chapterVerseSeparator = ","),
         AppLocaleInfo("de", "German", "Deutsch", chapterVerseSeparator = ","),
         AppLocaleInfo("es", "Spanish", "Español"),
+        AppLocaleInfo("et", "Estonian", "Eesti"),
+        AppLocaleInfo("fa", "Persian", "فارسی", isRtl = true),
+        AppLocaleInfo("fi", "Finnish", "Suomi"),
         AppLocaleInfo("fr", "French", "Français"),
         AppLocaleInfo("he", "Hebrew", "עברית", isRtl = true),
         AppLocaleInfo("hi", "Hindi", "हिन्दी"),
@@ -37,7 +46,9 @@ object LocalizationUtils {
         AppLocaleInfo("ja", "Japanese", "日本語"),
         AppLocaleInfo("ko", "Korean", "한국어"),
         AppLocaleInfo("lt", "Lithuanian", "Lietuvių"),
+        AppLocaleInfo("lv", "Latvian", "Latviešu"),
         AppLocaleInfo("my", "Burmese", "မြန်မာ"),
+        AppLocaleInfo("nb", "Norwegian Bokmål", "Norsk Bokmål"),
         AppLocaleInfo("nl", "Dutch", "Nederlands"),
         AppLocaleInfo("pl", "Polish", "Polski", chapterVerseSeparator = ","),
         AppLocaleInfo("pt", "Portuguese", "Português"),
@@ -50,13 +61,23 @@ object LocalizationUtils {
         AppLocaleInfo("sw", "Swahili", "Kiswahili"),
         AppLocaleInfo("th", "Thai", "ไทย"),
         AppLocaleInfo("tpi", "Tok Pisin", "Tok Pisin"),
+        AppLocaleInfo("tr", "Turkish", "Türkçe"),
         AppLocaleInfo("uk", "Ukrainian", "Українська"),
         AppLocaleInfo("vi", "Vietnamese", "Tiếng Việt"),
-        AppLocaleInfo("zh", "Chinese", "中文"),
+        AppLocaleInfo("zh-Hans", "Chinese (Simplified)", "中文 (简体)"),
+        AppLocaleInfo("zh-Hant", "Chinese (Traditional)", "中文 (繁體)"),
     )
 
     private val _currentLocale = MutableStateFlow(supportedLocales.first())
     val currentLocale: StateFlow<AppLocaleInfo> = _currentLocale.asStateFlow()
+
+    private val _bookNameLocale = MutableStateFlow("auto")
+    val bookNameLocale: StateFlow<String> = _bookNameLocale.asStateFlow()
+
+    fun setBookNameLanguage(code: String, settings: Settings? = null) {
+        _bookNameLocale.value = code.ifBlank { "auto" }
+        settings?.putString(KEY_BOOKNAME_LOCALE, _bookNameLocale.value)
+    }
 
     fun load(settings: Settings): AppLocaleInfo {
         val code = settings.getStringOrNull(KEY_APP_LOCALE) ?: "en"
@@ -91,7 +112,7 @@ object LocalizationUtils {
 
     fun isRtl(code: String): Boolean = findLocale(code).isRtl
 
-    private fun findLocale(code: String): AppLocaleInfo =
+    fun findLocale(code: String): AppLocaleInfo =
         supportedLocales.firstOrNull { it.code.equals(code, ignoreCase = true) }
             ?: supportedLocales.firstOrNull { it.code.equals(code.substringBefore('-'), ignoreCase = true) }
             ?: supportedLocales.first()

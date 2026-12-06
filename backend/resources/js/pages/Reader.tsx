@@ -3,6 +3,9 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import AppLayout from '@/layouts/AppLayout';
 import AudioPlayer from '@/components/AudioPlayer';
 import BishopVerseStudyDrawer, { type BishopTab } from '@/components/BishopVerseStudyDrawer';
+import XiphosBibleTimeStudio, { type HoverPreviewPayload, type StudioDisplayOptions } from '@/components/XiphosBibleTimeStudio';
+import { useAutoScroll } from '@/hooks/useAutoScroll';
+import { parseQuickReference } from '@/utils/passageParser';
 import CommentaryPanel from '@/components/CommentaryPanel';
 import DictionaryPopup from '@/components/DictionaryPopup';
 import EzraNavigationPane from '@/components/EzraNavigationPane';
@@ -273,6 +276,93 @@ export default function Reader() {
     const [tabSearchWhole, setTabSearchWhole] = useState(false);
     const [tabSearchType, setTabSearchType] = useState<'phrase' | 'multi_word'>('phrase');
     const [tabSearchIdx, setTabSearchIdx] = useState(0);
+
+    // Xiphos & BibleTime Studio state (Mag/Previewer, Auto-Scroll, Quick-Jump, Display Templates, BroadcastChannel)
+    const [xiphosStudioOpen, setXiphosStudioOpen] = useState(false);
+    const [xiphosStudioTab, setXiphosStudioTab] = useState('previewer');
+    const [quickJumpText, setQuickJumpText] = useState('');
+    const [hoverPreview, setHoverPreview] = useState<HoverPreviewPayload | null>(null);
+    const [hoverLocked, setHoverLocked] = useState(false);
+    const [studioDisplay, setStudioDisplay] = useState<StudioDisplayOptions>(() => ({
+        variants: 'primary',
+        transliterate: 'off',
+        columns: 1,
+        doublespace: false,
+        showVerseNumbers: true,
+        highlightCurrentVerse: true,
+        verseNumStyle: 'superscript',
+        displayTemplate: 'Simple',
+        mdiMode: 'tabbed',
+        linkedTabs: false,
+        baseZoomDelta: 0,
+    }));
+    const autoScroll = useAutoScroll(true);
+
+    // Global hotkeys (Ctrl+R Copy by References, F2 Bible Study HowTo, Alt+X Studio) & BroadcastChannel Parallel Sync
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r' && !e.shiftKey) {
+                e.preventDefault();
+                setXiphosStudioTab('export');
+                setXiphosStudioOpen(true);
+            } else if (e.key === 'F2') {
+                e.preventDefault();
+                setXiphosStudioTab('howto');
+                setXiphosStudioOpen(true);
+            } else if (e.altKey && e.key.toLowerCase() === 'x') {
+                e.preventDefault();
+                setXiphosStudioOpen((o) => !o);
+            }
+        };
+        const onMouseOver = (e: MouseEvent) => {
+            if (hoverLocked || e.shiftKey) return;
+            const el = e.target as HTMLElement | null;
+            if (!el) return;
+            if (el.classList.contains('footnote')) {
+                setHoverPreview({ type: 'Footnote', title: 'Note', body: el.getAttribute('data-footnote') || el.title });
+            } else if (el.classList.contains('cross-ref')) {
+                setHoverPreview({ type: 'Cross-Reference', title: el.getAttribute('data-osis-refs') || 'XRef', body: el.getAttribute('data-xref') || el.title });
+            } else if (el.classList.contains('strongs-link')) {
+                const sn = el.getAttribute('data-strongs') || el.textContent || '';
+                setHoverPreview({ type: 'Strong’s', title: sn, body: `Strong's ${sn} — tap for full multi-lexicon breakdown.` });
+            } else if (el.classList.contains('abbreviation')) {
+                setHoverPreview({ type: 'Abbreviation', title: el.textContent || '', body: el.getAttribute('data-expansion') || el.title });
+            }
+        };
+        const onDblClick = () => {
+            const sel = window.getSelection()?.toString().trim();
+            if (!sel || sel.length < 2 || sel.includes(' ')) return;
+            fetch(`/api/v1/info/resolve?type=dictionary&value=${encodeURIComponent(sel)}`, { headers: { Accept: 'application/json' } })
+                .then((r) => (r.ok ? r.json() : null))
+                .then((d) => {
+                    if (d) {
+                        setHoverPreview({ type: 'Dictionary (Double-Click)', title: sel, entries: d.entries || [], body: (!d.entries || d.entries.length === 0) ? `No dictionary entry found for "${sel}".` : undefined });
+                    }
+                })
+                .catch(() => {});
+        };
+        window.addEventListener('keydown', onKeyDown);
+        document.addEventListener('mouseover', onMouseOver);
+        document.addEventListener('dblclick', onDblClick);
+
+        let bc: BroadcastChannel | null = null;
+        try {
+            bc = new BroadcastChannel('hisword-parallel-sync');
+            bc.onmessage = (ev) => {
+                if (ev.data?.type === 'navigate' && ev.data.book && ev.data.chapter) {
+                    router.get('/read', { module: ev.data.moduleKey || moduleKey, book: ev.data.book, chapter: ev.data.chapter }, { preserveState: true });
+                }
+            };
+        } catch {
+            // ignore
+        }
+        return () => {
+            window.removeEventListener('keydown', onKeyDown);
+            document.removeEventListener('mouseover', onMouseOver);
+            document.removeEventListener('dblclick', onDblClick);
+            bc?.close();
+        };
+    }, [hoverLocked, moduleKey]);
     // Bishop Scholarly Verse Study (Interlinear, NTVMR Witnesses/Variants, Eusebian Canons, BibleSync)
     const [bishopStudyOpen, setBishopStudyOpen] = useState(false);
     const [bishopStudyTab, setBishopStudyTab] = useState<BishopTab>('interlinear');
@@ -909,6 +999,38 @@ export default function Reader() {
                                 📜 Study+
                             </button>
 
+                            {/* Xiphos & BibleTime Quick-Jump Parser (XI.12) & Studio Button */}
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    const parsed = parseQuickReference(quickJumpText);
+                                    if (parsed) {
+                                        setQuickJumpText('');
+                                        router.get('/read', { module: moduleKey, book: parsed.book, chapter: parsed.chapter });
+                                    }
+                                }}
+                                className="hidden md:inline-flex items-center"
+                            >
+                                <input
+                                    type="text"
+                                    value={quickJumpText}
+                                    onChange={(e) => setQuickJumpText(e.target.value)}
+                                    placeholder="Jump (e.g. jn 3.16)"
+                                    className="w-32 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 py-0.5 text-xs"
+                                    title="Free-form quick jump (e.g. jn3.16, 1co 13:4, ps 23)"
+                                />
+                            </form>
+                            <button
+                                onClick={() => {
+                                    setXiphosStudioTab('previewer');
+                                    setXiphosStudioOpen(true);
+                                }}
+                                className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition-colors"
+                                title="Xiphos & BibleTime Studio (Mag, Verse List, Ctrl+R LaTeX/Parallel Export, Prayer Journals, RawFiles, Search Analysis, Display Templates, F2 HowTo)"
+                            >
+                                ⚡ Studio
+                            </button>
+
                             {/* Print Chapter button */}
                             {currentBook && (
                                 <a
@@ -1395,6 +1517,35 @@ export default function Reader() {
                         chapter={chapterNumber}
                         verse={selectedVerses.size > 0 ? Math.min(...selectedVerses) : 1}
                         onClose={() => setBishopStudyOpen(false)}
+                    />
+                )}
+
+                {/* Xiphos & BibleTime Studio Drawer + Teleprompter Auto-Scroll HUD */}
+                {autoScroll.speed !== 0 && (
+                    <div className="fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-lg">
+                        <span>Auto-Scroll {autoScroll.speed > 0 ? '↓' : '↑'} {Math.abs(autoScroll.speed)}x {autoScroll.paused ? '(Paused)' : ''}</span>
+                        <button onClick={autoScroll.togglePause} className="rounded bg-white/20 px-1.5 py-0.5">{autoScroll.paused ? '▶' : '⏸'}</button>
+                        <button onClick={autoScroll.stop} className="rounded bg-white/20 px-1.5 py-0.5">✕</button>
+                    </div>
+                )}
+                {currentBook && (
+                    <XiphosBibleTimeStudio
+                        open={xiphosStudioOpen}
+                        initialTab={xiphosStudioTab}
+                        onClose={() => setXiphosStudioOpen(false)}
+                        moduleKey={moduleKey}
+                        availableModules={modules}
+                        bookOsis={currentBook.osis_id}
+                        bookName={currentBook.name}
+                        chapter={chapterNumber}
+                        verse={selectedVerses.size > 0 ? Math.min(...selectedVerses) : 1}
+                        hoverPreview={hoverPreview}
+                        hoverLocked={hoverLocked}
+                        onToggleHoverLock={() => setHoverLocked((l) => !l)}
+                        displayOptions={studioDisplay}
+                        onChangeDisplayOptions={setStudioDisplay}
+                        autoScroll={autoScroll}
+                        onNavigate={(b, c) => router.get('/read', { module: moduleKey, book: b, chapter: c })}
                     />
                 )}
 

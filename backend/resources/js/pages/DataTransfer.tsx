@@ -160,6 +160,52 @@ export default function DataTransfer({ counts }: Props) {
                         )}
                     </div>
                 </div>
+
+                {/* CrossWire <SwordBookmarks> XML Interchange (Xiphos XI.8 & BibleTime BT.5 .xml / .btb) */}
+                <div className="mt-6 bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+                    <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-1">
+                        CrossWire SwordBookmarks XML (Xiphos &amp; BibleTime .xml / .btb)
+                    </h2>
+                    <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
+                        Losslessly exchange nested bookmark folders with Xiphos, BibleTime, and desktop SWORD apps.
+                    </p>
+                    <div className="flex flex-wrap gap-3">
+                        <a
+                            href="/api/v1/bookmarks/export/xml"
+                            className="inline-flex items-center px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm font-medium"
+                        >
+                            Export SwordBookmarks XML
+                        </a>
+                        <label className="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 cursor-pointer">
+                            Import .xml / .btb
+                            <input
+                                type="file"
+                                accept=".xml,.btb"
+                                className="hidden"
+                                onChange={async (e) => {
+                                    const file = e.target.files?.[0];
+                                    if (!file) return;
+                                    const xml = await file.text();
+                                    const res = await fetch('/api/v1/bookmarks/import/xml', {
+                                        method: 'POST',
+                                        headers: {
+                                            'Content-Type': 'application/json',
+                                            Accept: 'application/json',
+                                            'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '',
+                                        },
+                                        body: JSON.stringify({ xml }),
+                                    });
+                                    if (res.ok) {
+                                        const d = await res.json();
+                                        setImportResult({ bookmarks: d.imported || 0, highlights: 0, notes: 0, pins: 0 });
+                                    } else {
+                                        setError('Failed to import SwordBookmarks XML.');
+                                    }
+                                }}
+                            />
+                        </label>
+                    </div>
+                </div>
             </div>
         </AppLayout>
     );

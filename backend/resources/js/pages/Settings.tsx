@@ -322,20 +322,30 @@ export default function Settings({ user, appVersion, phpVersion, laravelVersion 
                                 onChange={e => handleLanguageChange(e.target.value)}
                                 className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-1.5 text-sm"
                             >
-                                <option value="en">English</option>
+                                <option value="en">English (US)</option>
+                                <option value="en-GB">English (UK)</option>
                                 <option value="af">Afrikaans</option>
-                                <option value="ar">العربية (Arabic)</option>
+                                <option value="ar">العربية (Arabic — RTL)</option>
                                 <option value="bg">Български (Bulgarian)</option>
+                                <option value="br">Brezhoneg (Breton)</option>
                                 <option value="cs">Čeština (Czech)</option>
+                                <option value="cy">Cymraeg (Welsh)</option>
+                                <option value="da">Dansk (Danish)</option>
                                 <option value="de">Deutsch</option>
                                 <option value="es">Español</option>
+                                <option value="et">Eesti (Estonian)</option>
+                                <option value="fa">فارسی (Persian — RTL)</option>
+                                <option value="fi">Suomi (Finnish)</option>
                                 <option value="fr">Français</option>
+                                <option value="he">עברית (Hebrew — RTL)</option>
                                 <option value="hu">Magyar (Hungarian)</option>
                                 <option value="it">Italiano</option>
                                 <option value="ja">日本語</option>
                                 <option value="ko">한국어</option>
                                 <option value="lt">Lietuvių (Lithuanian)</option>
+                                <option value="lv">Latviešu (Latvian)</option>
                                 <option value="my">မြန်မာ (Burmese)</option>
+                                <option value="nb">Norsk Bokmål</option>
                                 <option value="nl">Nederlands</option>
                                 <option value="pl">Polski (Polish)</option>
                                 <option value="pt">Português</option>
@@ -347,6 +357,7 @@ export default function Settings({ user, appVersion, phpVersion, laravelVersion 
                                 <option value="sv">Svenska</option>
                                 <option value="th">ไทย (Thai)</option>
                                 <option value="tpi">Tok Pisin</option>
+                                <option value="tr">Türkçe (Turkish)</option>
                                 <option value="uk">Українська</option>
                                 <option value="vi">Tiếng Việt (Vietnamese)</option>
                                 <option value="zh-Hans">中文 (简体)</option>
@@ -356,7 +367,7 @@ export default function Settings({ user, appVersion, phpVersion, laravelVersion 
                                 type="button"
                                 onClick={() => {
                                     const nav = navigator.language || 'en';
-                                    const supported = ['en','af','ar','bg','cs','de','es','fr','hu','it','ja','ko','lt','my','nl','pl','pt','pt-BR','ro','ru','sk','sl','sv','th','tpi','uk','vi','zh-Hans','zh-Hant'];
+                                    const supported = ['en','en-GB','af','ar','bg','br','cs','cy','da','de','es','et','fa','fi','fr','he','hu','it','ja','ko','lt','lv','my','nb','nl','pl','pt','pt-BR','ro','ru','sk','sl','sv','th','tpi','tr','uk','vi','zh-Hans','zh-Hant'];
                                     const match = supported.find(l => l.toLowerCase() === nav.toLowerCase())
                                         ?? supported.find(l => l.toLowerCase() === nav.split('-')[0].toLowerCase())
                                         ?? 'en';
@@ -368,6 +379,35 @@ export default function Settings({ user, appVersion, phpVersion, laravelVersion 
                                 Auto-Detect
                             </button>
                         </div>
+                    </SettingsRow>
+                    <SettingsRow label="Bible Book-Name Language (BT.10)" description="Localize Bible book names independently of app UI language">
+                        <select
+                            defaultValue={localStorage.getItem('bookname_language') || 'auto'}
+                            onChange={(e) => {
+                                saveSetting('bookname_language', e.target.value);
+                                setStatusMessage(`Book-name language set to ${e.target.value}`);
+                            }}
+                            className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-1.5 text-xs"
+                        >
+                            <option value="auto">Follow App UI Language</option>
+                            <option value="en">English (Genesis..Revelation)</option>
+                            <option value="de">Deutsch (1. Mose..Offenbarung)</option>
+                            <option value="es">Español (Génesis..Apocalipsis)</option>
+                            <option value="fr">Français (Genèse..Apocalypse)</option>
+                            <option value="ar">العربية (التكوين..الرؤيا)</option>
+                            <option value="he">עברית (בראשית..)</option>
+                            <option value="ru">Русский (Бытие..Откровение)</option>
+                            <option value="zh-Hans">中文 (创世记..启示录)</option>
+                        </select>
+                    </SettingsRow>
+                    <SettingsRow label="Show Devotional & Tip on Startup (XI.12 / BT.9)" description="Display daily devotional and study tip banner when opening HisWord">
+                        <Toggle
+                            checked={localStorage.getItem('show_startup_devotional') === 'true'}
+                            onChange={(v) => {
+                                saveSetting('show_startup_devotional', String(v));
+                                setStatusMessage(v ? 'Startup devotional & tips enabled.' : 'Startup devotional & tips disabled.');
+                            }}
+                        />
                     </SettingsRow>
                     <SettingsRow label="Copy Reference Before Text" description="Place 'John 3:16' above copied verse text">
                         <Toggle

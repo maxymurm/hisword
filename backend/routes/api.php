@@ -247,6 +247,23 @@ Route::prefix('v1')->group(function () {
         Route::post('biblesync/broadcast', [\App\Http\Controllers\Api\V1\BishopStudyController::class, 'bibleSyncBroadcast']);
         Route::get('biblesync/poll', [\App\Http\Controllers\Api\V1\BishopStudyController::class, 'bibleSyncPoll']);
 
+        // Xiphos (XI.1-XI.11) & BibleTime (BT.1-BT.7) Parity Endpoints
+        Route::get('xiphos/prayer-templates', [\App\Http\Controllers\Api\V1\XiphosParityController::class, 'prayerTemplates']);
+        Route::post('xiphos/prayer-journals/export-sword', [\App\Http\Controllers\Api\V1\XiphosParityController::class, 'exportPrayerJournalSword']);
+        Route::post('verse-lists/parse', [\App\Http\Controllers\Api\V1\XiphosParityController::class, 'parseVerseList']);
+        Route::post('export/passage', [\App\Http\Controllers\Api\V1\XiphosParityController::class, 'exportPassage']);
+        Route::post('search/multi-module', [\App\Http\Controllers\Api\V1\XiphosParityController::class, 'multiModuleSearch']);
+        Route::post('search/analysis/export', [\App\Http\Controllers\Api\V1\XiphosParityController::class, 'exportSearchAnalysis']);
+        Route::get('bookmarks/export/xml', [\App\Http\Controllers\Api\V1\XiphosParityController::class, 'exportBookmarksXml']);
+        Route::post('bookmarks/import/xml', [\App\Http\Controllers\Api\V1\XiphosParityController::class, 'importBookmarksXml']);
+        Route::get('modules/indexes', [\App\Http\Controllers\Api\V1\XiphosParityController::class, 'moduleIndexes']);
+        Route::post('modules/{key}/index', [\App\Http\Controllers\Api\V1\XiphosParityController::class, 'buildModuleIndex']);
+        Route::delete('modules/{key}/index', [\App\Http\Controllers\Api\V1\XiphosParityController::class, 'deleteModuleIndex']);
+        Route::get('modules/{key}/archive', [\App\Http\Controllers\Api\V1\XiphosParityController::class, 'archiveModule']);
+        Route::get('info/resolve', [\App\Http\Controllers\Api\V1\XiphosParityController::class, 'resolveHoverInfo']);
+        Route::post('modules/create-personal', [\App\Http\Controllers\Api\V1\XiphosParityController::class, 'createPersonalCommentary']);
+        Route::put('commentaries/{moduleKey}/{book}/{chapter}/{verse}', [\App\Http\Controllers\Api\V1\XiphosParityController::class, 'writePersonalCommentary']);
+
         // Ezra Rich Document Exports (DOCX & Ezra CSV)
         Route::get('export/docx/tagged-verses', [\App\Http\Controllers\Api\V1\DocumentExportController::class, 'taggedVersesDocx']);
         Route::get('export/docx/book-notes', [\App\Http\Controllers\Api\V1\DocumentExportController::class, 'bookNotesDocx']);

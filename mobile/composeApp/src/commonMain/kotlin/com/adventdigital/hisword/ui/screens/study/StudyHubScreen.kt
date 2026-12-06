@@ -32,6 +32,7 @@ class StudyHubScreen : Screen {
         val navigator = LocalNavigator.currentOrThrow
 
         val tools = listOf(
+            StudyToolItem("Xiphos & BibleTime Studio", "Prayer Lists (6 Templates), LaTeX/Parallel Exporter, RawFiles Personal Commentary, XML Bookmarks & Study HowTo") { XiphosBibleTimeStudioScreen() },
             StudyToolItem("Bishop Verse Study & Manuscripts", "Interlinear, Stacked Commentaries, INTF NTVMR Witnesses, Eusebian Canons I–X & BibleSync") { BishopVerseStudyScreen() },
             StudyToolItem("Ezra Tag Analytics & Note Files", "Tag Groups, Book Tag Stats, 2D Heatmap Matrix, Tag Intro/Conclusion & Notebooks") { EzraTagToolsScreen() },
             StudyToolItem("Scripture Memorization", "Word Blur (2s peek), Word Scramble tiles, First-Letter, Type-In & Flashcards") { MemorizationScreen() },
