@@ -15,9 +15,10 @@ class LocalizationTest extends TestCase
     public function test_supported_locales_list(): void
     {
         $expected = [
-            'en', 'ar', 'cs', 'de', 'es', 'fr', 'it',
-            'ja', 'ko', 'nl', 'pt', 'ru', 'sv', 'th',
-            'uk', 'zh-Hans', 'zh-Hant',
+            'en', 'en-GB', 'af', 'ar', 'bg', 'br', 'cs', 'cy', 'da', 'de',
+            'es', 'et', 'fa', 'fi', 'fr', 'he', 'hu', 'it', 'ja', 'ko',
+            'lt', 'lv', 'my', 'nb', 'nl', 'pl', 'pt', 'pt-BR', 'ro', 'ru',
+            'sk', 'sl', 'sv', 'th', 'tpi', 'tr', 'uk', 'vi', 'zh-Hans', 'zh-Hant',
         ];
 
         $this->assertEquals($expected, SetLocale::SUPPORTED_LOCALES);
@@ -25,7 +26,7 @@ class LocalizationTest extends TestCase
 
     public function test_rtl_locales(): void
     {
-        $this->assertEquals(['ar'], SetLocale::RTL_LOCALES);
+        $this->assertEquals(['ar', 'fa', 'he'], SetLocale::RTL_LOCALES);
     }
 
     public function test_default_locale_is_english(): void

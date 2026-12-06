@@ -820,7 +820,7 @@ export default function Reader() {
             <div className={`flex ${isFullscreen ? 'h-screen' : 'h-[calc(100vh-3.5rem)]'} flex-col bg-gray-50 dark:bg-gray-950`}>
                 {/* Toolbar */}
                 <div className="flex-none border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
-                    <div className="mx-auto max-w-5xl flex items-center justify-between px-4 py-2 gap-2">
+                    <div className="mx-auto max-w-5xl flex flex-wrap items-center justify-between px-3 sm:px-4 py-2 gap-1.5 sm:gap-2">
                         {/* Left: Home button + Book & Chapter selector */}
                         <div className="flex items-center gap-2">
                             <Link
@@ -844,6 +844,10 @@ export default function Reader() {
                             </button>
 
                             <button
+                                role="combobox"
+                                aria-expanded={showModuleSelector}
+                                aria-haspopup="listbox"
+                                aria-label="Select Bible module"
                                 onClick={() => { setShowModuleSelector(!showModuleSelector); setShowBookSelector(false); setShowParallelSelector(false); setShowSettings(false); }}
                                 className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-colors"
                             >
@@ -890,7 +894,7 @@ export default function Reader() {
                         </div>
 
                         {/* Right: Settings */}
-                        <div className="flex items-center gap-1">
+                        <div className="flex flex-wrap items-center gap-1">
                             {/* Strong's toggle */}
                             {dictionaryModules.length > 0 && (
                                 <button
@@ -1300,7 +1304,7 @@ export default function Reader() {
                             showGlosses ? '' : 'hide-glosses',
                         ].filter(Boolean).join(' ')}
                     >
-                        <div
+                        <main
                             style={{ paddingLeft: `${margins + 16}px`, paddingRight: `${margins + 16}px`, fontFamily: FONT_FAMILY_MAP[fontFamily] ?? FONT_FAMILY_MAP.system }}
                             className={`mx-auto py-8 ${parallelModules.length > 0 ? 'max-w-7xl' : 'max-w-3xl'}`}
                         >
@@ -1447,7 +1451,7 @@ export default function Reader() {
                                 </Link>
                             ) : <div />}
                         </div>
-                    </div>
+                    </main>
                 </div>
 
                     {/* Commentary panel (desktop: side panel, mobile: bottom sheet) */}
@@ -1528,26 +1532,24 @@ export default function Reader() {
                         <button onClick={autoScroll.stop} className="rounded bg-white/20 px-1.5 py-0.5">✕</button>
                     </div>
                 )}
-                {currentBook && (
-                    <XiphosBibleTimeStudio
-                        open={xiphosStudioOpen}
-                        initialTab={xiphosStudioTab}
-                        onClose={() => setXiphosStudioOpen(false)}
-                        moduleKey={moduleKey}
-                        availableModules={modules}
-                        bookOsis={currentBook.osis_id}
-                        bookName={currentBook.name}
-                        chapter={chapterNumber}
-                        verse={selectedVerses.size > 0 ? Math.min(...selectedVerses) : 1}
-                        hoverPreview={hoverPreview}
-                        hoverLocked={hoverLocked}
-                        onToggleHoverLock={() => setHoverLocked((l) => !l)}
-                        displayOptions={studioDisplay}
-                        onChangeDisplayOptions={setStudioDisplay}
-                        autoScroll={autoScroll}
-                        onNavigate={(b, c) => router.get('/read', { module: moduleKey, book: b, chapter: c })}
-                    />
-                )}
+                <XiphosBibleTimeStudio
+                    open={xiphosStudioOpen}
+                    initialTab={xiphosStudioTab}
+                    onClose={() => setXiphosStudioOpen(false)}
+                    moduleKey={moduleKey}
+                    availableModules={modules}
+                    bookOsis={currentBook?.osis_id ?? 'Gen'}
+                    bookName={currentBook?.name ?? 'Genesis'}
+                    chapter={chapterNumber}
+                    verse={selectedVerses.size > 0 ? Math.min(...selectedVerses) : 1}
+                    hoverPreview={hoverPreview}
+                    hoverLocked={hoverLocked}
+                    onToggleHoverLock={() => setHoverLocked((l) => !l)}
+                    displayOptions={studioDisplay}
+                    onChangeDisplayOptions={setStudioDisplay}
+                    autoScroll={autoScroll}
+                    onNavigate={(b, c) => router.get('/read', { module: moduleKey, book: b, chapter: c })}
+                />
 
                 {/* Ezra VerseListPopup for inline tag / xref inspection */}
                 {verseListPopup && (

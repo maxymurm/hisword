@@ -8,7 +8,7 @@ test.describe('Responsive Design', () => {
         const menuButton = page.getByRole('button', { name: /menu|nav/i });
         if (await menuButton.isVisible()) {
             await menuButton.click();
-            await expect(page.getByRole('navigation')).toBeVisible();
+            await expect(page.getByRole('navigation').first()).toBeVisible();
         }
     });
 

@@ -24,6 +24,7 @@ export default function Register() {
             <form onSubmit={submit} className="space-y-4">
                 <Input
                     label="Full name"
+                    name="name"
                     type="text"
                     value={data.name}
                     onChange={(e) => setData('name', e.target.value)}
@@ -35,6 +36,7 @@ export default function Register() {
 
                 <Input
                     label="Email address"
+                    name="email"
                     type="email"
                     value={data.email}
                     onChange={(e) => setData('email', e.target.value)}
@@ -45,6 +47,7 @@ export default function Register() {
 
                 <Input
                     label="Password"
+                    name="password"
                     type="password"
                     value={data.password}
                     onChange={(e) => setData('password', e.target.value)}
@@ -56,6 +59,7 @@ export default function Register() {
 
                 <Input
                     label="Confirm password"
+                    name="password_confirmation"
                     type="password"
                     value={data.password_confirmation}
                     onChange={(e) => setData('password_confirmation', e.target.value)}

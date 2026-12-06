@@ -72,8 +72,8 @@ export function useSync(): UseSyncReturn {
 
         // Real-time sync via Laravel Reverb (Pusher protocol)
         const userId = auth?.user?.id;
-        let echoChannel: ReturnType<typeof window.Echo.private> | null = null;
-        if (userId && typeof window.Echo !== 'undefined') {
+        let echoChannel: ReturnType<NonNullable<typeof window.Echo>['private']> | null = null;
+        if (userId && window.Echo) {
             const deviceId = localStorage.getItem('ps-device-id') ?? '';
             echoChannel = window.Echo.private(`sync.${userId}`);
             echoChannel.listen('.marker.changed', (e: { device_id?: string }) => {
@@ -98,7 +98,7 @@ export function useSync(): UseSyncReturn {
             if (echoChannel) {
                 echoChannel.stopListening('.marker.changed');
                 echoChannel.stopListening('.plan.progress.changed');
-                window.Echo.leave(`sync.${userId}`);
+                window.Echo?.leave(`sync.${userId}`);
             }
         };
     }, [refresh, syncNow, auth?.user?.id]);

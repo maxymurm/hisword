@@ -23,7 +23,7 @@ export default function Login({ status }: Props) {
     };
 
     return (
-        <AuthLayout title="Welcome back" description="Sign in to your account">
+        <AuthLayout title="Sign in" description="Welcome back — sign in to your account">
             {status && (
                 <div className="mb-4 rounded-lg bg-green-50 dark:bg-green-900/20 p-3 text-sm text-green-600 dark:text-green-400">
                     {status}
@@ -33,6 +33,7 @@ export default function Login({ status }: Props) {
             <form onSubmit={submit} className="space-y-4">
                 <Input
                     label="Email address"
+                    name="email"
                     type="email"
                     value={data.email}
                     onChange={(e) => setData('email', e.target.value)}
@@ -44,6 +45,7 @@ export default function Login({ status }: Props) {
 
                 <Input
                     label="Password"
+                    name="password"
                     type="password"
                     value={data.password}
                     onChange={(e) => setData('password', e.target.value)}

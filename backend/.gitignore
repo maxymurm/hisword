@@ -18,6 +18,8 @@
 /public/storage
 /storage/*.key
 /storage/pail
+/test-results
+/playwright-report
 /vendor
 Homestead.json
 Homestead.yaml

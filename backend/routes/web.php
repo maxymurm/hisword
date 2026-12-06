@@ -42,6 +42,7 @@ Route::get('/offline', function () {
 })->name('offline');
 
 // ── Bible Reader ────────────────────────────────────────────────
+Route::redirect('/reader', '/read');
 Route::get('/read/{module?}/{book?}/{chapter?}', [ReaderController::class, 'show'])
     ->where('chapter', '[0-9]+')
     ->name('reader');
