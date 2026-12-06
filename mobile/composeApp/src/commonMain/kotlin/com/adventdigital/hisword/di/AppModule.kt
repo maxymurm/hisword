@@ -33,10 +33,11 @@ val appModule = module {
 
     // HTTP Client
     single {
-        val authRepo: AuthRepository = get()
+        val tokenStorage: com.adventdigital.hisword.data.auth.TokenStorage = get()
+        val settings: Settings = get()
         HttpClientFactory.create(
             baseUrl = ApiConfig.BASE_URL,
-            tokenProvider = { authRepo.getToken() },
+            tokenProvider = { tokenStorage.getAccessToken() ?: settings.getStringOrNull("auth_token") },
         )
     }
 

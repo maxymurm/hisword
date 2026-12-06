@@ -132,7 +132,7 @@ class BibleReaderScreen(
                     ReaderTopBar(
                         bookName = state.bookName,
                         chapter = state.chapter,
-                        moduleName = state.moduleName,
+                        moduleName = state.moduleKey.ifBlank { state.moduleName },
                         showStrongs = state.showStrongs,
                         onBack = { navigator.pop() },
                         onBookPicker = {
@@ -749,19 +749,28 @@ private fun ReaderTopBar(
     onCommentary: () -> Unit,
     onFullscreen: () -> Unit = {},
 ) {
+    var showOverflowMenu by remember { mutableStateOf(false) }
+
     TopAppBar(
         navigationIcon = {
-            TextButton(onClick = onBack) { Text("Back") }
+            IconButton(onClick = onBack) {
+                Text("\u2190", style = MaterialTheme.typography.titleLarge)
+            }
         },
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                TextButton(onClick = onBookPicker, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                TextButton(
+                    onClick = onBookPicker,
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                ) {
                     Text(
                         "$bookName $chapter",
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
                     )
                 }
                 if (moduleName.isNotEmpty()) {
@@ -771,6 +780,7 @@ private fun ReaderTopBar(
                             Text(
                                 moduleName.take(6),
                                 style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
                             )
                         },
                     )
@@ -778,24 +788,46 @@ private fun ReaderTopBar(
             }
         },
         actions = {
-            TextButton(onClick = onSearch, contentPadding = PaddingValues(horizontal = 3.dp)) { Text("\uD83D\uDD0D") }
-            TextButton(onClick = onToggleNightMode, contentPadding = PaddingValues(horizontal = 3.dp)) {
-                Text(if (isNightMode) "\u2600" else "\uD83C\uDF19")
+            IconButton(onClick = onSearch) {
+                Text("\uD83D\uDD0D", style = MaterialTheme.typography.titleMedium)
             }
-            TextButton(onClick = onSplit, contentPadding = PaddingValues(horizontal = 3.dp)) { Text("Split") }
-            TextButton(onClick = onToggleStrongs, contentPadding = PaddingValues(horizontal = 3.dp)) {
-                Text(
-                    "S#",
-                    fontWeight = if (showStrongs) FontWeight.Bold else FontWeight.Normal,
-                    color = if (showStrongs) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            IconButton(onClick = onAppearance) {
+                Text("Aa", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             }
-            TextButton(onClick = onToggleTts, contentPadding = PaddingValues(horizontal = 3.dp)) {
-                Text(if (isSpeaking) "\u23F9" else "\uD83D\uDD0A")
+            Box {
+                IconButton(onClick = { showOverflowMenu = true }) {
+                    Text("\u22EE", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                }
+                DropdownMenu(
+                    expanded = showOverflowMenu,
+                    onDismissRequest = { showOverflowMenu = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(if (isNightMode) "\u2600 Day Mode" else "\uD83C\uDF19 Night Mode") },
+                        onClick = { showOverflowMenu = false; onToggleNightMode() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("\u25EB Split-Screen Reader") },
+                        onClick = { showOverflowMenu = false; onSplit() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (showStrongs) "S# Hide Strong's Numbers" else "S# Show Strong's Numbers") },
+                        onClick = { showOverflowMenu = false; onToggleStrongs() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (isSpeaking) "\u23F9 Stop Audio / TTS" else "\uD83D\uDD0A Listen (Audio / TTS)") },
+                        onClick = { showOverflowMenu = false; onToggleTts() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("\uD83D\uDCD6 Commentary Panel") },
+                        onClick = { showOverflowMenu = false; onCommentary() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("\u26F6 Fullscreen Mode") },
+                        onClick = { showOverflowMenu = false; onFullscreen() },
+                    )
+                }
             }
-            TextButton(onClick = onAppearance, contentPadding = PaddingValues(horizontal = 3.dp)) { Text("Aa") }
-            TextButton(onClick = onCommentary, contentPadding = PaddingValues(horizontal = 3.dp)) { Text("Cm") }
-            TextButton(onClick = onFullscreen, contentPadding = PaddingValues(horizontal = 3.dp)) { Text("\u26F6") }
         },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer,

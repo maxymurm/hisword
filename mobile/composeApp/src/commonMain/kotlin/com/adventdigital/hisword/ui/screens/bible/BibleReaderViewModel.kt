@@ -100,9 +100,9 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
     private var navIndex = -1
 
     init {
+        restoreLastPosition()
         loadModules()
         loadMarkerCaches()
-        restoreLastPosition()
         screenModelScope.launch {
             ReaderPreferencesStore.prefs.collect { p ->
                 _state.value = _state.value.copy(
@@ -612,10 +612,12 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
         _state.value = _state.value.copy(isLoading = true)
         screenModelScope.launch {
             val verses = reader.readChapter(key, bookId, chapter)
-            _state.value = _state.value.copy(
-                items = buildReaderItems(verses),
-                isLoading = false,
-            )
+            if (_state.value.bookId == bookId && _state.value.chapter == chapter && _state.value.moduleKey == key) {
+                _state.value = _state.value.copy(
+                    items = buildReaderItems(verses),
+                    isLoading = false,
+                )
+            }
         }
     }
 
