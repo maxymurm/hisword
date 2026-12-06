@@ -5,74 +5,73 @@ namespace App\Services\Sword\Readers;
 use App\Services\Sword\Versification\VersificationInterface;
 
 /**
- * Factory to create the appropriate binary reader for a SWORD module
- * based on its ModDrv configuration.
+ * Factory creating the exact SWORD binary reader for every ModDrv driver:
+ * zText, zText4, RawText, RawText4, zCom, zCom4, RawCom, RawCom4, RawFiles,
+ * zLD, RawLD, RawLD4, RawGenBook.
  */
 class ReaderFactory
 {
     /**
-     * Create a text/commentary reader (implements ReaderInterface).
-     *
-     * @param string                       $modDrv        Module driver (zText, rawText, rawText4, zCom, zCom4, rawCom, rawCom4)
-     * @param string                       $dataPath      Absolute path to the module data directory
-     * @param string|null                  $cipherKey     Cipher key for locked modules
-     * @param VersificationInterface|null  $versification Versification to use (defaults to KJV)
-     * @return ReaderInterface
+     * @param array{block_type?: ?string, compress_type?: ?string, encoding?: ?string} $options
      */
     public static function createTextReader(
         string $modDrv,
         string $dataPath,
         ?string $cipherKey = null,
         ?VersificationInterface $versification = null,
+        array $options = [],
     ): ReaderInterface {
-        return match (strtolower($modDrv)) {
-            'ztext'    => new ZTextReader($dataPath, $cipherKey, $versification),
-            'rawtext'  => new RawTextReader($dataPath, false, $cipherKey, $versification),
-            'rawtext4' => new RawTextReader($dataPath, true, $cipherKey, $versification),
-            'zcom', 'zcom4' => new ZComReader($dataPath, $cipherKey, $versification),
-            'rawcom'   => new RawComReader($dataPath, false, $cipherKey, $versification),
-            'rawcom4'  => new RawComReader($dataPath, true, $cipherKey, $versification),
+        $blockType = $options['block_type'] ?? null;
+        $compressType = $options['compress_type'] ?? null;
+        $encoding = $options['encoding'] ?? null;
+
+        return match (strtolower(trim($modDrv))) {
+            'ztext'    => new ZTextReader($dataPath, $cipherKey, $versification, false, $blockType, $compressType, $encoding),
+            'ztext4'   => new ZTextReader($dataPath, $cipherKey, $versification, true, $blockType, $compressType, $encoding),
+            'rawtext'  => new RawTextReader($dataPath, false, $cipherKey, $versification, $encoding),
+            'rawtext4' => new RawTextReader($dataPath, true, $cipherKey, $versification, $encoding),
+            'zcom'     => new ZComReader($dataPath, $cipherKey, $versification, false, $blockType, $compressType, $encoding),
+            'zcom4'    => new ZComReader($dataPath, $cipherKey, $versification, true, $blockType, $compressType, $encoding),
+            'rawcom'   => new RawComReader($dataPath, false, $cipherKey, $versification, $encoding),
+            'rawcom4'  => new RawComReader($dataPath, true, $cipherKey, $versification, $encoding),
+            'rawfiles' => new RawFilesReader($dataPath, $versification, $encoding),
             default    => throw new \InvalidArgumentException("Unknown text driver: {$modDrv}"),
         };
     }
 
     /**
-     * Create a dictionary/lexicon reader (implements DictionaryReaderInterface).
-     *
-     * @param string      $modDrv     Module driver (zLD, rawLD, rawLD4, RawGenBook)
-     * @param string      $dataPath   Absolute path to the module data directory
-     * @param string      $moduleName Module key name (needed for GenBook file naming)
-     * @param string|null $cipherKey  Cipher key for locked modules
-     * @return DictionaryReaderInterface
+     * @param array{compress_type?: ?string, encoding?: ?string, case_sensitive_keys?: bool} $options
      */
     public static function createDictionaryReader(
         string $modDrv,
         string $dataPath,
         string $moduleName = '',
         ?string $cipherKey = null,
+        array $options = [],
     ): DictionaryReaderInterface {
-        return match (strtolower($modDrv)) {
-            'zld'         => new ZLDReader($dataPath, $cipherKey),
-            'rawld'       => new RawLDReader($dataPath, false, $cipherKey, $moduleName),
-            'rawld4'      => new RawLDReader($dataPath, true, $cipherKey, $moduleName),
-            'rawgenbook'  => new RawGenBookReader($dataPath, $moduleName, $cipherKey),
-            default       => throw new \InvalidArgumentException("Unknown dictionary driver: {$modDrv}"),
+        $compressType = $options['compress_type'] ?? null;
+        $encoding = $options['encoding'] ?? null;
+        $caseSensitive = (bool) ($options['case_sensitive_keys'] ?? false);
+
+        return match (strtolower(trim($modDrv))) {
+            'zld'        => new ZLDReader($dataPath, $cipherKey, $moduleName, $compressType, $encoding, $caseSensitive),
+            'rawld'      => new RawLDReader($dataPath, false, $cipherKey, $moduleName, $encoding, $caseSensitive),
+            'rawld4'     => new RawLDReader($dataPath, true, $cipherKey, $moduleName, $encoding, $caseSensitive),
+            'rawgenbook' => new RawGenBookReader($dataPath, $moduleName, $cipherKey, $encoding),
+            default      => throw new \InvalidArgumentException("Unknown dictionary driver: {$modDrv}"),
         };
     }
 
-    /**
-     * Determine if a driver is for text-based modules (Bible/Commentary).
-     */
     public static function isTextDriver(string $modDrv): bool
     {
-        return in_array(strtolower($modDrv), ['ztext', 'rawtext', 'rawtext4', 'zcom', 'zcom4', 'rawcom', 'rawcom4'], true);
+        return in_array(strtolower(trim($modDrv)), [
+            'ztext', 'ztext4', 'rawtext', 'rawtext4',
+            'zcom', 'zcom4', 'rawcom', 'rawcom4', 'rawfiles',
+        ], true);
     }
 
-    /**
-     * Determine if a driver is for dictionary-based modules.
-     */
     public static function isDictionaryDriver(string $modDrv): bool
     {
-        return in_array(strtolower($modDrv), ['zld', 'rawld', 'rawld4', 'rawgenbook'], true);
+        return in_array(strtolower(trim($modDrv)), ['zld', 'rawld', 'rawld4', 'rawgenbook'], true);
     }
 }

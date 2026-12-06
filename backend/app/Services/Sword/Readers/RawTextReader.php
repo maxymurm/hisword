@@ -2,33 +2,35 @@
 
 namespace App\Services\Sword\Readers;
 
+use App\Services\Sword\Crypto\SapphireCipher;
+use App\Services\Sword\Encoding\SwordEncoding;
 use App\Services\Sword\Versification\KjvVersification;
 use App\Services\Sword\Versification\VersificationInterface;
 
 /**
- * Reads SWORD rawText (uncompressed text) modules.
- *
- * Binary file format for rawText:
- *   - .vss: Verse offset/size index (6 bytes/entry: uint32 offset, uint16 size)
- *   - Data file: Raw uncompressed text
- *
- * rawText4 variant uses 8 bytes per entry (uint32 offset, uint32 size).
- *
- * Separate OT/NT files: ot.vss + ot, nt.vss + nt
+ * Reads SWORD rawText (6-byte .vss) and rawText4 (8-byte .vss) uncompressed Bible modules
+ * with Sapphire II decryption and CP1252/UTF-8 encoding support.
  */
 class RawTextReader implements ReaderInterface
 {
     private VersificationInterface $versification;
     private string $dataPath;
-    private bool $is4Byte; // rawText4 uses 4-byte size field
+    private bool $is4Byte;
     private ?string $cipherKey;
+    private ?string $encoding;
 
-    public function __construct(string $dataPath, bool $is4Byte = false, ?string $cipherKey = null, ?VersificationInterface $versification = null)
-    {
+    public function __construct(
+        string $dataPath,
+        bool $is4Byte = false,
+        ?string $cipherKey = null,
+        ?VersificationInterface $versification = null,
+        ?string $encoding = null,
+    ) {
         $this->dataPath = rtrim($dataPath, '/\\');
         $this->is4Byte = $is4Byte;
-        $this->cipherKey = $cipherKey;
+        $this->cipherKey = ($cipherKey !== null && $cipherKey !== '') ? $cipherKey : null;
         $this->versification = $versification ?? new KjvVersification();
+        $this->encoding = $encoding;
     }
 
     public function getDriverName(): string
@@ -61,16 +63,10 @@ class RawTextReader implements ReaderInterface
         return $verses;
     }
 
-    /**
-     * Read all chapters for a book.
-     *
-     * @return array<int, array<int, string>>
-     */
     public function readBook(string $osisId): array
     {
         $chapterCount = $this->versification->getChapterCount($osisId);
         $chapters = [];
-
         for ($c = 1; $c <= $chapterCount; $c++) {
             $chapterVerses = $this->readChapter($osisId, $c);
             if (!empty($chapterVerses)) {
@@ -81,15 +77,12 @@ class RawTextReader implements ReaderInterface
         return $chapters;
     }
 
-    /**
-     * Read verse text by flat index.
-     */
     private function readByIndex(string $testament, int $flatIndex): ?string
     {
         $vssPath = $this->dataPath . DIRECTORY_SEPARATOR . $testament . '.vss';
         $datPath = $this->dataPath . DIRECTORY_SEPARATOR . $testament;
 
-        if (!file_exists($vssPath) || !file_exists($datPath)) {
+        if (!is_file($vssPath) || !is_file($datPath)) {
             return null;
         }
 
@@ -107,22 +100,15 @@ class RawTextReader implements ReaderInterface
             return null;
         }
 
-        if ($this->is4Byte) {
-            $entry = unpack('Voffset/Vsize', $data);
-        } else {
-            $entry = unpack('Voffset/vsize', $data);
-        }
-
+        $entry = unpack($this->is4Byte ? 'Voffset/Vsize' : 'Voffset/vsize', $data);
         if (!$entry || $entry['size'] === 0) {
             return null;
         }
 
-        // Read the text data
         $fh = @fopen($datPath, 'rb');
         if (!$fh) {
             return null;
         }
-
         fseek($fh, $entry['offset']);
         $text = fread($fh, $entry['size']);
         fclose($fh);
@@ -131,26 +117,15 @@ class RawTextReader implements ReaderInterface
             return null;
         }
 
-        // Apply cipher key if present
         if ($this->cipherKey !== null) {
-            $text = $this->applyCipher($text);
+            $text = SapphireCipher::decryptBytes($text, $this->cipherKey);
         }
 
         $text = rtrim($text, "\0");
-
-        return $text ?: null;
-    }
-
-    /**
-     * Apply XOR cipher.
-     */
-    private function applyCipher(string $data): string
-    {
-        $keyLen = strlen($this->cipherKey);
-        $result = '';
-        for ($i = 0; $i < strlen($data); $i++) {
-            $result .= chr(ord($data[$i]) ^ ord($this->cipherKey[$i % $keyLen]));
+        if ($text === '') {
+            return null;
         }
-        return $result;
+
+        return SwordEncoding::toUtf8($text, $this->encoding);
     }
 }

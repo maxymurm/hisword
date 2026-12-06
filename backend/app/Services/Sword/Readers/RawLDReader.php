@@ -2,17 +2,19 @@
 
 namespace App\Services\Sword\Readers;
 
+use App\Services\Sword\Crypto\SapphireCipher;
+use App\Services\Sword\Encoding\SwordEncoding;
+
 /**
- * Reads SWORD rawLD / rawLD4 (uncompressed lexicon/dictionary) modules.
+ * Reads SWORD rawLD (6-byte LE .idx: uint32 offset + uint16 size) and
+ * rawLD4 (8-byte LE .idx: uint32 offset + uint32 size) uncompressed lexicons.
  *
- * rawLD binary format:
- *   - {name}.idx: Key index. Each entry: null-terminated key + 4-byte offset + 4-byte size
- *   - {name}.dat: Uncompressed text data
- *
- * rawLD4 binary format:
- *   - {name}.idx: Fixed 8-byte records: 4-byte LE offset + 4-byte LE size
- *   - {name}.dat: At each (offset, size), the entry starts with the key on the
- *                 first line (newline-terminated), followed by the HTML content
+ * Full CrossWire JSword (`RawLDBackend` / `DataEntry`) compliance:
+ * - Resolves DataPath both as a file-prefix (`.../strongsgreek`) and as a directory
+ * - Strips trailing `\` before `\r\n` on keys
+ * - Supports Strong's zero-padding & H/G prefix normalization
+ * - Follows `@LINK` aliases recursively (max depth 10)
+ * - Decrypts payload (after key line) with Sapphire II and decodes CP1252/UTF-8
  */
 class RawLDReader implements DictionaryReaderInterface
 {
@@ -20,14 +22,27 @@ class RawLDReader implements DictionaryReaderInterface
     private bool $is4Byte;
     private ?string $cipherKey;
     private string $moduleKey;
-    private ?array $keyIndex = null;
+    private ?string $encoding;
+    private bool $caseSensitive;
 
-    public function __construct(string $dataPath, bool $is4Byte = false, ?string $cipherKey = null, string $moduleKey = '')
-    {
+    /** @var array<string, array{offset: int, size: int}>|null */
+    private ?array $keyIndex = null;
+    private ?string $resolvedDatPath = null;
+
+    public function __construct(
+        string $dataPath,
+        bool $is4Byte = false,
+        ?string $cipherKey = null,
+        string $moduleKey = '',
+        ?string $encoding = null,
+        bool $caseSensitive = false,
+    ) {
         $this->dataPath = rtrim($dataPath, '/\\');
         $this->is4Byte = $is4Byte;
-        $this->cipherKey = $cipherKey;
+        $this->cipherKey = ($cipherKey !== null && $cipherKey !== '') ? $cipherKey : null;
         $this->moduleKey = strtolower($moduleKey);
+        $this->encoding = $encoding;
+        $this->caseSensitive = $caseSensitive;
     }
 
     public function getDriverName(): string
@@ -39,82 +54,98 @@ class RawLDReader implements DictionaryReaderInterface
     {
         $this->ensureIndex();
 
-        // Build a list of candidate keys to try
+        return $this->lookupRecursive($key, 10);
+    }
+
+    public function getKeys(): array
+    {
+        $this->ensureIndex();
+
+        return array_keys($this->keyIndex ?? []);
+    }
+
+    private function lookupRecursive(string $key, int $depth): ?string
+    {
+        if ($depth <= 0 || empty($this->keyIndex)) {
+            return null;
+        }
+
         $candidates = $this->buildKeyCandidates($key);
+        $match = null;
 
         foreach ($candidates as $candidate) {
             if (isset($this->keyIndex[$candidate])) {
-                return $this->readData($this->keyIndex[$candidate]['offset'], $this->keyIndex[$candidate]['size']);
+                $match = $this->keyIndex[$candidate];
+                break;
             }
         }
 
-        // Case-insensitive fallback
-        foreach ($candidates as $candidate) {
-            foreach ($this->keyIndex as $k => $v) {
-                if (strcasecmp($k, $candidate) === 0) {
-                    return $this->readData($v['offset'], $v['size']);
+        if ($match === null && !$this->caseSensitive) {
+            foreach ($candidates as $candidate) {
+                foreach ($this->keyIndex as $k => $v) {
+                    if (strcasecmp($k, $candidate) === 0) {
+                        $match = $v;
+                        break 2;
+                    }
                 }
             }
         }
 
-        return null;
+        if ($match === null) {
+            return null;
+        }
+
+        $content = $this->readData($match['offset'], $match['size']);
+        if ($content === null) {
+            return null;
+        }
+
+        // JSword DataEntry.java: follow @LINK aliases recursively
+        if (preg_match('/^@LINK\s+(.+)$/i', trim($content), $lm)) {
+            $target = trim($lm[1]);
+            if ($target !== '' && strcasecmp($target, $key) !== 0) {
+                return $this->lookupRecursive($target, $depth - 1);
+            }
+        }
+
+        return $content;
     }
 
     /**
-     * Build a list of candidate key variants to try for lookup.
-     * Handles Strong's numbers with/without leading zeros and H/G prefix.
-     *
-     * @return array<string>
+     * @return list<string>
      */
     private function buildKeyCandidates(string $key): array
     {
         $key = trim($key);
         $candidates = [$key];
 
-        // Strong's number normalization
-        // Keys may come as H03254, H3254, 03254, 3254 — try all variants
         if (preg_match('/^([GH])(\d+)$/i', $key, $m)) {
-            $prefix = $m[1];
+            $prefix = strtoupper($m[1]);
             $num = $m[2];
             $numStripped = ltrim($num, '0') ?: '0';
 
-            // Without prefix
             $candidates[] = $num;
             $candidates[] = $numStripped;
-
-            // With prefix, stripped zeros
             $candidates[] = $prefix . $numStripped;
 
-            // Padded variants (4 and 5 digits)
             foreach ([4, 5] as $padLen) {
                 $padded = str_pad($numStripped, $padLen, '0', STR_PAD_LEFT);
                 $candidates[] = $prefix . $padded;
                 $candidates[] = $padded;
             }
         } elseif (preg_match('/^(\d+)$/', $key, $m)) {
-            // Numeric only — try with and without leading zeros
             $numStripped = ltrim($m[1], '0') ?: '0';
             $candidates[] = $numStripped;
             foreach ([4, 5] as $padLen) {
                 $candidates[] = str_pad($numStripped, $padLen, '0', STR_PAD_LEFT);
             }
-            // Also try with H and G prefix
             $candidates[] = 'H' . $m[1];
             $candidates[] = 'G' . $m[1];
         }
 
-        return array_unique($candidates);
+        return array_values(array_unique($candidates));
     }
 
-    public function getKeys(): array
-    {
-        $this->ensureIndex();
-        return array_keys($this->keyIndex);
-    }
-
-    /**
-     * Build key index from idx + dat files.
-     */
     private function ensureIndex(): void
     {
         if ($this->keyIndex !== null) {
@@ -122,68 +153,21 @@ class RawLDReader implements DictionaryReaderInterface
         }
 
         $this->keyIndex = [];
+        [$idxPath, $datPath] = $this->resolveIdxDatPaths();
+        if (!$idxPath || !$datPath) {
+            return;
+        }
+        $this->resolvedDatPath = $datPath;
 
-        $idxPath = $this->findFile('dict.idx') ?? $this->findIdxFileByModuleKey();
-        if (!$idxPath) {
+        $idxData = @file_get_contents($idxPath);
+        if ($idxData === false || $idxData === '') {
             return;
         }
 
-        $idxData = file_get_contents($idxPath);
-        if ($idxData === false) {
-            return;
-        }
-
-        if ($this->is4Byte) {
-            $this->parseRawLD4Index($idxData);
-        } else {
-            $this->parseRawLDIndex($idxData);
-        }
-    }
-
-    /**
-     * Parse rawLD index: each entry = null-terminated key + 4-byte offset + 4-byte size.
-     */
-    private function parseRawLDIndex(string $idxData): void
-    {
+        $entryWidth = $this->is4Byte ? 8 : 6;
+        $fmt = $this->is4Byte ? 'Voffset/Vsize' : 'Voffset/vsize';
         $len = strlen($idxData);
-        $pos = 0;
-
-        while ($pos < $len) {
-            $keyEnd = strpos($idxData, "\0", $pos);
-            if ($keyEnd === false) {
-                break;
-            }
-            $key = substr($idxData, $pos, $keyEnd - $pos);
-            $pos = $keyEnd + 1;
-
-            if ($pos + 8 > $len) {
-                break;
-            }
-            $entry = unpack('Voffset/Vsize', substr($idxData, $pos, 8));
-            $pos += 8;
-
-            if ($entry && $key !== '') {
-                $this->keyIndex[trim($key)] = [
-                    'offset' => $entry['offset'],
-                    'size' => $entry['size'],
-                    'key_in_dat' => false,
-                ];
-            }
-        }
-    }
-
-    /**
-     * Parse rawLD4 index: fixed 8-byte records (offset + size), keys are in dat file.
-     */
-    private function parseRawLD4Index(string $idxData): void
-    {
-        $len = strlen($idxData);
-        if ($len < 8) {
-            return;
-        }
-
-        $datPath = $this->findFile('dict.dat') ?? $this->findDatFileByModuleKey();
-        if (!$datPath) {
+        if ($len < $entryWidth) {
             return;
         }
 
@@ -192,41 +176,40 @@ class RawLDReader implements DictionaryReaderInterface
             return;
         }
 
-        $numEntries = intdiv($len, 8);
-
+        $numEntries = intdiv($len, $entryWidth);
         for ($i = 0; $i < $numEntries; $i++) {
-            $rec = unpack('Voffset/Vsize', substr($idxData, $i * 8, 8));
+            $rec = unpack($fmt, substr($idxData, $i * $entryWidth, $entryWidth));
             if (!$rec || $rec['size'] === 0) {
                 continue;
             }
 
-            // Read the key from the dat file (first line of the entry)
             fseek($datFh, $rec['offset']);
-            // Read enough to find the key (keys are short)
             $peek = fread($datFh, min($rec['size'], 256));
             if ($peek === false) {
                 continue;
             }
 
-            // Key is on the first line, terminated by \n or \r\n
             $nlPos = strpos($peek, "\n");
             if ($nlPos !== false) {
-                $key = rtrim(substr($peek, 0, $nlPos), "\r");
+                $rawKey = substr($peek, 0, $nlPos);
+                $rawKey = rtrim($rawKey, "\r");
+                // JSword DataEntry.java: strip trailing continuation backslash before newline
+                if (str_ends_with($rawKey, '\\')) {
+                    $rawKey = substr($rawKey, 0, -1);
+                }
+                $contentOffset = $rec['offset'] + $nlPos + 1;
+                $contentSize = max(0, $rec['size'] - ($nlPos + 1));
             } else {
-                // No newline — entire entry might be the key
-                $key = rtrim($peek, "\0\r\n");
+                $rawKey = rtrim($peek, "\0\r\n");
+                $contentOffset = $rec['offset'] + strlen($rawKey);
+                $contentSize = max(0, $rec['size'] - strlen($rawKey));
             }
 
-            $key = trim($key);
+            $key = trim(SwordEncoding::toUtf8($rawKey, $this->encoding));
             if ($key !== '') {
-                // For rawLD4, store offset to the content AFTER the key line
-                $contentOffset = $rec['offset'] + ($nlPos !== false ? $nlPos + 1 : strlen($key));
-                $contentSize = $rec['size'] - ($nlPos !== false ? $nlPos + 1 : strlen($key));
-
                 $this->keyIndex[$key] = [
                     'offset' => $contentOffset,
-                    'size' => max(0, $contentSize),
-                    'key_in_dat' => true,
+                    'size' => $contentSize,
                 ];
             }
         }
@@ -234,21 +217,13 @@ class RawLDReader implements DictionaryReaderInterface
         fclose($datFh);
     }
 
-    /**
-     * Read value data from dict.dat at given offset and size.
-     */
     private function readData(int $offset, int $size): ?string
     {
-        if ($size === 0) {
+        if ($size <= 0 || !$this->resolvedDatPath) {
             return null;
         }
 
-        $datPath = $this->findFile('dict.dat') ?? $this->findDatFileByModuleKey();
-        if (!$datPath) {
-            return null;
-        }
-
-        $fh = @fopen($datPath, 'rb');
+        $fh = @fopen($this->resolvedDatPath, 'rb');
         if (!$fh) {
             return null;
         }
@@ -262,78 +237,72 @@ class RawLDReader implements DictionaryReaderInterface
         }
 
         if ($this->cipherKey !== null) {
-            $keyLen = strlen($this->cipherKey);
-            $result = '';
-            for ($i = 0; $i < strlen($data); $i++) {
-                $result .= chr(ord($data[$i]) ^ ord($this->cipherKey[$i % $keyLen]));
-            }
-            $data = $result;
+            $data = SapphireCipher::decryptBytes($data, $this->cipherKey);
         }
 
-        return rtrim($data, "\0") ?: null;
-    }
-
-    /**
-     * Find a file case-insensitively in the data directory.
-     */
-    private function findFile(string $filename): ?string
-    {
-        $path = $this->dataPath . DIRECTORY_SEPARATOR . $filename;
-        if (file_exists($path)) {
-            return $path;
-        }
-
-        if (!is_dir($this->dataPath)) {
+        $data = rtrim($data, "\0");
+        if ($data === '') {
             return null;
         }
 
-        foreach (scandir($this->dataPath) as $file) {
-            if (strcasecmp($file, $filename) === 0) {
-                return $this->dataPath . DIRECTORY_SEPARATOR . $file;
-            }
-        }
-
-        return null;
+        return SwordEncoding::toUtf8($data, $this->encoding);
     }
 
     /**
-     * Try to find the .idx file by module key name (e.g. strongsrealhebrew.idx).
+     * Resolve `.idx` and `.dat` paths whether DataPath is a file-basename prefix
+     * (standard SWORD: `.../strongsgreek`) or a directory (`.../strongsgreek/`).
+     *
+     * @return array{0: ?string, 1: ?string}
      */
-    private function findIdxFileByModuleKey(): ?string
+    private function resolveIdxDatPaths(): array
     {
-        if ($this->moduleKey !== '') {
-            $result = $this->findFile($this->moduleKey . '.idx');
-            if ($result) return $result;
+        // 1. Direct SWORD DataPath file-prefix: {dataPath}.idx / {dataPath}.dat
+        if (is_file($this->dataPath . '.idx') && is_file($this->dataPath . '.dat')) {
+            return [$this->dataPath . '.idx', $this->dataPath . '.dat'];
         }
 
-        // Last resort: find any .idx file in the directory
-        if (is_dir($this->dataPath)) {
-            foreach (scandir($this->dataPath) as $file) {
-                if (str_ends_with(strtolower($file), '.idx')) {
-                    return $this->dataPath . DIRECTORY_SEPARATOR . $file;
+        // 2. Directory containing dict.idx or {moduleKey}.idx or first *.idx
+        $dir = is_dir($this->dataPath) ? $this->dataPath : dirname($this->dataPath);
+        if (!is_dir($dir)) {
+            return [null, null];
+        }
+
+        $prefixes = array_unique(array_filter([
+            basename($this->dataPath),
+            $this->moduleKey,
+            'dict',
+        ]));
+
+        foreach ($prefixes as $prefix) {
+            $idx = $this->findFileInDir($dir, $prefix . '.idx');
+            $dat = $this->findFileInDir($dir, $prefix . '.dat');
+            if ($idx && $dat) {
+                return [$idx, $dat];
+            }
+        }
+
+        foreach (scandir($dir) ?: [] as $file) {
+            if (str_ends_with(strtolower($file), '.idx')) {
+                $base = substr($file, 0, -4);
+                $dat = $this->findFileInDir($dir, $base . '.dat');
+                if ($dat) {
+                    return [$dir . DIRECTORY_SEPARATOR . $file, $dat];
                 }
             }
         }
 
-        return null;
+        return [null, null];
     }
 
-    /**
-     * Try to find the .dat file by module key name (e.g. strongsrealhebrew.dat).
-     */
-    private function findDatFileByModuleKey(): ?string
+    private function findFileInDir(string $dir, string $filename): ?string
     {
-        if ($this->moduleKey !== '') {
-            $result = $this->findFile($this->moduleKey . '.dat');
-            if ($result) return $result;
+        $direct = $dir . DIRECTORY_SEPARATOR . $filename;
+        if (is_file($direct)) {
+            return $direct;
         }
-
-        // Last resort: find any .dat file in the directory
-        if (is_dir($this->dataPath)) {
-            foreach (scandir($this->dataPath) as $file) {
-                if (str_ends_with(strtolower($file), '.dat')) {
-                    return $this->dataPath . DIRECTORY_SEPARATOR . $file;
-                }
+        foreach (scandir($dir) ?: [] as $file) {
+            if (strcasecmp($file, $filename) === 0 && is_file($dir . DIRECTORY_SEPARATOR . $file)) {
+                return $dir . DIRECTORY_SEPARATOR . $file;
             }
         }
 

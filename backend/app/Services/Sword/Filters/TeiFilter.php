@@ -3,21 +3,8 @@
 namespace App\Services\Sword\Filters;
 
 /**
- * Converts TEI (Text Encoding Initiative) markup to HTML.
- *
- * TEI is used primarily for dictionary/lexicon SWORD modules.
- *
- * Key tags:
- * - <entry> - Dictionary entry container
- * - <form><orth>word</orth></form> - The headword/lemma
- * - <def> - Definition
- * - <sense n="1"> - Numbered sense/meaning
- * - <cit><quote> - Citation/quotation
- * - <ref osisRef="..."> - Scripture reference
- * - <gramGrp><gram type="pos"> - Part of speech
- * - <etym> - Etymology
- * - <xr> - Cross-reference to another entry
- * - <note> - Notes
+ * Converts TEI (Text Encoding Initiative) dictionary/lexicon markup to HTML
+ * (CrossWire JSword parity: supports <entryFree>, <ref target="...">, tables, <lb/>, <usg>).
  */
 class TeiFilter implements FilterInterface
 {
@@ -30,88 +17,84 @@ class TeiFilter implements FilterInterface
     {
         $html = $text;
 
-        // Entry container
-        $html = preg_replace('/<entry[^>]*>/', '<div class="dict-entry">', $html);
-        $html = str_replace('</entry>', '</div>', $html);
+        // Entry & entryFree containers
+        $html = preg_replace('/<entry(?:Free)?[^>]*>/', '<div class="dict-entry">', $html);
+        $html = str_replace(['</entry>', '</entryFree>'], '</div>', $html);
 
-        // Form / orthography (headword)
+        // Form / orthography (headword / transliteration)
+        $html = preg_replace('/<orth\s+[^>]*type=["\']trans["\'][^>]*>(.*?)<\/orth>/is', '<em class="transliteration">$1</em>', $html);
         $html = preg_replace('/<orth[^>]*>(.*?)<\/orth>/s', '<strong class="headword">$1</strong>', $html);
         $html = preg_replace('/<\/?form[^>]*>/', '', $html);
 
-        // Pronunciation
+        // Pronunciation & usage
         $html = preg_replace('/<pron[^>]*>(.*?)<\/pron>/s', '<span class="pronunciation">[$1]</span>', $html);
+        $html = preg_replace('/<usg[^>]*>(.*?)<\/usg>/s', '<span class="usage">($1)</span>', $html);
 
         // Part of speech
-        $html = preg_replace(
-            '/<gram\s+type="pos"[^>]*>(.*?)<\/gram>/s',
-            '<span class="part-of-speech">$1</span>',
-            $html
-        );
+        $html = preg_replace('/<gram\s+type=["\']pos["\'][^>]*>(.*?)<\/gram>/is', '<span class="part-of-speech">$1</span>', $html);
         $html = preg_replace('/<\/?gramGrp[^>]*>/', '', $html);
         $html = preg_replace('/<\/?gram[^>]*>/', '', $html);
 
         // Senses with numbering
         $html = preg_replace_callback(
-            '/<sense\s+n="([^"]*)"[^>]*>/s',
-            fn ($m) => '<div class="dict-sense"><span class="sense-number">' . $m[1] . '.</span> ',
+            '/<sense\s+n=["\']([^"\']*)["\'][^>]*>/s',
+            fn ($m) => '<div class="dict-sense"><span class="sense-number">' . htmlspecialchars($m[1], ENT_QUOTES, 'UTF-8') . '.</span> ',
             $html
         );
         $html = preg_replace('/<sense[^>]*>/', '<div class="dict-sense">', $html);
         $html = str_replace('</sense>', '</div>', $html);
 
-        // Definitions
+        // Definitions & citations
         $html = preg_replace('/<def[^>]*>(.*?)<\/def>/s', '<span class="definition">$1</span>', $html);
-
-        // Citations and quotes
         $html = preg_replace('/<quote[^>]*>(.*?)<\/quote>/s', '<q class="citation">$1</q>', $html);
         $html = preg_replace('/<\/?cit[^>]*>/', '', $html);
 
-        // Scripture references
+        // References: osisRef="..." OR target="Strong:G26" / target="..."
         $html = preg_replace(
-            '/<ref\s+osisRef="([^"]*)"[^>]*>(.*?)<\/ref>/s',
+            '/<ref\s+[^>]*osisRef=["\']([^"\']*)["\'][^>]*>(.*?)<\/ref>/is',
             '<a class="scripture-ref" data-ref="$1">$2</a>',
             $html
         );
-        $html = preg_replace(
-            '/<ref[^>]*>(.*?)<\/ref>/s',
-            '<a class="dict-ref">$1</a>',
+        $html = preg_replace_callback(
+            '/<ref\s+[^>]*target=["\']([^"\']*)["\'][^>]*>(.*?)<\/ref>/is',
+            function ($m) {
+                $target = $m[1];
+                $inner = $m[2];
+                if (preg_match('/^(?:Strong:)?([HG]\d+)$/i', $target, $sm)) {
+                    $sn = strtoupper($sm[1]);
+                    return '<a class="strongs-link" data-strongs="' . $sn . '">' . $inner . '</a>';
+                }
+                return '<a class="dict-ref" data-target="' . htmlspecialchars($target, ENT_QUOTES, 'UTF-8') . '">' . $inner . '</a>';
+            },
             $html
         );
+        $html = preg_replace('/<ref[^>]*>(.*?)<\/ref>/s', '<a class="dict-ref">$1</a>', $html);
 
-        // Cross-references
-        $html = preg_replace(
-            '/<xr[^>]*>(.*?)<\/xr>/s',
-            '<span class="cross-ref">$1</span>',
-            $html
-        );
-
-        // Etymology
-        $html = preg_replace(
-            '/<etym[^>]*>(.*?)<\/etym>/s',
-            '<span class="etymology">[Etym: $1]</span>',
-            $html
-        );
-
-        // Notes
-        $html = preg_replace(
-            '/<note[^>]*>(.*?)<\/note>/s',
-            '<span class="dict-note">($1)</span>',
-            $html
-        );
+        // Cross-references, etymology, notes
+        $html = preg_replace('/<xr[^>]*>(.*?)<\/xr>/s', '<span class="cross-ref">$1</span>', $html);
+        $html = preg_replace('/<etym[^>]*>(.*?)<\/etym>/s', '<span class="etymology">[Etym: $1]</span>', $html);
+        $html = preg_replace('/<note[^>]*>(.*?)<\/note>/s', '<span class="dict-note">($1)</span>', $html);
 
         // Highlighting
-        $html = preg_replace('/<hi\s+rend="bold"[^>]*>(.*?)<\/hi>/s', '<strong>$1</strong>', $html);
-        $html = preg_replace('/<hi\s+rend="italic"[^>]*>(.*?)<\/hi>/s', '<em>$1</em>', $html);
-        $html = preg_replace('/<hi\s+rend="sup"[^>]*>(.*?)<\/hi>/s', '<sup>$1</sup>', $html);
+        $html = preg_replace('/<hi\s+rend=["\']bold["\'][^>]*>(.*?)<\/hi>/is', '<strong>$1</strong>', $html);
+        $html = preg_replace('/<hi\s+rend=["\']italic["\'][^>]*>(.*?)<\/hi>/is', '<em>$1</em>', $html);
+        $html = preg_replace('/<hi\s+rend=["\'](?:sup|super)["\'][^>]*>(.*?)<\/hi>/is', '<sup>$1</sup>', $html);
+        $html = preg_replace('/<hi\s+rend=["\']sub["\'][^>]*>(.*?)<\/hi>/is', '<sub>$1</sub>', $html);
+        $html = preg_replace('/<hi\s+rend=["\']underline["\'][^>]*>(.*?)<\/hi>/is', '<u>$1</u>', $html);
+        $html = preg_replace('/<hi\s+rend=["\']small-caps["\'][^>]*>(.*?)<\/hi>/is', '<span class="small-caps">$1</span>', $html);
         $html = preg_replace('/<\/?hi[^>]*>/', '', $html);
 
-        // List structures
+        // Lists, tables, line breaks, paragraphs
         $html = preg_replace('/<list[^>]*>/', '<ul class="dict-list">', $html);
         $html = str_replace('</list>', '</ul>', $html);
         $html = preg_replace('/<item[^>]*>/', '<li>', $html);
         $html = str_replace('</item>', '</li>', $html);
-
-        // Paragraphs
+        $html = preg_replace('/<table[^>]*>/', '<table class="dict-table">', $html);
+        $html = preg_replace('/<row[^>]*>/', '<tr>', $html);
+        $html = str_replace('</row>', '</tr>', $html);
+        $html = preg_replace('/<cell[^>]*>/', '<td>', $html);
+        $html = str_replace('</cell>', '</td>', $html);
+        $html = preg_replace('/<lb[^>]*\/?>/i', '<br />', $html);
         $html = preg_replace('/<p[^>]*>/', '<p>', $html);
 
         // Clean up remaining TEI tags
@@ -122,9 +105,10 @@ class TeiFilter implements FilterInterface
 
     public function toPlainText(string $text): string
     {
-        $text = preg_replace('/<[^>]+>/', '', $text);
+        $text = preg_replace('/<[^>]+>/', '', $text) ?? $text;
         $text = html_entity_decode($text, ENT_QUOTES | ENT_XML1, 'UTF-8');
-        $text = preg_replace('/\s+/', ' ', $text);
+        $text = preg_replace('/\s+/', ' ', $text) ?? $text;
+
         return trim($text);
     }
 }

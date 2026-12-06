@@ -35,6 +35,12 @@ class OsisFilter implements FilterInterface
         $showRedLetters = $options['redLetters'] ?? true;
         $showCrossRefs = $options['crossRefs'] ?? true;
         $showGlosses = $options['glosses'] ?? false;
+        $variants = strtolower((string) ($options['variants'] ?? 'primary')); // primary | secondary | all
+        $sigla = (array) ($options['sigla'] ?? []);
+        $osisQToTick = (bool) ($options['osisQToTick'] ?? true);
+        $morphSegmentation = (bool) ($options['morphSegmentation'] ?? false);
+        $showImages = (bool) ($options['showImages'] ?? true);
+        $transliterate = strtolower((string) ($options['transliterate'] ?? 'off'));
         $stripHvp = $options['stripHebrewVowelPoints'] ?? false;
         $stripCantillation = $options['stripHebrewCantillation'] ?? false;
         $stripGreekAccents = $options['stripGreekAccents'] ?? false;
@@ -45,31 +51,99 @@ class OsisFilter implements FilterInterface
         // Process OSIS tags to HTML
         $html = $text;
 
+        // 1. Textual variants: <seg type="x-variant" subType="x-1">...</seg>
+        $html = preg_replace_callback(
+            '/<seg\s+([^>]*type=["\']x-variant["\'][^>]*)>(.*?)<\/seg>/is',
+            function ($m) use ($variants, $sigla) {
+                $attrs = $m[1];
+                $inner = $m[2];
+                $subType = '';
+                if (preg_match('/subType=["\']x-(\d+)["\']/i', $attrs, $sm)) {
+                    $subType = $sm[1];
+                }
+                if ($variants === 'primary') {
+                    return ($subType === '' || $subType === '1') ? $inner : '';
+                }
+                if ($variants === 'secondary') {
+                    return $subType === '2' ? $inner : '';
+                }
+                // all readings
+                $idx = max(1, (int) ($subType ?: 1));
+                $label = $sigla[$idx - 1] ?? (string) $idx;
+                return '<span class="textual-variant" data-variant="' . $idx . '">[' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . ': ' . $inner . ']</span> ';
+            },
+            $html
+        );
+
+        // Morpheme segmentation: <seg type="morph">...</seg>
+        $html = preg_replace_callback(
+            '/<seg\s+[^>]*type=["\']morph["\'][^>]*>(.*?)<\/seg>/is',
+            fn ($m) => $morphSegmentation ? '<span class="morph-seg">' . $m[1] . '</span>' : $m[1],
+            $html
+        );
+
+        // Abbreviations: <abbr expansion="...">...</abbr> (BibleTime BT.2)
+        $html = preg_replace_callback(
+            '/<abbr(?:\s+[^>]*expansion=["\']([^"\']*)["\'][^>]*)?>(.*?)<\/abbr>/is',
+            function ($m) {
+                $exp = htmlspecialchars($m[1] ?? '', ENT_QUOTES | ENT_XML1, 'UTF-8');
+                return '<abbr class="abbreviation" data-expansion="' . $exp . '" title="' . $exp . '">' . $m[2] . '</abbr>';
+            },
+            $html
+        );
+
         // Divine name: <divineName>LORD</divineName> → small caps
         $html = preg_replace(
-            '/<divineName>(.*?)<\/divineName>/s',
+            '/<divineName[^>]*>(.*?)<\/divineName>/s',
             '<span class="divine-name">$1</span>',
             $html
         );
 
-        // Red letters: <q who="Jesus"> (who= may appear anywhere in attributes)
-        if ($showRedLetters) {
-            $html = preg_replace(
-                '/<q\s+[^>]*who="Jesus"[^>]*>(.*?)<\/q>/s',
-                '<span class="red-letter">$1</span>',
-                $html
-            );
-            // Self-closing q markers
-            $html = preg_replace('/<q\s+[^>]*who="Jesus"[^>]*sID="[^"]*"[^>]*\/>/', '<span class="red-letter">', $html);
-            $html = preg_replace('/<q\s+[^>]*who="Jesus"[^>]*eID="[^"]*"[^>]*\/>/', '</span>', $html);
-        }
-        // Remove other q tags
+        // Quotations & Red letters: preserve marker="..." & OSISqToTick (JSword OSISUtil)
+        $html = preg_replace_callback(
+            '/<q\s+([^>]*?)\s*\/>/s',
+            function ($m) use ($showRedLetters, $osisQToTick) {
+                $attrs = $m[1];
+                $isJesus = (bool) preg_match('/who=["\']Jesus["\']/i', $attrs);
+                $isStart = (bool) preg_match('/\bsID=/i', $attrs);
+                $isEnd = (bool) preg_match('/\beID=/i', $attrs);
+                $hasMarker = preg_match('/marker=["\']([^"\']*)["\']/i', $attrs, $mm);
+                $marker = $hasMarker ? $mm[1] : ($osisQToTick ? '"' : '');
+                $markerHtml = $marker !== '' ? htmlspecialchars($marker, ENT_QUOTES, 'UTF-8') : '';
+
+                if ($isStart) {
+                    return ($showRedLetters && $isJesus ? '<span class="red-letter">' : '') . $markerHtml;
+                }
+                if ($isEnd) {
+                    return $markerHtml . ($showRedLetters && $isJesus ? '</span>' : '');
+                }
+                return $markerHtml;
+            },
+            $html
+        );
+        $html = preg_replace_callback(
+            '/<q(?:\s+([^>]*))?>(.*?)<\/q>/s',
+            function ($m) use ($showRedLetters, $osisQToTick) {
+                $attrs = $m[1] ?? '';
+                $inner = $m[2];
+                $isJesus = (bool) preg_match('/who=["\']Jesus["\']/i', $attrs);
+                $hasMarker = preg_match('/marker=["\']([^"\']*)["\']/i', $attrs, $mm);
+                $marker = $hasMarker ? $mm[1] : ($osisQToTick ? '"' : '');
+                $markerHtml = $marker !== '' ? htmlspecialchars($marker, ENT_QUOTES, 'UTF-8') : '';
+                $body = $markerHtml . $inner . $markerHtml;
+                return ($showRedLetters && $isJesus) ? '<span class="red-letter">' . $body . '</span>' : $body;
+            },
+            $html
+        );
         $html = preg_replace('/<\/?q[^>]*>/', '', $html);
 
-        // TransChange (added words): italics
-        $html = preg_replace(
-            '/<transChange\s+type="added"\s*>(.*?)<\/transChange>/s',
-            '<em class="added-word">$1</em>',
+        // TransChange (added, tenseChange, amplified, changed, deleted, implied, moved)
+        $html = preg_replace_callback(
+            '/<transChange(?:\s+[^>]*type=["\']([^"\']+)["\'][^>]*)?>(.*?)<\/transChange>/is',
+            function ($m) {
+                $type = htmlspecialchars($m[1] ?: 'added', ENT_QUOTES, 'UTF-8');
+                return '<em class="added-word trans-change" data-trans-change="' . $type . '" title="Translator ' . $type . '">' . $m[2] . '</em>';
+            },
             $html
         );
         $html = preg_replace('/<\/?transChange[^>]*>/', '', $html);
@@ -148,24 +222,78 @@ class OsisFilter implements FilterInterface
             $html
         );
 
-        // Milestones (paragraph markers)
-        $html = preg_replace('/<milestone\s+type="x-p"\s*\/>/', '<br class="paragraph-break" />', $html);
-        $html = preg_replace('/<milestone[^>]*\/>/', '', $html);
+        // Milestones (paragraph markers & custom markers)
+        $html = preg_replace_callback('/<milestone\s+([^>]*)\/>/i', function ($m) {
+            $attrs = $m[1];
+            if (preg_match('/type=["\']x-p["\']/i', $attrs)) {
+                $marker = preg_match('/marker=["\']([^"\']*)["\']/i', $attrs, $mm) ? $mm[1] : '';
+                return '<br class="paragraph-break" />' . ($marker !== '' ? '<span class="pilcrow">' . htmlspecialchars($marker, ENT_QUOTES, 'UTF-8') . '</span> ' : '');
+            }
+            return '';
+        }, $html);
 
-        // Line breaks
-        $html = preg_replace('/<lb\s*\/>/', '<br />', $html);
+        // Line breaks & milestoned paragraphs
+        $html = preg_replace('/<lb[^>]*\/>/', '<br />', $html);
+        $html = preg_replace('/<p\s+[^>]*sID=[^>]*\/>/i', '<p>', $html);
+        $html = preg_replace('/<p\s+[^>]*eID=[^>]*\/>/i', '</p>', $html);
 
         // Verse/chapter/div markers (structural OSIS tags, strip before poetry conversion)
         $html = preg_replace('/<\/?verse[^>]*>/', '', $html);
         $html = preg_replace('/<\/?chapter[^>]*>/', '', $html);
         $html = preg_replace('/<\/?div[^>]*>/', '', $html);
 
-        // Poetry: line groups and lines
+        // Poetry: handle BOTH milestoned (<l sID/eID/>, <lg sID/eID/>) and container elements cleanly!
+        $html = preg_replace('/<lg\s+[^>]*sID=[^>]*\/>/i', '<div class="poetry">', $html);
+        $html = preg_replace('/<lg\s+[^>]*eID=[^>]*\/>/i', '</div>', $html);
         $html = preg_replace('/<lg[^>]*>/', '<div class="poetry">', $html);
         $html = str_replace('</lg>', '</div>', $html);
-        $html = preg_replace('/<l\s+level="(\d+)"[^>]*>/', '<div class="poetry-line indent-$1">', $html);
+
+        $html = preg_replace('/<l\s+[^>]*sID=[^>]*level=["\'](\d+)["\'][^>]*\/>/i', '<div class="poetry-line indent-$1">', $html);
+        $html = preg_replace('/<l\s+[^>]*level=["\'](\d+)["\'][^>]*sID=[^>]*\/>/i', '<div class="poetry-line indent-$1">', $html);
+        $html = preg_replace('/<l\s+[^>]*sID=[^>]*\/>/i', '<div class="poetry-line">', $html);
+        $html = preg_replace('/<l\s+[^>]*eID=[^>]*\/>/i', '</div>', $html);
+        $html = preg_replace('/<l\s+[^>]*level=["\'](\d+)["\'][^>]*>/i', '<div class="poetry-line indent-$1">', $html);
         $html = preg_replace('/<l[^>]*>/', '<div class="poetry-line">', $html);
         $html = str_replace('</l>', '</div>', $html);
+
+        // Highlighting (<hi type="...">)
+        $html = preg_replace_callback('/<hi\s+[^>]*type=["\']([^"\']+)["\'][^>]*>(.*?)<\/hi>/is', function ($m) {
+            $t = strtolower($m[1]);
+            $inner = $m[2];
+            return match ($t) {
+                'bold' => '<strong>' . $inner . '</strong>',
+                'italic', 'emphasis' => '<em>' . $inner . '</em>',
+                'underline' => '<u>' . $inner . '</u>',
+                'line-through' => '<s>' . $inner . '</s>',
+                'sub' => '<sub>' . $inner . '</sub>',
+                'super' => '<sup>' . $inner . '</sup>',
+                'small-caps' => '<span class="small-caps">' . $inner . '</span>',
+                'acrostic', 'illuminated' => '<strong class="acrostic">' . $inner . '</strong>',
+                default => '<span class="hi-' . htmlspecialchars($t, ENT_QUOTES, 'UTF-8') . '">' . $inner . '</span>',
+            };
+        }, $html);
+
+        // Speaker, catchWord, rdg, inscription, mentioned, list/item, table/row/cell, figure
+        $html = preg_replace('/<speaker[^>]*>(.*?)<\/speaker>/is', '<span class="speaker font-semibold">$1</span>', $html);
+        $html = preg_replace('/<catchWord[^>]*>(.*?)<\/catchWord>/is', '<em class="catchword">$1</em>', $html);
+        $html = preg_replace('/<rdg[^>]*>(.*?)<\/rdg>/is', '<span class="alt-reading">$1</span>', $html);
+        $html = preg_replace('/<inscription[^>]*>(.*?)<\/inscription>/is', '<span class="small-caps">$1</span>', $html);
+        $html = preg_replace('/<mentioned[^>]*>(.*?)<\/mentioned>/is', '<em>$1</em>', $html);
+        $html = preg_replace('/<list[^>]*>/', '<ul class="osis-list">', $html);
+        $html = str_replace('</list>', '</ul>', $html);
+        $html = preg_replace('/<item[^>]*>/', '<li>', $html);
+        $html = str_replace('</item>', '</li>', $html);
+        $html = preg_replace('/<table[^>]*>/', '<table class="osis-table">', $html);
+        $html = preg_replace('/<row[^>]*>/', '<tr>', $html);
+        $html = str_replace('</row>', '</tr>', $html);
+        $html = preg_replace('/<cell[^>]*>/', '<td>', $html);
+        $html = str_replace('</cell>', '</td>', $html);
+        if ($showImages) {
+            $html = preg_replace('/<figure\s+[^>]*src=["\']([^"\']+)["\'][^>]*\/?>(?:<\/figure>)?/i', '<img class="osis-figure" src="$1" alt="" loading="lazy" />', $html);
+        } else {
+            $html = preg_replace('/<figure[^>]*>.*?<\/figure>/is', '', $html);
+            $html = preg_replace('/<figure[^>]*\/>/i', '', $html);
+        }
 
         // Selah
         $html = preg_replace(
@@ -199,17 +327,31 @@ class OsisFilter implements FilterInterface
             }
         }
 
+        // Optional Transliteration (Xiphos XI.7: Latin / Basic Latin via PHP ICU Transliterator)
+        if ($transliterate !== '' && $transliterate !== 'off' && class_exists(\Transliterator::class)) {
+            $rule = $transliterate === 'basic-latin' ? 'Any-Latin; Latin-ASCII' : 'Any-Latin';
+            $tr = \Transliterator::create($rule);
+            if ($tr !== null) {
+                // Only transliterate text nodes outside HTML tags
+                $html = preg_replace_callback('/(>|^)([^<]+)(<|$)/u', fn ($m) => $m[1] . ($tr->transliterate($m[2]) ?: $m[2]) . $m[3], $html) ?? $html;
+            }
+        }
+
         return trim($html);
     }
 
     public function toPlainText(string $text): string
     {
-        // Remove all XML tags
-        $text = preg_replace('/<[^>]+>/', '', $text);
+        // JSword JS.8 fix: strip note bodies, non-canonical titles, and secondary variants BEFORE stripping tags!
+        $text = preg_replace('/<note[^>]*>.*?<\/note>/is', '', $text) ?? $text;
+        $text = preg_replace('/<title(?![^>]*(?:type=["\']psalm["\']|canonical=["\']true["\']))[^>]*>.*?<\/title>/is', '', $text) ?? $text;
+        $text = preg_replace('/<seg\s+[^>]*type=["\']x-variant["\'][^>]*subType=["\']x-[2-9]["\'][^>]*>.*?<\/seg>/is', '', $text) ?? $text;
+        // Remove all remaining XML tags
+        $text = preg_replace('/<[^>]+>/', '', $text) ?? $text;
         // Decode entities
         $text = html_entity_decode($text, ENT_QUOTES | ENT_XML1, 'UTF-8');
         // Collapse whitespace
-        $text = preg_replace('/\s+/', ' ', $text);
+        $text = preg_replace('/\s+/', ' ', $text) ?? $text;
         return trim($text);
     }
 

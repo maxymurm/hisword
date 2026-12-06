@@ -40,15 +40,32 @@ class ConfParser
         $moduleName = '';
         $config = [];
         $currentKey = null;
+        $continueWithBackslash = false;
 
         foreach ($lines as $line) {
-            // Skip empty lines and comments
-            if (trim($line) === '' || str_starts_with(trim($line), '#')) {
+            $trimmed = trim($line);
+
+            // Handle backslash continuation from previous line (JSword IniSection.java)
+            if ($continueWithBackslash && $currentKey !== null) {
+                $hasTrailing = str_ends_with($line, '\\') && !str_ends_with($line, '\\\\');
+                $piece = $hasTrailing ? substr($line, 0, -1) : $line;
+                if (is_string($config[$currentKey])) {
+                    $config[$currentKey] .= $piece;
+                } elseif (is_array($config[$currentKey]) && !empty($config[$currentKey])) {
+                    $lastIdx = array_key_last($config[$currentKey]);
+                    $config[$currentKey][$lastIdx] .= $piece;
+                }
+                $continueWithBackslash = $hasTrailing;
+                continue;
+            }
+
+            // Skip empty lines and comments (# or ;)
+            if ($trimmed === '' || str_starts_with($trimmed, '#') || str_starts_with($trimmed, ';')) {
                 continue;
             }
 
             // Module name in brackets: [ModuleName]
-            if (preg_match('/^\[(.+)\]$/', trim($line), $matches)) {
+            if (preg_match('/^\[(.+)\]$/', $trimmed, $matches)) {
                 $moduleName = $matches[1];
                 continue;
             }
@@ -57,7 +74,6 @@ class ConfParser
             if ($currentKey !== null && preg_match('/^[\t ]+/', $line)) {
                 $continuation = ltrim($line);
                 if (is_array($config[$currentKey]) && !$this->isMultiValueKey($currentKey)) {
-                    // Shouldn't happen for non-multi-value, but handle gracefully
                     $config[$currentKey][] = $continuation;
                 } elseif (is_string($config[$currentKey])) {
                     $config[$currentKey] .= "\n" . $continuation;
@@ -69,7 +85,9 @@ class ConfParser
             $eqPos = strpos($line, '=');
             if ($eqPos !== false) {
                 $key = trim(substr($line, 0, $eqPos));
-                $value = trim(substr($line, $eqPos + 1));
+                $rawValue = ltrim(substr($line, $eqPos + 1));
+                $hasTrailing = str_ends_with($rawValue, '\\') && !str_ends_with($rawValue, '\\\\');
+                $value = $hasTrailing ? substr($rawValue, 0, -1) : rtrim($rawValue);
 
                 if ($this->isMultiValueKey($key)) {
                     if (!isset($config[$key])) {
@@ -81,6 +99,7 @@ class ConfParser
                 }
 
                 $currentKey = $key;
+                $continueWithBackslash = $hasTrailing;
             }
         }
 
@@ -120,24 +139,45 @@ class ConfParser
             'mod_drv' => $config['ModDrv'] ?? '',
             'data_path' => $config['DataPath'] ?? '',
             'source_type' => $config['SourceType'] ?? 'Plain',
-            'compress_type' => $config['CompressType'] ?? null,
-            'block_type' => $config['BlockType'] ?? null,
+            'compress_type' => $config['CompressType'] ?? ($this->isCompressedDriver($config['ModDrv'] ?? '') ? 'LZSS' : null),
+            'block_type' => $config['BlockType'] ?? ($this->isCompressedDriver($config['ModDrv'] ?? '') ? 'CHAPTER' : null),
             'versification' => $config['Versification'] ?? 'KJV',
-            'encoding' => $config['Encoding'] ?? 'UTF-8',
+            'encoding' => $config['Encoding'] ?? 'Latin-1',
             'direction' => $config['Direction'] ?? 'LtoR',
             'category' => $config['Category'] ?? null,
+            'abbreviation' => $config['PreferredAbbreviation'] ?? $config['Abbreviation'] ?? null,
+            'distribution_license' => $config['DistributionLicense'] ?? 'Public Domain',
+            'unlock_url' => $config['UnlockURL'] ?? null,
+            'osis_version' => $config['OSISVersion'] ?? null,
+            'osis_q_to_tick' => strtolower((string) ($config['OSISqToTick'] ?? 'true')) !== 'false',
+            'strongs_padding' => strtolower((string) ($config['StrongsPadding'] ?? 'true')) !== 'false',
+            'case_sensitive_keys' => strtolower((string) ($config['CaseSensitiveKeys'] ?? 'false')) === 'true',
+            'preferred_css_xhtml' => $config['PreferredCSSXHTML'] ?? null,
+            'glossary_from' => $config['GlossaryFrom'] ?? null,
+            'glossary_to' => $config['GlossaryTo'] ?? null,
+            'scope' => $config['Scope'] ?? null,
+            'sigla' => array_values(array_filter([
+                $config['Siglum1'] ?? null,
+                $config['Siglum2'] ?? null,
+                $config['Siglum3'] ?? null,
+                $config['Siglum4'] ?? null,
+                $config['Siglum5'] ?? null,
+            ])),
             'lcsh' => $config['LCSH'] ?? null,
             'minimum_version' => $config['MinimumVersion'] ?? null,
             'install_size' => isset($config['InstallSize']) ? (int) $config['InstallSize'] : null,
             'sword_version_date' => $config['SwordVersionDate'] ?? null,
             'features' => $config['Feature'] ?? [],
             'global_option_filters' => $config['GlobalOptionFilter'] ?? [],
+            'local_strip_filters' => $config['LocalStripFilter'] ?? [],
             'cipher_key' => $config['CipherKey'] ?? null,
             'unlock_info' => $this->decodeRtf($config['UnlockInfo'] ?? ''),
             'short_copyright' => $config['ShortCopyright'] ?? null,
             'short_promo' => $config['ShortPromo'] ?? null,
             'is_unorthodox' => stripos((string) ($config['Category'] ?? ''), 'Cults / Unorthodox') !== false
                 || stripos((string) ($config['Category'] ?? ''), 'Questionable') !== false,
+            'is_images' => stripos((string) ($config['Category'] ?? ''), 'Images') !== false
+                || in_array('Images', (array) ($config['Feature'] ?? []), true),
             'localized_descriptions' => $this->extractLocalizedPrefix($config, 'Description_'),
             'localized_about' => array_map(fn ($v) => $this->decodeRtf((string) $v), $this->extractLocalizedPrefix($config, 'About_')),
             'localized_short_promo' => $this->extractLocalizedPrefix($config, 'ShortPromo_'),
@@ -171,20 +211,28 @@ class ConfParser
         if (stripos($category, 'Daily Devotional') !== false) {
             return 'devotional';
         }
+        if (stripos($category, 'Images') !== false || in_array('Images', (array) ($config['Feature'] ?? []), true)) {
+            return 'images';
+        }
 
         // Determine type from driver (case-insensitive)
         return match (true) {
-            in_array($modDrv, ['ztext', 'rawtext', 'rawtext4']) => 'bible',
-            in_array($modDrv, ['zcom', 'zcom4', 'rawcom', 'rawcom4']) => 'commentary',
-            in_array($modDrv, ['zld', 'rawld', 'rawld4']) => 'dictionary',
+            in_array($modDrv, ['ztext', 'ztext4', 'rawtext', 'rawtext4'], true) => 'bible',
+            in_array($modDrv, ['zcom', 'zcom4', 'rawcom', 'rawcom4', 'rawfiles'], true) => 'commentary',
+            in_array($modDrv, ['zld', 'rawld', 'rawld4'], true) => 'dictionary',
             $modDrv === 'rawgenbook' => 'genbook',
             default => 'bible',
         };
     }
 
+    private function isCompressedDriver(string $modDrv): bool
+    {
+        return in_array(strtolower(trim($modDrv)), ['ztext', 'ztext4', 'zcom', 'zcom4', 'zld'], true);
+    }
+
     /**
-     * Decode RTF-encoded About text.
-     * SWORD conf files encode About text with \par for paragraphs, etc.
+     * Decode RTF-encoded About / UnlockInfo text.
+     * Supports \par, \pard, \qc, \'XX CP1252 hex escapes, and signed \u-NNNN? Unicode escapes.
      */
     private function decodeRtf(string $text): string
     {
@@ -198,9 +246,18 @@ class ConfParser
         $text = str_replace('\\pard', '', $text);
         $text = str_replace('\\qc', '', $text);
 
-        // Handle Unicode escapes like \u1234?
-        $text = preg_replace_callback('/\\\\u(\d+)\?/', function ($m) {
-            return mb_chr((int) $m[1], 'UTF-8');
+        // Handle CP1252 hex escapes like \'e9
+        $text = preg_replace_callback("/\\\\'([0-9a-fA-F]{2})/", function ($m) {
+            return \App\Services\Sword\Encoding\SwordEncoding::cp1252ToUtf8(chr(hexdec($m[1])));
+        }, $text);
+
+        // Handle signed/unsigned Unicode escapes like \u1234? or \u-1234?
+        $text = preg_replace_callback('/\\\\u(-?\d+)\??/', function ($m) {
+            $code = (int) $m[1];
+            if ($code < 0) {
+                $code += 65536;
+            }
+            return mb_chr($code, 'UTF-8');
         }, $text);
 
         // Remove remaining RTF control words

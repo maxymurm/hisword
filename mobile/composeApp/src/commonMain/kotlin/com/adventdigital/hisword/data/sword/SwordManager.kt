@@ -5,6 +5,7 @@ import com.adventdigital.hisword.data.sword.io.CipherUtils
 import com.adventdigital.hisword.data.sword.io.FileSystem
 import com.adventdigital.hisword.data.sword.osis.OsisTextFilter
 import com.adventdigital.hisword.data.sword.reader.RawComReader
+import com.adventdigital.hisword.data.sword.reader.RawFilesReader
 import com.adventdigital.hisword.data.sword.reader.RawGenBookReader
 import com.adventdigital.hisword.data.sword.reader.RawLD4Reader
 import com.adventdigital.hisword.data.sword.reader.RawTextReader
@@ -25,6 +26,7 @@ class SwordManager(
     private val rawTextReaders = mutableMapOf<String, RawTextReader>()
     private val zComReaders = mutableMapOf<String, ZComReader>()
     private val rawComReaders = mutableMapOf<String, RawComReader>()
+    private val rawFilesReaders = mutableMapOf<String, RawFilesReader>()
     private val rawLD4Readers = mutableMapOf<String, RawLD4Reader>()
     private val rawGenBookReaders = mutableMapOf<String, RawGenBookReader>()
     private val zLDReaders = mutableMapOf<String, ZLDReader>()
@@ -69,6 +71,21 @@ class SwordManager(
     fun getGenBookModules(): Map<String, SwordModuleConfig> =
         configs.filter { it.value.modDrv.isGenBook }
 
+    fun getImageModules(): Map<String, SwordModuleConfig> =
+        configs.filter { it.value.isImages }
+
+    /**
+     * Resolve a SWORD `PreferredAbbreviation`/`Abbreviation` or canonical key to the loaded module key (`XI.11`).
+     */
+    fun resolveModuleKey(keyOrAbbrev: String): String? {
+        val lower = keyOrAbbrev.trim().lowercase()
+        if (lower in configs) return lower
+        return configs.entries.firstOrNull { (_, cfg) ->
+            cfg.abbreviation.equals(keyOrAbbrev.trim(), ignoreCase = true) ||
+                cfg.moduleName.equals(keyOrAbbrev.trim(), ignoreCase = true)
+        }?.key
+    }
+
     // ── Bible (zText / rawText / rawText4) API ───────────────
 
     fun readVerse(
@@ -104,7 +121,8 @@ class SwordManager(
     ): String {
         val config = configs[moduleKey.lowercase()] ?: return ""
         return when (config.modDrv) {
-            SwordModuleConfig.ModDrv.Z_TEXT -> getZTextReader(moduleKey)?.readVerse(bookOsisId, chapter, verse) ?: ""
+            SwordModuleConfig.ModDrv.Z_TEXT,
+            SwordModuleConfig.ModDrv.Z_TEXT4 -> getZTextReader(moduleKey)?.readVerse(bookOsisId, chapter, verse) ?: ""
             SwordModuleConfig.ModDrv.RAW_TEXT,
             SwordModuleConfig.ModDrv.RAW_TEXT4 -> getRawTextReader(moduleKey)?.readVerse(bookOsisId, chapter, verse) ?: ""
             else -> ""
@@ -118,7 +136,8 @@ class SwordManager(
     ): List<Pair<Int, String>> {
         val config = configs[moduleKey.lowercase()] ?: return emptyList()
         return when (config.modDrv) {
-            SwordModuleConfig.ModDrv.Z_TEXT -> getZTextReader(moduleKey)?.readChapter(bookOsisId, chapter) ?: emptyList()
+            SwordModuleConfig.ModDrv.Z_TEXT,
+            SwordModuleConfig.ModDrv.Z_TEXT4 -> getZTextReader(moduleKey)?.readChapter(bookOsisId, chapter) ?: emptyList()
             SwordModuleConfig.ModDrv.RAW_TEXT,
             SwordModuleConfig.ModDrv.RAW_TEXT4 -> getRawTextReader(moduleKey)?.readChapter(bookOsisId, chapter) ?: emptyList()
             else -> emptyList()
@@ -204,9 +223,22 @@ class SwordManager(
             SwordModuleConfig.ModDrv.Z_COM4 -> getZComReader(moduleKey)?.readVerse(bookOsisId, chapter, verse) ?: ""
             SwordModuleConfig.ModDrv.RAW_COM,
             SwordModuleConfig.ModDrv.RAW_COM4 -> getRawComReader(moduleKey)?.readVerse(bookOsisId, chapter, verse) ?: ""
+            SwordModuleConfig.ModDrv.RAW_FILES -> getRawFilesReader(moduleKey)?.readVerse(bookOsisId, chapter, verse) ?: ""
             else -> ""
         }
         return if (stripMarkup) filterMarkup(moduleKey, raw) else raw
+    }
+
+    fun writePersonalCommentary(
+        moduleKey: String,
+        bookOsisId: String,
+        chapter: Int,
+        verse: Int,
+        content: String,
+    ): Boolean {
+        val reader = getRawFilesReader(moduleKey) ?: return false
+        reader.writeVerse(bookOsisId, chapter, verse, content)
+        return true
     }
 
     fun readCommentaryChapter(
@@ -221,6 +253,7 @@ class SwordManager(
             SwordModuleConfig.ModDrv.Z_COM4 -> getZComReader(moduleKey)?.readChapter(bookOsisId, chapter) ?: emptyList()
             SwordModuleConfig.ModDrv.RAW_COM,
             SwordModuleConfig.ModDrv.RAW_COM4 -> getRawComReader(moduleKey)?.readChapter(bookOsisId, chapter) ?: emptyList()
+            SwordModuleConfig.ModDrv.RAW_FILES -> getRawFilesReader(moduleKey)?.readChapter(bookOsisId, chapter) ?: emptyList()
             else -> emptyList()
         }
         return if (stripMarkup) {
@@ -310,9 +343,21 @@ class SwordManager(
         val key = moduleKey.lowercase()
         zTextReaders[key]?.let { return it }
         val config = configs[key] ?: return null
-        if (config.modDrv != SwordModuleConfig.ModDrv.Z_TEXT) return null
+        if (config.modDrv != SwordModuleConfig.ModDrv.Z_TEXT &&
+            config.modDrv != SwordModuleConfig.ModDrv.Z_TEXT4
+        ) return null
         val reader = ZTextReader(config, basePath)
         zTextReaders[key] = reader
+        return reader
+    }
+
+    private fun getRawFilesReader(moduleKey: String): RawFilesReader? {
+        val key = moduleKey.lowercase()
+        rawFilesReaders[key]?.let { return it }
+        val config = configs[key] ?: return null
+        if (config.modDrv != SwordModuleConfig.ModDrv.RAW_FILES) return null
+        val reader = RawFilesReader(config, basePath)
+        rawFilesReaders[key] = reader
         return reader
     }
 
@@ -389,6 +434,7 @@ class SwordManager(
         rawTextReaders.clear()
         zComReaders.clear()
         rawComReaders.clear()
+        rawFilesReaders.clear()
         rawLD4Readers.clear()
         rawGenBookReaders.clear()
         zLDReaders.clear()

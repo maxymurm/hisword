@@ -2,14 +2,14 @@
 
 namespace App\Services\Sword\Readers;
 
+use App\Services\Sword\Crypto\SapphireCipher;
+use App\Services\Sword\Encoding\SwordEncoding;
 use App\Services\Sword\Versification\KjvVersification;
 use App\Services\Sword\Versification\VersificationInterface;
 
 /**
- * Reads SWORD rawCom (uncompressed commentary) modules.
- *
- * Same as rawText but for commentaries. Uses .vss index + data files.
- * rawCom4 variant uses 4-byte size fields (8 bytes per entry instead of 6).
+ * Reads SWORD rawCom (6-byte .vss) and rawCom4 (8-byte .vss) uncompressed commentaries
+ * with Sapphire II decryption and CP1252/UTF-8 encoding support.
  */
 class RawComReader implements ReaderInterface
 {
@@ -17,13 +17,20 @@ class RawComReader implements ReaderInterface
     private string $dataPath;
     private bool $is4Byte;
     private ?string $cipherKey;
+    private ?string $encoding;
 
-    public function __construct(string $dataPath, bool $is4Byte = false, ?string $cipherKey = null, ?VersificationInterface $versification = null)
-    {
+    public function __construct(
+        string $dataPath,
+        bool $is4Byte = false,
+        ?string $cipherKey = null,
+        ?VersificationInterface $versification = null,
+        ?string $encoding = null,
+    ) {
         $this->dataPath = rtrim($dataPath, '/\\');
         $this->is4Byte = $is4Byte;
-        $this->cipherKey = $cipherKey;
+        $this->cipherKey = ($cipherKey !== null && $cipherKey !== '') ? $cipherKey : null;
         $this->versification = $versification ?? new KjvVersification();
+        $this->encoding = $encoding;
     }
 
     public function getDriverName(): string
@@ -45,7 +52,6 @@ class RawComReader implements ReaderInterface
         $verseCount = $this->versification->getVerseCount($osisId, $chapter);
         $verses = [];
 
-        // Check chapter heading
         $headingIndex = $this->versification->flatIndex($osisId, $chapter, 0);
         $heading = $this->readByIndex($testament, $headingIndex);
         if ($heading !== null && $heading !== '') {
@@ -68,12 +74,11 @@ class RawComReader implements ReaderInterface
         $vssPath = $this->dataPath . DIRECTORY_SEPARATOR . $testament . '.vss';
         $datPath = $this->dataPath . DIRECTORY_SEPARATOR . $testament;
 
-        if (!file_exists($vssPath) || !file_exists($datPath)) {
+        if (!is_file($vssPath) || !is_file($datPath)) {
             return null;
         }
 
         $entrySize = $this->is4Byte ? 8 : 6;
-
         $fh = @fopen($vssPath, 'rb');
         if (!$fh) {
             return null;
@@ -86,12 +91,7 @@ class RawComReader implements ReaderInterface
             return null;
         }
 
-        if ($this->is4Byte) {
-            $entry = unpack('Voffset/Vsize', $data);
-        } else {
-            $entry = unpack('Voffset/vsize', $data);
-        }
-
+        $entry = unpack($this->is4Byte ? 'Voffset/Vsize' : 'Voffset/vsize', $data);
         if (!$entry || $entry['size'] === 0) {
             return null;
         }
@@ -109,14 +109,14 @@ class RawComReader implements ReaderInterface
         }
 
         if ($this->cipherKey !== null) {
-            $keyLen = strlen($this->cipherKey);
-            $result = '';
-            for ($i = 0; $i < strlen($text); $i++) {
-                $result .= chr(ord($text[$i]) ^ ord($this->cipherKey[$i % $keyLen]));
-            }
-            $text = $result;
+            $text = SapphireCipher::decryptBytes($text, $this->cipherKey);
         }
 
-        return rtrim($text, "\0") ?: null;
+        $text = rtrim($text, "\0");
+        if ($text === '') {
+            return null;
+        }
+
+        return SwordEncoding::toUtf8($text, $this->encoding);
     }
 }

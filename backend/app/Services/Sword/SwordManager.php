@@ -44,8 +44,13 @@ class SwordManager
         $dataPath = $this->resolveInstalledDataPath($module);
         $modDrv = $module->mod_drv ?? 'zText';
         $versification = $this->getVersification($module);
+        $conf = is_array($module->conf_data ?? null) ? $module->conf_data : [];
 
-        return ReaderFactory::createTextReader($modDrv, $dataPath, $module->cipher_key, $versification);
+        return ReaderFactory::createTextReader($modDrv, $dataPath, $module->cipher_key, $versification, [
+            'block_type' => $conf['BlockType'] ?? null,
+            'compress_type' => $conf['CompressType'] ?? null,
+            'encoding' => $conf['Encoding'] ?? null,
+        ]);
     }
 
     /**
@@ -55,8 +60,13 @@ class SwordManager
     {
         $dataPath = $this->resolveInstalledDataPath($module);
         $modDrv = $module->mod_drv ?? 'rawLD';
+        $conf = is_array($module->conf_data ?? null) ? $module->conf_data : [];
 
-        return ReaderFactory::createDictionaryReader($modDrv, $dataPath, $module->key, $module->cipher_key);
+        return ReaderFactory::createDictionaryReader($modDrv, $dataPath, $module->key, $module->cipher_key, [
+            'compress_type' => $conf['CompressType'] ?? null,
+            'encoding' => $conf['Encoding'] ?? null,
+            'case_sensitive_keys' => strtolower((string) ($conf['CaseSensitiveKeys'] ?? 'false')) === 'true',
+        ]);
     }
 
     /**
@@ -213,7 +223,13 @@ class SwordManager
      */
     private function findDataDirectory(string $basePath, string $moduleKey): ?string
     {
-        $indicators = ['ot.bzv', 'nt.bzv', 'ot.bzz', 'nt.bzz', 'ot.vss', 'nt.vss', 'ot', 'nt', 'dict.idx', 'dict.zdx'];
+        $indicators = [
+            'ot.bzv', 'nt.bzv', 'ot.bzz', 'nt.bzz',
+            'ot.czv', 'nt.czv', 'ot.czz', 'nt.czz',
+            'ot.vzv', 'nt.vzv', 'ot.vzz', 'nt.vzz',
+            'ot.vss', 'nt.vss', 'ot', 'nt',
+            'dict.idx', 'dict.zdx', 'incfile',
+        ];
 
         // Also search for module-key-named files (e.g. strongsrealhebrew.idx, genbook.bks)
         if ($moduleKey) {

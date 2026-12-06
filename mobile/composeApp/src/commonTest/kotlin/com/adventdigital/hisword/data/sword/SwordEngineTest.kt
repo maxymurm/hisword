@@ -211,10 +211,10 @@ class CipherUtilsTest {
     }
 
     @Test
-    fun xorCipherRoundTrip() {
+    fun sapphireCipherRoundTrip() {
         val config = SwordModuleConfig("test", rawEntries = mapOf("cipherkey" to "secret"))
         val data = "Hello World".encodeToByteArray()
-        val encrypted = com.adventdigital.hisword.data.sword.io.CipherUtils.applyCipher(data, config)
+        val encrypted = com.adventdigital.hisword.data.sword.io.CipherUtils.encrypt(data, config)
         val decrypted = com.adventdigital.hisword.data.sword.io.CipherUtils.applyCipher(encrypted, config)
         assertEquals("Hello World", decrypted.decodeToString())
     }

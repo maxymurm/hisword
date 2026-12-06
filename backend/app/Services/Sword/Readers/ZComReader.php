@@ -2,33 +2,53 @@
 
 namespace App\Services\Sword\Readers;
 
+use App\Services\Sword\Compression\SwordDecompressor;
+use App\Services\Sword\Crypto\SapphireCipher;
+use App\Services\Sword\Encoding\SwordEncoding;
 use App\Services\Sword\Versification\KjvVersification;
 use App\Services\Sword\Versification\VersificationInterface;
 
 /**
- * Reads SWORD zCom (compressed commentary) modules.
+ * Reads SWORD zCom (10-byte index) and zCom4 (12-byte index) compressed commentary modules.
  *
- * Same binary format as zText but used for commentaries.
- * Commentary entries are keyed by verse reference just like Bible text.
- * Entries may span multiple verses (verse 0 can contain chapter-level commentary).
+ * Full CrossWire JSword compliance:
+ * - Supports BlockType BOOK (.bz*), CHAPTER (.cz*), VERSE (.vz*) with auto-fallback
+ * - Supports CompressType ZIP, LZSS, BZIP2, XZ via SwordDecompressor
+ * - Applies Sapphire II decryption BEFORE decompression
+ * - Supports verse 0 chapter-level commentary & CP1252/UTF-8 decoding
  */
 class ZComReader implements ReaderInterface
 {
     private VersificationInterface $versification;
     private string $dataPath;
     private ?string $cipherKey;
+    private bool $is4Byte;
+    private string $blockType;
+    private ?string $compressType;
+    private ?string $encoding;
     private array $blockCache = [];
 
-    public function __construct(string $dataPath, ?string $cipherKey = null, ?VersificationInterface $versification = null)
-    {
+    public function __construct(
+        string $dataPath,
+        ?string $cipherKey = null,
+        ?VersificationInterface $versification = null,
+        bool $is4Byte = false,
+        ?string $blockType = null,
+        ?string $compressType = null,
+        ?string $encoding = null,
+    ) {
         $this->dataPath = rtrim($dataPath, '/\\');
-        $this->cipherKey = $cipherKey;
+        $this->cipherKey = ($cipherKey !== null && $cipherKey !== '') ? $cipherKey : null;
         $this->versification = $versification ?? new KjvVersification();
+        $this->is4Byte = $is4Byte;
+        $this->blockType = strtoupper(trim((string) ($blockType ?: 'BOOK')));
+        $this->compressType = $compressType;
+        $this->encoding = $encoding;
     }
 
     public function getDriverName(): string
     {
-        return 'zCom';
+        return $this->is4Byte ? 'zCom4' : 'zCom';
     }
 
     public function readVerse(string $osisId, int $chapter, int $verse): ?string
@@ -45,7 +65,6 @@ class ZComReader implements ReaderInterface
         $verseCount = $this->versification->getVerseCount($osisId, $chapter);
         $verses = [];
 
-        // Also check chapter heading (verse 0)
         $headingIndex = $this->versification->flatIndex($osisId, $chapter, 0);
         $heading = $this->readByIndex($testament, $headingIndex);
         if ($heading !== null && $heading !== '') {
@@ -61,32 +80,56 @@ class ZComReader implements ReaderInterface
         }
 
         $this->blockCache = [];
+
         return $verses;
+    }
+
+    /**
+     * @return array{v: string, s: string, z: string}|null
+     */
+    private function resolveBlockFiles(string $testament): ?array
+    {
+        $preferred = match ($this->blockType) {
+            'CHAPTER' => 'c',
+            'VERSE' => 'v',
+            default => 'b',
+        };
+        $candidates = array_unique([$preferred, 'b', 'c', 'v']);
+
+        foreach ($candidates as $p) {
+            $vPath = $this->dataPath . DIRECTORY_SEPARATOR . "{$testament}.{$p}zv";
+            $sPath = $this->dataPath . DIRECTORY_SEPARATOR . "{$testament}.{$p}zs";
+            $zPath = $this->dataPath . DIRECTORY_SEPARATOR . "{$testament}.{$p}zz";
+            if (is_file($vPath) && is_file($sPath) && is_file($zPath)) {
+                return ['v' => $vPath, 's' => $sPath, 'z' => $zPath];
+            }
+        }
+
+        return null;
     }
 
     private function readByIndex(string $testament, int $flatIndex): ?string
     {
-        $bzvPath = $this->dataPath . DIRECTORY_SEPARATOR . $testament . '.bzv';
-        $bzsPath = $this->dataPath . DIRECTORY_SEPARATOR . $testament . '.bzs';
-        $bzzPath = $this->dataPath . DIRECTORY_SEPARATOR . $testament . '.bzz';
-
-        if (!file_exists($bzvPath) || !file_exists($bzsPath) || !file_exists($bzzPath)) {
+        $files = $this->resolveBlockFiles($testament);
+        if ($files === null) {
             return null;
         }
 
-        $bzvEntry = $this->readBytes($bzvPath, $flatIndex * 10, 10);
-        if ($bzvEntry === null || strlen($bzvEntry) < 10) {
+        $entrySize = $this->is4Byte ? 12 : 10;
+        $bzvEntry = $this->readBytes($files['v'], $flatIndex * $entrySize, $entrySize);
+        if ($bzvEntry === null || strlen($bzvEntry) < $entrySize) {
             return null;
         }
 
-        $verseData = unpack('VblockNum/VoffsetInBlock/vtextSize', $bzvEntry);
+        $fmt = $this->is4Byte ? 'VblockNum/VoffsetInBlock/VtextSize' : 'VblockNum/VoffsetInBlock/vtextSize';
+        $verseData = unpack($fmt, $bzvEntry);
         if (!$verseData || $verseData['textSize'] === 0) {
             return null;
         }
 
         $cacheKey = "{$testament}:{$verseData['blockNum']}";
         if (!isset($this->blockCache[$cacheKey])) {
-            $blockData = $this->decompressBlock($bzsPath, $bzzPath, $verseData['blockNum']);
+            $blockData = $this->decompressBlock($files['s'], $files['z'], $verseData['blockNum']);
             if ($blockData === null) {
                 return null;
             }
@@ -101,13 +144,14 @@ class ZComReader implements ReaderInterface
             return null;
         }
 
-        $text = substr($blockData, $verseData['offsetInBlock'], $verseData['textSize']);
-
-        if ($this->cipherKey !== null) {
-            $text = $this->applyCipher($text);
+        $rawBytes = rtrim(substr($blockData, $verseData['offsetInBlock'], $verseData['textSize']), "\0");
+        if ($rawBytes === '') {
+            return null;
         }
 
-        return rtrim($text, "\0") ?: null;
+        $text = SwordEncoding::toUtf8($rawBytes, $this->encoding);
+
+        return $text !== '' ? $text : null;
     }
 
     private function decompressBlock(string $bzsPath, string $bzzPath, int $blockNum): ?string
@@ -127,12 +171,11 @@ class ZComReader implements ReaderInterface
             return null;
         }
 
-        $decompressed = @gzuncompress($compressed);
-        if ($decompressed === false) {
-            $decompressed = @gzinflate($compressed);
+        if ($this->cipherKey !== null) {
+            $compressed = SapphireCipher::decryptBytes($compressed, $this->cipherKey);
         }
 
-        return $decompressed !== false ? $decompressed : null;
+        return SwordDecompressor::decompress($compressed, $this->compressType);
     }
 
     private function readBytes(string $path, int $offset, int $length): ?string
@@ -144,16 +187,7 @@ class ZComReader implements ReaderInterface
         fseek($fh, $offset);
         $data = fread($fh, $length);
         fclose($fh);
-        return $data !== false ? $data : null;
-    }
 
-    private function applyCipher(string $data): string
-    {
-        $keyLen = strlen($this->cipherKey);
-        $result = '';
-        for ($i = 0; $i < strlen($data); $i++) {
-            $result .= chr(ord($data[$i]) ^ ord($this->cipherKey[$i % $keyLen]));
-        }
-        return $result;
+        return $data !== false ? $data : null;
     }
 }

@@ -2,51 +2,56 @@
 
 namespace App\Services\Sword\Readers;
 
+use App\Services\Sword\Compression\SwordDecompressor;
+use App\Services\Sword\Crypto\SapphireCipher;
+use App\Services\Sword\Encoding\SwordEncoding;
 use App\Services\Sword\Versification\KjvVersification;
 use App\Services\Sword\Versification\VersificationInterface;
 
 /**
- * Reads SWORD zText (compressed text) modules.
+ * Reads SWORD zText (10-byte index) and zText4 (12-byte index) compressed Bible modules.
  *
- * Binary file format for zText:
- *   - .bzs: Block start index (12 bytes/entry: uint32 offset, uint32 comp_size, uint32 uncomp_size)
- *   - .bzv: Verse index (10 bytes/entry: uint32 block_num, uint32 offset_in_block, uint16 text_size)
- *   - .bzz: Compressed data blocks (zlib deflated)
- *
- * Separate files exist for OT (ot.bzs, ot.bzv, ot.bzz) and NT (nt.bzs, nt.bzv, nt.bzz).
- *
- * To read a verse:
- * 1. Compute the flat index for the verse using the versification system
- * 2. Read the .bzv entry at (index * 10) to get block_num, offset_in_block, text_size
- * 3. Read the .bzs entry at (block_num * 12) to get block_offset, compressed_size, uncompressed_size
- * 4. Read compressed_size bytes from .bzz at block_offset
- * 5. Decompress with zlib
- * 6. Extract text_size bytes starting at offset_in_block from the decompressed data
+ * Full CrossWire JSword compliance:
+ * - Supports BlockType BOOK (.bz*), CHAPTER (.cz*, SWORD default), VERSE (.vz*) with auto-fallback
+ * - Supports CompressType ZIP, LZSS, BZIP2, XZ via SwordDecompressor
+ * - Applies Sapphire II decryption to the raw compressed block BEFORE decompression
+ * - Decodes Latin-1/CP1252 or UTF-8 via SwordEncoding
+ * - Supports verse 0 (chapter heading/Psalm superscription) and chapter 0 (book intro)
  */
 class ZTextReader implements ReaderInterface
 {
     private VersificationInterface $versification;
     private string $dataPath;
     private ?string $cipherKey;
+    private bool $is4Byte;
+    private string $blockType;
+    private ?string $compressType;
+    private ?string $encoding;
 
-    /**
-     * Cache of decompressed blocks to avoid re-reading during bulk operations.
-     * Keyed by "{testament}:{block_num}".
-     *
-     * @var array<string, string>
-     */
+    /** @var array<string, string> */
     private array $blockCache = [];
 
-    public function __construct(string $dataPath, ?string $cipherKey = null, ?VersificationInterface $versification = null)
-    {
+    public function __construct(
+        string $dataPath,
+        ?string $cipherKey = null,
+        ?VersificationInterface $versification = null,
+        bool $is4Byte = false,
+        ?string $blockType = null,
+        ?string $compressType = null,
+        ?string $encoding = null,
+    ) {
         $this->dataPath = rtrim($dataPath, '/\\');
-        $this->cipherKey = $cipherKey;
+        $this->cipherKey = ($cipherKey !== null && $cipherKey !== '') ? $cipherKey : null;
         $this->versification = $versification ?? new KjvVersification();
+        $this->is4Byte = $is4Byte;
+        $this->blockType = strtoupper(trim((string) ($blockType ?: 'BOOK')));
+        $this->compressType = $compressType;
+        $this->encoding = $encoding;
     }
 
     public function getDriverName(): string
     {
-        return 'zText';
+        return $this->is4Byte ? 'zText4' : 'zText';
     }
 
     public function readVerse(string $osisId, int $chapter, int $verse): ?string
@@ -75,9 +80,9 @@ class ZTextReader implements ReaderInterface
     }
 
     /**
-     * Read all chapters for a book (used during import).
+     * Read all chapters for a book (used during import/indexing).
      *
-     * @return array<int, array<int, string>> chapter => [verse => text]
+     * @return array<int, array<int, string>>
      */
     public function readBook(string $osisId): array
     {
@@ -91,32 +96,76 @@ class ZTextReader implements ReaderInterface
             }
         }
 
-        // Clear block cache after processing a whole book
         $this->blockCache = [];
 
         return $chapters;
     }
 
     /**
-     * Read verse text by flat index.
+     * Fast scope check: does the module contain any non-empty verse slots for this book?
      */
+    public function hasBookContent(string $osisId): bool
+    {
+        try {
+            $testament = $this->versification->getTestament($osisId);
+            $files = $this->resolveBlockFiles($testament);
+            if ($files === null) {
+                return false;
+            }
+            $entrySize = $this->is4Byte ? 12 : 10;
+            $idx = $this->versification->flatIndex($osisId, 1, 1);
+            $entry = $this->readBytes($files['v'], $idx * $entrySize, $entrySize);
+            if ($entry === null || strlen($entry) < $entrySize) {
+                return false;
+            }
+            $fmt = $this->is4Byte ? 'VblockNum/VoffsetInBlock/VtextSize' : 'VblockNum/VoffsetInBlock/vtextSize';
+            $parsed = unpack($fmt, $entry);
+
+            return $parsed && $parsed['textSize'] > 0;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * @return array{v: string, s: string, z: string}|null
+     */
+    private function resolveBlockFiles(string $testament): ?array
+    {
+        $preferred = match ($this->blockType) {
+            'CHAPTER' => 'c',
+            'VERSE' => 'v',
+            default => 'b',
+        };
+        $candidates = array_unique([$preferred, 'b', 'c', 'v']);
+
+        foreach ($candidates as $p) {
+            $vPath = $this->dataPath . DIRECTORY_SEPARATOR . "{$testament}.{$p}zv";
+            $sPath = $this->dataPath . DIRECTORY_SEPARATOR . "{$testament}.{$p}zs";
+            $zPath = $this->dataPath . DIRECTORY_SEPARATOR . "{$testament}.{$p}zz";
+            if (is_file($vPath) && is_file($sPath) && is_file($zPath)) {
+                return ['v' => $vPath, 's' => $sPath, 'z' => $zPath];
+            }
+        }
+
+        return null;
+    }
+
     private function readByIndex(string $testament, int $flatIndex): ?string
     {
-        $bzvPath = $this->dataPath . DIRECTORY_SEPARATOR . $testament . '.bzv';
-        $bzsPath = $this->dataPath . DIRECTORY_SEPARATOR . $testament . '.bzs';
-        $bzzPath = $this->dataPath . DIRECTORY_SEPARATOR . $testament . '.bzz';
-
-        if (!file_exists($bzvPath) || !file_exists($bzsPath) || !file_exists($bzzPath)) {
+        $files = $this->resolveBlockFiles($testament);
+        if ($files === null) {
             return null;
         }
 
-        // Read the verse index entry (10 bytes)
-        $bzvEntry = $this->readBytes($bzvPath, $flatIndex * 10, 10);
-        if ($bzvEntry === null || strlen($bzvEntry) < 10) {
+        $entrySize = $this->is4Byte ? 12 : 10;
+        $bzvEntry = $this->readBytes($files['v'], $flatIndex * $entrySize, $entrySize);
+        if ($bzvEntry === null || strlen($bzvEntry) < $entrySize) {
             return null;
         }
 
-        $verseData = unpack('VblockNum/VoffsetInBlock/vtextSize', $bzvEntry);
+        $fmt = $this->is4Byte ? 'VblockNum/VoffsetInBlock/VtextSize' : 'VblockNum/VoffsetInBlock/vtextSize';
+        $verseData = unpack($fmt, $bzvEntry);
         if (!$verseData || $verseData['textSize'] === 0) {
             return null;
         }
@@ -125,48 +174,37 @@ class ZTextReader implements ReaderInterface
         $offsetInBlock = $verseData['offsetInBlock'];
         $textSize = $verseData['textSize'];
 
-        // Get decompressed block data
         $cacheKey = "{$testament}:{$blockNum}";
         if (!isset($this->blockCache[$cacheKey])) {
-            $blockData = $this->decompressBlock($bzsPath, $bzzPath, $blockNum);
+            $blockData = $this->decompressBlock($files['s'], $files['z'], $blockNum);
             if ($blockData === null) {
                 return null;
             }
             $this->blockCache[$cacheKey] = $blockData;
 
-            // Keep cache bounded (max 20 blocks)
             if (count($this->blockCache) > 20) {
-                $oldest = array_key_first($this->blockCache);
-                unset($this->blockCache[$oldest]);
+                unset($this->blockCache[array_key_first($this->blockCache)]);
             }
         }
 
         $blockData = $this->blockCache[$cacheKey];
-
-        // Extract verse text from decompressed block
         if ($offsetInBlock + $textSize > strlen($blockData)) {
             return null;
         }
 
-        $text = substr($blockData, $offsetInBlock, $textSize);
-
-        // Apply cipher key if present (XOR)
-        if ($this->cipherKey !== null) {
-            $text = $this->applyCipher($text);
+        $rawBytes = substr($blockData, $offsetInBlock, $textSize);
+        $rawBytes = rtrim($rawBytes, "\0");
+        if ($rawBytes === '') {
+            return null;
         }
 
-        // Remove null bytes
-        $text = rtrim($text, "\0");
+        $text = SwordEncoding::toUtf8($rawBytes, $this->encoding);
 
-        return $text ?: null;
+        return $text !== '' ? $text : null;
     }
 
-    /**
-     * Decompress a data block from the .bzz file.
-     */
     private function decompressBlock(string $bzsPath, string $bzzPath, int $blockNum): ?string
     {
-        // Read block start entry (12 bytes)
         $bzsEntry = $this->readBytes($bzsPath, $blockNum * 12, 12);
         if ($bzsEntry === null || strlen($bzsEntry) < 12) {
             return null;
@@ -177,52 +215,29 @@ class ZTextReader implements ReaderInterface
             return null;
         }
 
-        // Read compressed data
         $compressed = $this->readBytes($bzzPath, $blockInfo['blockOffset'], $blockInfo['compSize']);
         if ($compressed === null) {
             return null;
         }
 
-        // Decompress (ZIP = zlib)
-        $decompressed = @gzuncompress($compressed);
-        if ($decompressed === false) {
-            // Try raw deflate
-            $decompressed = @gzinflate($compressed);
-            if ($decompressed === false) {
-                return null;
-            }
+        // CRITICAL SWORD spec: Sapphire II decrypt raw compressed block BEFORE decompression
+        if ($this->cipherKey !== null) {
+            $compressed = SapphireCipher::decryptBytes($compressed, $this->cipherKey);
         }
 
-        return $decompressed;
+        return SwordDecompressor::decompress($compressed, $this->compressType);
     }
 
-    /**
-     * Read bytes from a file at a given offset.
-     */
     private function readBytes(string $path, int $offset, int $length): ?string
     {
         $fh = @fopen($path, 'rb');
         if (!$fh) {
             return null;
         }
-
         fseek($fh, $offset);
         $data = fread($fh, $length);
         fclose($fh);
 
         return $data !== false ? $data : null;
-    }
-
-    /**
-     * Apply XOR cipher (for locked modules).
-     */
-    private function applyCipher(string $data): string
-    {
-        $keyLen = strlen($this->cipherKey);
-        $result = '';
-        for ($i = 0; $i < strlen($data); $i++) {
-            $result .= chr(ord($data[$i]) ^ ord($this->cipherKey[$i % $keyLen]));
-        }
-        return $result;
     }
 }

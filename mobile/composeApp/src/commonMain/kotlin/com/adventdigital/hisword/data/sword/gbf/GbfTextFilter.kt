@@ -1,17 +1,13 @@
 package com.adventdigital.hisword.data.sword.gbf
 
 object GbfTextFilter {
-
     private val footnoteRegex = Regex("<RF>(.*?)<Rf>", RegexOption.DOT_MATCHES_ALL)
-    private val italicRegex = Regex("<FI>(.*?)<Fi>", RegexOption.DOT_MATCHES_ALL)
-    private val boldRegex = Regex("<FB>(.*?)<Fb>", RegexOption.DOT_MATCHES_ALL)
-    private val redLetterRegex = Regex("<FR>(.*?)<Fr>", RegexOption.DOT_MATCHES_ALL)
-    private val otQuoteRegex = Regex("<FO>(.*?)<Fo>", RegexOption.DOT_MATCHES_ALL)
-    private val superscriptRegex = Regex("<FS>(.*?)<Fs>", RegexOption.DOT_MATCHES_ALL)
-    private val underlineRegex = Regex("<FU>(.*?)<Fu>", RegexOption.DOT_MATCHES_ALL)
-    private val titleRegex = Regex("<TS>(.*?)<Ts>", RegexOption.DOT_MATCHES_ALL)
-    private val strongsRegex = Regex("<W([HG])(\\d+)>")
+    private val pairRegex = Regex("<(FI|FB|FR|FO|FS|FU|PP|JR)>(.*?)<[A-Z][a-z]>", RegexOption.DOT_MATCHES_ALL)
+    private val titleRegex = Regex("<(TS|TT|TH|TP)>(.*?)<T[sthp]>", RegexOption.DOT_MATCHES_ALL)
+    private val boundaryStrongsRegex = Regex("<WT?[GH]\\s*\\d+[-:][0-9a-zA-Z-]+>")
+    private val strongsRegex = Regex("<W([HG])\\s*(\\d+)>")
     private val morphRegex = Regex("<WT[^>]*>")
+    private val pairedCrossRefRegex = Regex("<RX\\s*[^>]*>(.*?)<Rx>", RegexOption.DOT_MATCHES_ALL)
     private val crossRefRegex = Regex("<RX\\s*([^>]*)>", RegexOption.DOT_MATCHES_ALL)
     private val remainingTagRegex = Regex("<[A-Z][A-Za-z0-9]*>")
 
@@ -21,22 +17,19 @@ object GbfTextFilter {
 
         var text = gbfText
         text = footnoteRegex.replace(text, "")
-        text = italicRegex.replace(text, "$1")
-        text = boldRegex.replace(text, "$1")
-        text = redLetterRegex.replace(text, "$1")
-        text = otQuoteRegex.replace(text, "$1")
-        text = superscriptRegex.replace(text, "$1")
-        text = underlineRegex.replace(text, "$1")
-        text = titleRegex.replace(text, "$1 ")
+        text = text.replace("<RB>", "")
+        text = text.replace("<CG>", "\u0001GT\u0001").replace("<CT>", "\u0001LT\u0001")
+        text = pairRegex.replace(text, "$2")
+        text = titleRegex.replace(text, "$2 ")
         text = text.replace("<FN>", "").replace("<Fn>", "")
+        text = boundaryStrongsRegex.replace(text, "")
         text = strongsRegex.replace(text, "")
         text = morphRegex.replace(text, "")
+        text = pairedCrossRefRegex.replace(text, "$1")
         text = crossRefRegex.replace(text, "")
-        text = text.replace("<CM>", " ")
-        text = text.replace("<CL>", " ")
-        text = text.replace("<CI>", " ")
+        text = text.replace("<CM>", " ").replace("<CL>", " ").replace("<CI>", " ")
         text = remainingTagRegex.replace(text, "")
-
+        text = text.replace("\u0001GT\u0001", ">").replace("\u0001LT\u0001", "<")
         return text.replace(Regex("\\s+"), " ").trim()
     }
 
@@ -46,34 +39,26 @@ object GbfTextFilter {
 
         var text = gbfText
         text = footnoteRegex.replace(text, "")
-        text = italicRegex.replace(text, "$1")
-        text = boldRegex.replace(text, "$1")
-        text = redLetterRegex.replace(text, "$1")
-        text = otQuoteRegex.replace(text, "$1")
-        text = superscriptRegex.replace(text, "$1")
-        text = underlineRegex.replace(text, "$1")
-        text = titleRegex.replace(text, "$1 ")
+        text = text.replace("<RB>", "")
+        text = text.replace("<CG>", ">").replace("<CT>", "<")
+        text = pairRegex.replace(text, "$2")
+        text = titleRegex.replace(text, "$2 ")
         text = text.replace("<FN>", "").replace("<Fn>", "")
-
-        text = strongsRegex.replace(text) { match ->
-            val type = match.groupValues[1]
-            val number = match.groupValues[2]
-            " [$type$number]"
-        }
-
+        text = boundaryStrongsRegex.replace(text, "")
+        text = strongsRegex.replace(text) { m -> " [${m.groupValues[1]}${m.groupValues[2]}]" }
         text = morphRegex.replace(text, "")
+        text = pairedCrossRefRegex.replace(text, "$1")
         text = crossRefRegex.replace(text, "")
-        text = text.replace("<CM>", " ")
-        text = text.replace("<CL>", " ")
-        text = text.replace("<CI>", " ")
+        text = text.replace("<CM>", " ").replace("<CL>", " ").replace("<CI>", " ")
         text = remainingTagRegex.replace(text, "")
-
         return text.replace(Regex("\\s+"), " ").trim()
     }
 
     fun extractStrongsNumbers(gbfText: String): List<String> {
-        return strongsRegex.findAll(gbfText).map { match ->
-            "${match.groupValues[1]}${match.groupValues[2]}"
-        }.toList()
+        val cleaned = boundaryStrongsRegex.replace(gbfText, "")
+        return strongsRegex.findAll(cleaned).map { "${it.groupValues[1]}${it.groupValues[2]}" }.toList()
     }
+
+    fun extractFootnotes(gbfText: String): List<String> =
+        footnoteRegex.findAll(gbfText).map { it.groupValues[1].trim() }.filter { it.isNotEmpty() }.toList()
 }

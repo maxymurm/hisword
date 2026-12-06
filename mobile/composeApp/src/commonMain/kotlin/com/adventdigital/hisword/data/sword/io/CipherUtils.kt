@@ -2,16 +2,21 @@ package com.adventdigital.hisword.data.sword.io
 
 import com.adventdigital.hisword.data.sword.SwordModuleConfig
 
+/**
+ * Applies SWORD Sapphire II decryption using the module's configured `CipherKey`.
+ */
 object CipherUtils {
 
     fun applyCipher(data: ByteArray, config: SwordModuleConfig): ByteArray {
         val cipherKey = config.rawEntries["cipherkey"] ?: return data
-        if (cipherKey.isEmpty()) return data
-        val keyBytes = cipherKey.encodeToByteArray()
-        val keyLen = keyBytes.size
-        return ByteArray(data.size) { i ->
-            (data[i].toInt() xor keyBytes[i % keyLen].toInt()).toByte()
-        }
+        if (cipherKey.isEmpty() || data.isEmpty()) return data
+        return SapphireCipher.decryptBytes(data, cipherKey)
+    }
+
+    fun encrypt(data: ByteArray, config: SwordModuleConfig): ByteArray {
+        val cipherKey = config.rawEntries["cipherkey"] ?: return data
+        if (cipherKey.isEmpty() || data.isEmpty()) return data
+        return SapphireCipher.encryptBytes(data, cipherKey)
     }
 
     fun requiresCipherKey(config: SwordModuleConfig): Boolean =

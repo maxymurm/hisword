@@ -2,11 +2,58 @@ package com.adventdigital.hisword.data.sword.osis
 
 object OsisTextFilter {
 
-    fun stripMarkup(osisText: String): String {
-        if (osisText.isBlank()) return ""
-        if (!osisText.contains('<')) return osisText.trim()
+    enum class VariantMode { PRIMARY, SECONDARY, ALL }
 
-        val result = StringBuilder(osisText.length)
+    fun decodeXmlEntities(text: String): String {
+        if ('&' !in text) return text
+        var out = text
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("&nbsp;", " ")
+        out = Regex("""&#x([0-9a-fA-F]+);""").replace(out) { m ->
+            m.groupValues[1].toIntOrNull(16)?.toChar()?.toString() ?: m.value
+        }
+        out = Regex("""&#(\d+);""").replace(out) { m ->
+            m.groupValues[1].toIntOrNull()?.toChar()?.toString() ?: m.value
+        }
+        return out
+    }
+
+    /**
+     * Filter OSIS textual variants (`<seg type="x-variant" subType="x-1|x-2">`) per JSword `JS.8` / Xiphos `XI.7`.
+     */
+    fun filterVariants(osisText: String, mode: VariantMode = VariantMode.PRIMARY, sigla: List<String> = emptyList()): String {
+        if (!osisText.contains("x-variant", ignoreCase = true)) return osisText
+        val regex = Regex(
+            """<seg\s+([^>]*type=["']x-variant["'][^>]*)>(.*?)</seg>""",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
+        )
+        return regex.replace(osisText) { m ->
+            val attrs = m.groupValues[1]
+            val inner = m.groupValues[2]
+            val subType = Regex("""subType=["']x-(\d+)["']""", RegexOption.IGNORE_CASE)
+                .find(attrs)?.groupValues?.get(1) ?: ""
+            when (mode) {
+                VariantMode.PRIMARY -> if (subType.isEmpty() || subType == "1") inner else ""
+                VariantMode.SECONDARY -> if (subType == "2") inner else ""
+                VariantMode.ALL -> {
+                    val idx = subType.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                    val label = sigla.getOrNull(idx - 1) ?: idx.toString()
+                    "[$label: $inner] "
+                }
+            }
+        }
+    }
+
+    fun stripMarkup(osisText: String, variantMode: VariantMode = VariantMode.PRIMARY): String {
+        if (osisText.isBlank()) return ""
+        val preFiltered = filterVariants(osisText, variantMode)
+        if (!preFiltered.contains('<') && !preFiltered.contains('&')) return preFiltered.trim()
+
+        val result = StringBuilder(preFiltered.length)
         var i = 0
         var inTag = false
         var tagName = StringBuilder()
@@ -14,8 +61,8 @@ object OsisTextFilter {
         var skipContent = false
         var skipTagDepth = 0
 
-        while (i < osisText.length) {
-            val c = osisText[i]
+        while (i < preFiltered.length) {
+            val c = preFiltered[i]
 
             if (c == '<') {
                 inTag = true
@@ -33,9 +80,15 @@ object OsisTextFilter {
                     val tagLower = tag.lowercase()
 
                     if (tag.endsWith("/")) {
-                        if (tagLower.startsWith("lb") || tagLower.startsWith("milestone")) {
+                        if (tagLower.startsWith("lb") || tagLower.startsWith("milestone") || tagLower.startsWith("l ")) {
                             if (result.isNotEmpty() && result.last() != '\n' && result.last() != ' ') {
                                 result.append(' ')
+                            }
+                        } else if (tagLower.startsWith("q ")) {
+                            val marker = Regex("""marker=["']([^"']*)["']""", RegexOption.IGNORE_CASE)
+                                .find(tag)?.groupValues?.get(1)
+                            if (!marker.isNullOrEmpty() && !skipContent) {
+                                result.append(marker)
                             }
                         }
                     } else if (tagLower.startsWith("note") && !tagLower.startsWith("/note")) {
@@ -76,7 +129,7 @@ object OsisTextFilter {
             i++
         }
 
-        return result.toString()
+        return decodeXmlEntities(result.toString())
             .replace(Regex("\\s+"), " ")
             .trim()
     }
@@ -314,9 +367,10 @@ object OsisTextFilter {
      * Parse OSIS verse text into styled/tagged word segments (red-letter, italics,
      * divine name, Strong's lemma, and morphology) for rich inline rendering.
      */
-    fun parseRichSegments(osisText: String): List<OsisWordSegment> {
+    fun parseRichSegments(osisText: String, variantMode: VariantMode = VariantMode.PRIMARY): List<OsisWordSegment> {
         if (osisText.isBlank()) return emptyList()
-        if (!osisText.contains('<')) return listOf(OsisWordSegment(osisText.trim()))
+        val filtered = filterVariants(osisText, variantMode)
+        if (!filtered.contains('<')) return listOf(OsisWordSegment(decodeXmlEntities(filtered.trim())))
 
         val segments = mutableListOf<OsisWordSegment>()
         val buf = StringBuilder()
@@ -336,7 +390,7 @@ object OsisTextFilter {
             if (buf.isNotEmpty()) {
                 segments.add(
                     OsisWordSegment(
-                        text = buf.toString(),
+                        text = decodeXmlEntities(buf.toString()),
                         strongs = currentStrongs,
                         morph = currentMorph,
                         gloss = currentGloss,
@@ -350,12 +404,12 @@ object OsisTextFilter {
             }
         }
 
-        while (i < osisText.length) {
-            val c = osisText[i]
+        while (i < filtered.length) {
+            val c = filtered[i]
             if (c == '<') {
-                val closeIdx = osisText.indexOf('>', i + 1)
+                val closeIdx = filtered.indexOf('>', i + 1)
                 if (closeIdx == -1) break
-                val rawTag = osisText.substring(i + 1, closeIdx).trim()
+                val rawTag = filtered.substring(i + 1, closeIdx).trim()
                 val tagLower = rawTag.lowercase()
                 val isSelfClosing = rawTag.endsWith("/")
 
@@ -376,13 +430,23 @@ object OsisTextFilter {
                     tagLower.startsWith("/title") -> {
                         inTitle = false
                     }
-                    !inNote && !inTitle && tagLower.startsWith("q ") && tagLower.contains("who=\"jesus\"") -> {
+                    !inNote && !inTitle && tagLower.startsWith("q ") && (tagLower.contains("who=\"jesus\"") || tagLower.contains("who='jesus'")) -> {
+                        val marker = Regex("""marker=["']([^"']*)["']""", RegexOption.IGNORE_CASE).find(rawTag)?.groupValues?.get(1)
+                        val isEnd = tagLower.contains("eid=")
+                        if (isEnd && !marker.isNullOrEmpty()) buf.append(marker)
                         flush()
-                        inRedLetter = !tagLower.contains("eid=")
+                        inRedLetter = !isEnd
+                        if (!isEnd && !marker.isNullOrEmpty()) buf.append(marker)
                     }
                     !inNote && !inTitle && (tagLower == "/q" || (tagLower.startsWith("q ") && tagLower.contains("eid="))) -> {
+                        val marker = Regex("""marker=["']([^"']*)["']""", RegexOption.IGNORE_CASE).find(rawTag)?.groupValues?.get(1)
+                        if (!marker.isNullOrEmpty()) buf.append(marker)
                         flush()
                         inRedLetter = false
+                    }
+                    !inNote && !inTitle && tagLower.startsWith("q ") -> {
+                        val marker = Regex("""marker=["']([^"']*)["']""", RegexOption.IGNORE_CASE).find(rawTag)?.groupValues?.get(1)
+                        if (!marker.isNullOrEmpty()) buf.append(marker)
                     }
                     !inNote && !inTitle && tagLower.startsWith("transchange") && !isSelfClosing -> {
                         flush()
@@ -402,14 +466,14 @@ object OsisTextFilter {
                     }
                     !inNote && !inTitle && tagLower.startsWith("w ") && !isSelfClosing -> {
                         flush()
-                        val lemmaMatch = Regex("""lemma="([^"]+)"""").find(rawTag)
+                        val lemmaMatch = Regex("""lemma=["']([^"']+)["']""").find(rawTag)
                         currentStrongs = lemmaMatch?.groupValues?.get(1)
                             ?.split(" ")
                             ?.map { it.replace("strong:", "", ignoreCase = true).trim() }
                             ?.filter { it.isNotEmpty() }
                             ?: emptyList()
-                        currentMorph = Regex("""morph="([^"]+)"""").find(rawTag)?.groupValues?.get(1)
-                        currentGloss = Regex("""gloss="([^"]+)"""").find(rawTag)?.groupValues?.get(1)
+                        currentMorph = Regex("""morph=["']([^"']+)["']""").find(rawTag)?.groupValues?.get(1)
+                        currentGloss = Regex("""gloss=["']([^"']+)["']""").find(rawTag)?.groupValues?.get(1)
                     }
                     !inNote && !inTitle && tagLower == "/w" -> {
                         flush()
@@ -417,13 +481,13 @@ object OsisTextFilter {
                         currentMorph = null
                         currentGloss = null
                     }
-                    !inNote && !inTitle && (tagLower == "l" || tagLower.startsWith("l ")) && !isSelfClosing -> {
+                    !inNote && !inTitle && ((tagLower == "l" || tagLower.startsWith("l ")) && (!isSelfClosing || tagLower.contains("sid="))) -> {
                         flush()
-                        val lvl = Regex("""level="(\d+)"""").find(rawTag)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+                        val lvl = Regex("""level=["'](\d+)["']""").find(rawTag)?.groupValues?.get(1)?.toIntOrNull() ?: 1
                         poetryLevel = lvl
                         if (segments.isNotEmpty()) buf.append("\n${"  ".repeat(lvl)}")
                     }
-                    !inNote && !inTitle && tagLower == "/l" -> {
+                    !inNote && !inTitle && (tagLower == "/l" || (tagLower.startsWith("l ") && tagLower.contains("eid="))) -> {
                         flush()
                         poetryLevel = 0
                     }
