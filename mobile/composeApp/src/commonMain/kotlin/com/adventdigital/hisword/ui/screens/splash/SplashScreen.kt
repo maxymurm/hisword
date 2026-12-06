@@ -73,7 +73,7 @@ class SplashScreen : Screen {
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
-                    text = "Android Bible",
+                    text = "HisWord",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
