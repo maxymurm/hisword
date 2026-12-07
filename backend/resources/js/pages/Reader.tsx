@@ -145,14 +145,27 @@ const highlightColors: Record<string, string> = {
 // ── Font families & diacritic helpers ───────────────────────────
 
 const FONT_FAMILY_MAP: Record<string, string> = {
-    system: 'ui-sans-serif, system-ui, -apple-system, sans-serif',
-    serif: 'Georgia, Cambria, "Times New Roman", serif',
-    gentium: '"Gentium Plus", Georgia, serif',
-    ezra: '"Ezra SIL", "SBL Hebrew", serif',
+    literata: '"Literata", "Charis SIL", Georgia, serif',
+    newsreader: '"Newsreader", "Charis SIL", Georgia, serif',
     charis: '"Charis SIL", Georgia, serif',
+    gentium: '"Gentium Plus", Georgia, serif',
+    serif: 'Georgia, Cambria, "Times New Roman", serif',
+    system: '"Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif',
+    ezra: '"Ezra SIL", "SBL Hebrew", serif',
     padauk: '"Padauk", sans-serif',
     mono: 'ui-monospace, SFMono-Regular, Menlo, monospace',
 };
+
+type PaperThemeId = 'ivory' | 'sepia' | 'sage' | 'midnight' | 'slate' | 'amoled';
+
+const PAPER_THEMES: Array<{ id: PaperThemeId; label: string; bg: string; text: string; ring: string }> = [
+    { id: 'ivory', label: 'Ivory', bg: '#FAF8F3', text: '#1C1917', ring: '#14532D' },
+    { id: 'sepia', label: 'Sepia', bg: '#F5ECD7', text: '#3B2A1A', ring: '#7C4A1D' },
+    { id: 'sage', label: 'Sage', bg: '#EFF5F0', text: '#1A2920', ring: '#14532D' },
+    { id: 'midnight', label: 'Midnight', bg: '#111315', text: '#E8E3D9', ring: '#4ADE80' },
+    { id: 'slate', label: 'Slate', bg: '#171D26', text: '#DCE4EE', ring: '#5EEAD4' },
+    { id: 'amoled', label: 'AMOLED', bg: '#000000', text: '#E6E2DA', ring: '#4ADE80' },
+];
 
 const RTL_LANGS = new Set(['he', 'heb', 'ar', 'ara', 'fa', 'fas', 'ur', 'urd', 'syr', 'yi', 'yid']);
 
@@ -225,10 +238,16 @@ export default function Reader() {
     );
 
     // Local state
-    const [fontSize, setFontSize] = useState(() => parseInt(readPref('font_size', '18'), 10));
-    const [fontFamily, setFontFamily] = useState(() => readPref('font_family', 'system'));
-    const [lineHeight, setLineHeight] = useState(() => parseFloat(readPref('line_height', '1.8')));
-    const [margins, setMargins] = useState(() => parseInt(readPref('margins', '16'), 10));
+    const [paperTheme, setPaperTheme] = useState<PaperThemeId>(() => {
+        if (typeof window === 'undefined') return 'ivory';
+        const saved = localStorage.getItem('reader_paper_theme') as PaperThemeId | null;
+        if (saved && PAPER_THEMES.some(t => t.id === saved)) return saved;
+        return document.documentElement.classList.contains('dark') ? 'midnight' : 'ivory';
+    });
+    const [fontSize, setFontSize] = useState(() => parseInt(readPref('font_size', '19'), 10));
+    const [fontFamily, setFontFamily] = useState(() => readPref('font_family', 'literata'));
+    const [lineHeight, setLineHeight] = useState(() => parseFloat(readPref('line_height', '1.85')));
+    const [margins, setMargins] = useState(() => parseInt(readPref('margins', '24'), 10));
     const [paragraphMode, setParagraphMode] = useState(() => readPref('paragraph_mode', 'false') === 'true');
     const [showRedLetter, setShowRedLetter] = useState(() => readPref('show_red_letter', 'true') !== 'false');
     const [showFootnotes, setShowFootnotes] = useState(() => readPref('show_footnotes', 'true') !== 'false');
@@ -806,6 +825,29 @@ export default function Reader() {
         if (nextLink) router.visit(nextLink.url, { preserveScroll: false });
     }, [nextLink]);
 
+    // Persist reading paper theme
+    useEffect(() => {
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('reader_paper_theme', paperTheme);
+        }
+    }, [paperTheme]);
+
+    // Smoothly scroll currently spoken TTS verse into center of viewport
+    useEffect(() => {
+        if (!audioHighlightVerse) return;
+        const el = document.querySelector(`[data-verse="${audioHighlightVerse}"]`);
+        if (el && typeof el.scrollIntoView === 'function') {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    }, [audioHighlightVerse]);
+
+    const plainVersesForTts = verses.map((v) => ({
+        number: v.number,
+        text: v.text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
+    }));
+
+    const isDarkPaper = paperTheme === 'midnight' || paperTheme === 'slate' || paperTheme === 'amoled';
+
     // Navigate helper
     const navigateTo = (mod: string, book: string, ch: number) => {
         router.visit(`/read/${mod}/${book}/${ch}`, { preserveScroll: false });
@@ -817,27 +859,27 @@ export default function Reader() {
         <>
             <Head title={currentBook ? `${currentBook.name} ${chapterNumber} – ${moduleKey}` : 'Bible Reader'} />
 
-            <div className={`flex ${isFullscreen ? 'h-screen' : 'h-[calc(100vh-3.5rem)]'} flex-col bg-gray-50 dark:bg-gray-950`}>
-                {/* Toolbar */}
-                <div className="flex-none border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
+            <div className={`reader-canvas reader-theme-${paperTheme} ${isDarkPaper ? 'dark' : ''} flex ${isFullscreen ? 'h-screen' : 'h-[calc(100vh-3.5rem)]'} flex-col transition-colors duration-200`}>
+                {/* Frosted Editorial Toolbar */}
+                <div className="reader-toolbar flex-none border-b backdrop-blur-xl">
                     <div className="mx-auto max-w-5xl flex flex-wrap items-center justify-between px-3 sm:px-4 py-2 gap-1.5 sm:gap-2">
                         {/* Left: Home button + Book & Chapter selector */}
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5">
                             <Link
                                 href="/"
-                                className="rounded p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                                className="rounded-full p-1.5 opacity-70 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
                                 title="Home"
                             >
-                                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+                                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.6} stroke="currentColor">
                                     <path strokeLinecap="round" strokeLinejoin="round" d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
                                 </svg>
                             </Link>
 
                             <button
                                 onClick={() => { setShowBookSelector(!showBookSelector); setShowModuleSelector(false); setShowParallelSelector(false); }}
-                                className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                                className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-serif font-semibold hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
                             >
-                                <span className="text-gray-900 dark:text-white">
+                                <span>
                                     {currentBook?.name ?? 'Select Book'} {chapterNumber}
                                 </span>
                                 <ChevronDown />
@@ -849,7 +891,7 @@ export default function Reader() {
                                 aria-haspopup="listbox"
                                 aria-label="Select Bible module"
                                 onClick={() => { setShowModuleSelector(!showModuleSelector); setShowBookSelector(false); setShowParallelSelector(false); setShowSettings(false); }}
-                                className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-colors"
+                                className="flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold tracking-wider uppercase text-[#14532D] dark:text-emerald-300 bg-emerald-900/10 dark:bg-emerald-400/15 hover:bg-emerald-900/15 dark:hover:bg-emerald-400/25 transition-colors"
                             >
                                 {moduleKey}
                                 <ChevronDown />
@@ -1048,6 +1090,18 @@ export default function Reader() {
                                 </a>
                             )}
 
+                            {/* Audio / Web Speech TTS Player trigger (mounts floating pill when opened) */}
+                            {currentBook && (
+                                <AudioPlayer
+                                    moduleKey={moduleKey}
+                                    bookOsis={currentBook.osis_id}
+                                    chapter={chapterNumber}
+                                    verses={plainVersesForTts}
+                                    onVerseHighlight={setAudioHighlightVerse}
+                                    onChapterEnd={handleAudioChapterEnd}
+                                />
+                            )}
+
                             {/* Quick SWORD Display & Font Settings button */}
                             <button
                                 onClick={() => {
@@ -1056,10 +1110,10 @@ export default function Reader() {
                                     setShowModuleSelector(false);
                                     setShowParallelSelector(false);
                                 }}
-                                className={`rounded p-1.5 transition-colors ${showSettings ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/20' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
-                                title="Display & SWORD Text Options"
+                                className={`rounded-full px-2.5 py-1.5 transition-colors ${showSettings ? 'text-[#14532D] dark:text-emerald-300 bg-emerald-900/12 dark:bg-emerald-400/20' : 'opacity-75 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10'}`}
+                                title="Display, Paper Themes & SWORD Text Options"
                             >
-                                <span className="text-xs font-bold">Aa</span>
+                                <span className="text-xs font-serif font-bold">Aa</span>
                             </button>
 
                             {/* Fullscreen toggle */}
@@ -1104,6 +1158,34 @@ export default function Reader() {
                                     Per-module settings for {moduleKey}
                                 </label>
                             </div>
+                            {/* Reading Paper Themes */}
+                            <div className="flex flex-wrap items-center gap-2 pb-1">
+                                <span className="text-xs font-medium text-stone-500 dark:text-stone-400 mr-1">
+                                    Reading Paper:
+                                </span>
+                                {PAPER_THEMES.map((theme) => {
+                                    const active = paperTheme === theme.id;
+                                    return (
+                                        <button
+                                            key={theme.id}
+                                            type="button"
+                                            onClick={() => setPaperTheme(theme.id)}
+                                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium border transition-all ${
+                                                active
+                                                    ? 'border-[#14532D] dark:border-emerald-400 ring-2 ring-[#14532D]/25 dark:ring-emerald-400/25 shadow-xs'
+                                                    : 'border-stone-300/80 dark:border-stone-700 opacity-85 hover:opacity-100'
+                                            }`}
+                                            style={{ backgroundColor: theme.bg, color: theme.text }}
+                                        >
+                                            <span
+                                                className="h-2.5 w-2.5 rounded-full border border-black/15"
+                                                style={{ backgroundColor: theme.ring }}
+                                            />
+                                            {theme.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                                 <label className="flex flex-col gap-1 text-gray-600 dark:text-gray-300">
                                     Font Family
@@ -1112,11 +1194,13 @@ export default function Reader() {
                                         onChange={e => setFontFamily(e.target.value)}
                                         className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-2.5 py-1.5 text-xs text-gray-900 dark:text-white"
                                     >
-                                        <option value="system">System Sans</option>
-                                        <option value="serif">Serif (Georgia)</option>
-                                        <option value="gentium">Gentium Plus (Greek)</option>
+                                        <option value="literata">Literata (Editorial Serif)</option>
+                                        <option value="newsreader">Newsreader (Classic Serif)</option>
+                                        <option value="charis">Charis SIL (Biblical Serif)</option>
+                                        <option value="gentium">Gentium Plus (Greek Serif)</option>
+                                        <option value="serif">Georgia Serif</option>
+                                        <option value="system">Plus Jakarta Sans</option>
                                         <option value="ezra">Ezra SIL (Hebrew)</option>
-                                        <option value="charis">Charis SIL</option>
                                         <option value="padauk">Padauk (Myanmar)</option>
                                         <option value="mono">Monospace</option>
                                     </select>
@@ -1130,7 +1214,7 @@ export default function Reader() {
                                         step={0.1}
                                         value={lineHeight}
                                         onChange={e => setLineHeight(parseFloat(e.target.value))}
-                                        className="accent-indigo-600"
+                                        className="accent-[#14532D] dark:accent-emerald-400"
                                     />
                                 </label>
                                 <label className="flex flex-col gap-1 text-gray-600 dark:text-gray-300">
@@ -1142,7 +1226,7 @@ export default function Reader() {
                                         step={4}
                                         value={margins}
                                         onChange={e => setMargins(parseInt(e.target.value, 10))}
-                                        className="accent-indigo-600"
+                                        className="accent-[#14532D] dark:accent-emerald-400"
                                     />
                                 </label>
                             </div>
@@ -1165,8 +1249,8 @@ export default function Reader() {
                                         onClick={item.toggle}
                                         className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
                                             item.value
-                                                ? 'bg-indigo-600 text-white'
-                                                : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
+                                                ? 'bg-[#14532D] text-[#FAF8F3] dark:bg-emerald-500 dark:text-stone-950'
+                                                : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
                                         }`}
                                     >
                                         {item.label}
@@ -1305,18 +1389,25 @@ export default function Reader() {
                         ].filter(Boolean).join(' ')}
                     >
                         <main
-                            style={{ paddingLeft: `${margins + 16}px`, paddingRight: `${margins + 16}px`, fontFamily: FONT_FAMILY_MAP[fontFamily] ?? FONT_FAMILY_MAP.system }}
-                            className={`mx-auto py-8 ${parallelModules.length > 0 ? 'max-w-7xl' : 'max-w-3xl'}`}
+                            style={{ paddingLeft: `${margins + 16}px`, paddingRight: `${margins + 16}px`, fontFamily: FONT_FAMILY_MAP[fontFamily] ?? FONT_FAMILY_MAP.literata }}
+                            className={`mx-auto py-10 ${parallelModules.length > 0 ? 'max-w-7xl' : 'max-w-[44rem]'}`}
                         >
-                        {/* Chapter heading */}
-                        <h2 className="mb-6 text-center text-xl font-semibold text-gray-400 dark:text-gray-500">
-                            {currentBook?.name} {chapterNumber}
-                            {parallelModules.length > 0 && (
-                                <span className="ml-2 text-sm text-cyan-500 dark:text-cyan-400">
-                                    ({[moduleKey, ...parallelModules].join(' / ')})
+                        {/* Editorial Chapter Banner */}
+                        <header className="mb-10 flex flex-col items-center text-center">
+                            <span className="text-[11px] font-sans font-semibold uppercase tracking-[0.26em] text-[#14532D] dark:text-emerald-400">
+                                {currentBook?.name}
+                            </span>
+                            <h1 className="mt-1 font-serif text-5xl sm:text-6xl font-semibold tracking-tight leading-none">
+                                {chapterNumber}
+                            </h1>
+                            <div className="mt-3.5 flex items-center gap-2.5">
+                                <span className="h-[1.5px] w-8 rounded-full bg-[#B47B2B]/60" />
+                                <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.16em] opacity-60">
+                                    {parallelModules.length > 0 ? [moduleKey, ...parallelModules].join(' · ') : moduleKey}
                                 </span>
-                            )}
-                        </h2>
+                                <span className="h-[1.5px] w-8 rounded-full bg-[#B47B2B]/60" />
+                            </div>
+                        </header>
 
                         {/* SWORD Book Introduction (Chapter 1) */}
                         {chapterNumber === 1 && showBookIntro && bookIntro && (
@@ -1355,25 +1446,25 @@ export default function Reader() {
                                     return paragraphMode ? (
                                         <span
                                             key={verse.number}
+                                            data-verse={verse.number}
                                             onClick={(e) => handleVerseClick(verse.number, e)}
                                             className={`
-                                                cursor-pointer transition-colors
-                                                ${isAudioActive ? 'bg-amber-100 dark:bg-amber-900/30 rounded' : ''}
-                                                ${isSelected ? 'bg-indigo-100 dark:bg-indigo-900/30 rounded' : ''}
+                                                cursor-pointer transition-colors px-0.5
+                                                ${isAudioActive ? 'tts-active-verse' : ''}
+                                                ${isSelected ? 'bg-emerald-900/12 dark:bg-emerald-400/20 rounded' : ''}
                                                 ${hlColor ? highlightColors[hlColor] ?? '' : ''}
                                             `}
                                         >
-                                            <sup className="mr-1 text-xs font-semibold text-indigo-500 dark:text-indigo-400 select-none">
+                                            <sup className="mr-1 font-sans text-[0.68em] font-bold text-[#14532D] dark:text-emerald-400 select-none">
                                                 {verse.number}
                                             </sup>
                                             <span
                                                 style={{ fontSize: `${fontSize}px`, lineHeight: String(lineHeight) }}
-                                                className="text-gray-900 dark:text-gray-100"
                                                 dangerouslySetInnerHTML={{ __html: renderedVerseHtml }}
                                             />
                                             {note && (
-                                                <span className="inline-block ml-1 text-amber-500" title={note.title}>
-                                                    📝
+                                                <span className="inline-block ml-1 text-[#B47B2B]" title={note.title}>
+                                                    •
                                                 </span>
                                             )}
                                             {' '}
@@ -1381,15 +1472,16 @@ export default function Reader() {
                                     ) : (
                                         <div
                                             key={verse.number}
+                                            data-verse={verse.number}
                                             onClick={(e) => handleVerseClick(verse.number, e)}
                                             className={`
-                                                flex gap-3 py-1 px-2 rounded-lg cursor-pointer transition-colors
-                                                ${isAudioActive ? 'bg-amber-100 dark:bg-amber-900/30' : ''}
-                                                ${isSelected ? 'bg-indigo-100 dark:bg-indigo-900/30' : 'hover:bg-gray-100 dark:hover:bg-gray-800/50'}
+                                                flex gap-3.5 py-1.5 px-2.5 rounded-xl cursor-pointer transition-all duration-150
+                                                ${isAudioActive ? 'tts-active-verse' : ''}
+                                                ${isSelected ? 'bg-emerald-900/10 dark:bg-emerald-400/18' : 'hover:bg-black/[0.03] dark:hover:bg-white/[0.04]'}
                                                 ${hlColor ? highlightColors[hlColor] ?? '' : ''}
                                             `}
                                         >
-                                            <span className="flex-none w-8 pt-0.5 text-right text-xs font-semibold text-indigo-500 dark:text-indigo-400 select-none tabular-nums">
+                                            <span className="flex-none w-7 pt-1.5 text-right font-sans text-[11px] font-bold text-[#14532D]/80 dark:text-emerald-400/85 select-none tabular-nums">
                                                 {verse.number}
                                                 {verseHighlights.length > 1 && (
                                                     <span className="ml-0.5 inline-flex gap-0.5 align-middle" title={`${verseHighlights.length} highlights`}>
@@ -1402,7 +1494,6 @@ export default function Reader() {
                                             <div className={`flex-1 ${gridColsClass}`}>
                                                 <span
                                                     style={{ fontSize: `${fontSize}px`, lineHeight: String(lineHeight) }}
-                                                    className="text-gray-900 dark:text-gray-100"
                                                     dangerouslySetInnerHTML={{ __html: renderedVerseHtml }}
                                                 />
                                                 {parallelModules.map((pMod) => {
@@ -1411,15 +1502,15 @@ export default function Reader() {
                                                         <span
                                                             key={pMod}
                                                             style={{ fontSize: `${fontSize}px`, lineHeight: String(lineHeight) }}
-                                                            className="text-gray-700 dark:text-gray-300 md:border-l md:border-gray-200 md:dark:border-gray-700 md:pl-4"
+                                                            className="opacity-90 md:border-l md:border-current/15 md:pl-4"
                                                             dangerouslySetInnerHTML={{ __html: pMatch?.text ?? '—' }}
                                                         />
                                                     );
                                                 })}
                                             </div>
                                             {note && (
-                                                <span className="flex-none text-amber-500" title={note.title}>
-                                                    📝
+                                                <span className="flex-none text-[#B47B2B] font-bold" title={note.title}>
+                                                    •
                                                 </span>
                                             )}
                                         </div>
@@ -1436,16 +1527,16 @@ export default function Reader() {
                             </div>
                         )}
 
-                        {/* Bottom chapter nav (mobile friendly) */}
-                        <div className="flex items-center justify-between mt-12 pt-6 border-t border-gray-200 dark:border-gray-800">
+                        {/* Bottom chapter nav (editorial pill buttons) */}
+                        <div className="flex items-center justify-between mt-12 pt-6 border-t border-current/10">
                             {prevLink ? (
-                                <Link href={prevLink.url} className="flex items-center gap-2 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 transition-colors">
+                                <Link href={prevLink.url} className="inline-flex items-center gap-2 rounded-full border border-current/15 px-4 py-2 font-sans text-xs font-semibold text-[#14532D] dark:text-emerald-300 hover:bg-emerald-900/10 dark:hover:bg-emerald-400/15 transition-colors">
                                     <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
                                     {prevLink.label}
                                 </Link>
                             ) : <div />}
                             {nextLink ? (
-                                <Link href={nextLink.url} className="flex items-center gap-2 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 transition-colors">
+                                <Link href={nextLink.url} className="inline-flex items-center gap-2 rounded-full border border-current/15 px-4 py-2 font-sans text-xs font-semibold text-[#14532D] dark:text-emerald-300 hover:bg-emerald-900/10 dark:hover:bg-emerald-400/15 transition-colors">
                                     {nextLink.label}
                                     <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
                                 </Link>
@@ -1759,16 +1850,6 @@ export default function Reader() {
                     </div>
                 )}
 
-                {/* Audio Player */}
-                {currentBook && (
-                    <AudioPlayer
-                        moduleKey={moduleKey}
-                        bookOsis={currentBook.osis_id}
-                        chapter={chapterNumber}
-                        onVerseHighlight={setAudioHighlightVerse}
-                        onChapterEnd={handleAudioChapterEnd}
-                    />
-                )}
             </div>
         </>
     );

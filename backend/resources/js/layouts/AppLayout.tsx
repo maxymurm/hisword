@@ -48,9 +48,9 @@ function AppLayoutInner({ title, children }: PropsWithChildren<LayoutProps>) {
             <ScreenReaderAnnouncer />
             <ShortcutsModal />
 
-            <div className="min-h-full bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100">
+            <div className="min-h-full bg-[#FAF8F3] dark:bg-[#0E1113] text-[#1C1917] dark:text-[#ECE8DF]">
                 {/* Header */}
-                <header className="sticky top-0 z-40 bg-white/80 dark:bg-gray-900/80 backdrop-blur-lg border-b border-gray-200 dark:border-gray-800" role="banner">
+                <header className="sticky top-0 z-40 bg-[#FAF8F3]/85 dark:bg-[#111417]/85 backdrop-blur-xl border-b border-stone-200/80 dark:border-stone-800/80" role="banner">
                     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
                         <div className="flex h-14 items-center justify-between">
                             {/* Left: Logo + Nav */}
@@ -59,7 +59,7 @@ function AppLayoutInner({ title, children }: PropsWithChildren<LayoutProps>) {
                                     type="button"
                                     aria-label={sidebarOpen ? 'Close navigation menu' : 'Open navigation menu'}
                                     aria-expanded={sidebarOpen}
-                                    className="lg:hidden -m-2 p-2 min-w-[44px] min-h-[44px] text-gray-500"
+                                    className="lg:hidden -m-2 p-2 min-w-[44px] min-h-[44px] text-stone-600 dark:text-stone-300"
                                     onClick={() => setSidebarOpen(!sidebarOpen)}
                                 >
                                     <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
@@ -67,9 +67,13 @@ function AppLayoutInner({ title, children }: PropsWithChildren<LayoutProps>) {
                                     </svg>
                                 </button>
 
-                                <Link href="/" className="flex items-center gap-2">
-                                    <span className="text-xl">📖</span>
-                                    <span className="font-bold text-lg text-indigo-600 dark:text-indigo-400">
+                                <Link href="/" className="flex items-center gap-2.5 group">
+                                    <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#14532D] to-[#1D6B3C] text-amber-200 shadow-sm ring-1 ring-emerald-900/20">
+                                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.042A8.967 8.967 0 0 0 6 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 0 1 6 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 0 1 6-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0 0 18 18a8.967 8.967 0 0 0-6 2.292m0-14.25v14.25" />
+                                        </svg>
+                                    </span>
+                                    <span className="font-serif font-bold text-xl tracking-tight text-[#14532D] dark:text-emerald-300">
                                         HisWord
                                     </span>
                                 </Link>
@@ -117,7 +121,7 @@ function AppLayoutInner({ title, children }: PropsWithChildren<LayoutProps>) {
                                         </span>
                                         <Link
                                             href="/profile"
-                                            className="rounded-full bg-indigo-100 dark:bg-indigo-900 p-1.5 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-200 dark:hover:bg-indigo-800 transition-colors"
+                                            className="rounded-full bg-emerald-100 dark:bg-emerald-950 p-1.5 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-200 dark:hover:bg-emerald-900 transition-colors"
                                         >
                                             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
                                                 <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0" />
@@ -127,7 +131,7 @@ function AppLayoutInner({ title, children }: PropsWithChildren<LayoutProps>) {
                                             href="/logout"
                                             method="post"
                                             as="button"
-                                            className="text-sm text-red-500 hover:text-red-600 transition-colors"
+                                            className="text-sm text-red-600 dark:text-red-400 hover:text-red-700 transition-colors"
                                         >
                                             {t('auth.logout')}
                                         </Link>
@@ -136,13 +140,13 @@ function AppLayoutInner({ title, children }: PropsWithChildren<LayoutProps>) {
                                     <div className="flex items-center gap-2">
                                         <Link
                                             href="/login"
-                                            className="text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+                                            className="text-sm font-medium text-stone-600 dark:text-stone-300 hover:text-[#14532D] dark:hover:text-emerald-300 transition-colors"
                                         >
                                             {t('auth.login')}
                                         </Link>
                                         <Link
                                             href="/register"
-                                            className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-500 transition-colors"
+                                            className="rounded-full bg-[#14532D] px-3.5 py-1.5 text-sm font-medium text-[#FAF8F3] hover:bg-[#1D6B3C] transition-colors shadow-sm"
                                         >
                                             {t('auth.register')}
                                         </Link>
@@ -157,9 +161,9 @@ function AppLayoutInner({ title, children }: PropsWithChildren<LayoutProps>) {
                 {sidebarOpen && (
                     <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
                         <div className="fixed inset-0 bg-black/30" onClick={() => setSidebarOpen(false)} aria-hidden="true" />
-                        <div ref={sidebarRef} className="fixed inset-y-0 left-0 w-64 bg-white dark:bg-gray-900 p-6 shadow-xl">
+                        <div ref={sidebarRef} className="fixed inset-y-0 left-0 w-64 bg-[#FAF8F3] dark:bg-[#14171A] p-6 shadow-xl border-r border-stone-200 dark:border-stone-800">
                             <div className="flex items-center justify-between mb-8">
-                                <span className="font-bold text-lg text-indigo-600 dark:text-indigo-400">
+                                <span className="font-serif font-bold text-xl text-[#14532D] dark:text-emerald-300">
                                     HisWord
                                 </span>
                                 <button onClick={() => setSidebarOpen(false)} className="text-gray-500">
@@ -206,11 +210,11 @@ function NavLink({ href, active, children }: { href: string; active?: boolean; c
             href={href}
             aria-current={active ? 'page' : undefined}
             className={`
-                rounded-lg px-3 py-1.5 text-sm font-medium transition-colors
-                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2
+                rounded-full px-3 py-1.5 text-sm font-medium transition-colors
+                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2
                 ${active
-                    ? 'bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400'
-                    : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-100'
+                    ? 'bg-emerald-900/10 dark:bg-emerald-400/15 text-[#14532D] dark:text-emerald-300 font-semibold'
+                    : 'text-stone-600 dark:text-stone-400 hover:bg-stone-200/60 dark:hover:bg-stone-800/70 hover:text-stone-900 dark:hover:text-stone-100'
                 }
             `}
         >

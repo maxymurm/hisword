@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 // ── Types ───────────────────────────────────────────────────────
 
@@ -580,108 +581,169 @@ function WebSpeechTtsBar({
         return (
             <button
                 type="button"
+                data-testid="tts-open-btn"
                 onClick={() => setOpen(true)}
-                className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-                title="Read chapter aloud (Browser TTS)"
+                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-semibold text-[#14532D] dark:text-emerald-300 bg-emerald-900/10 dark:bg-emerald-400/15 hover:bg-emerald-900/15 dark:hover:bg-emerald-400/25 transition-colors"
+                title="Listen to chapter aloud (Text-to-Speech)"
             >
-                <span>🔊</span>
-                <span className="hidden sm:inline">Speak</span>
+                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19.114 5.636a9 9 0 0 1 0 12.728M16.463 8.288a5.25 5.25 0 0 1 0 7.424M6.75 8.25l4.72-4.72a.75.75 0 0 1 1.28.53v15.88a.75.75 0 0 1-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.009 9.009 0 0 1 2.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75Z" />
+                </svg>
+                <span className="hidden sm:inline">Listen</span>
             </button>
         );
     }
 
-    return (
-        <div className="fixed bottom-0 left-0 right-0 z-40 mb-16 sm:mb-0 bg-white/95 dark:bg-gray-900/95 backdrop-blur border-t border-gray-200 dark:border-gray-700 shadow-lg">
-            <div className="mx-auto max-w-5xl px-4 py-2 flex flex-wrap items-center gap-2 text-xs">
-                <span className="font-semibold text-gray-900 dark:text-white">
-                    🔊 {bookOsis} {chapter}{ttsVerses[currentIdx] ? `:${ttsVerses[currentIdx].number}` : ''} ({moduleKey})
-                </span>
-                <button
-                    type="button"
-                    onClick={() => speakFromIndex(Math.max(0, currentIdx - 1), ttsVerses)}
-                    className="rounded border border-gray-300 dark:border-gray-700 px-2 py-1"
-                >
-                    ◀
-                </button>
-                <button
-                    type="button"
-                    onClick={() => {
-                        if (!speaking) {
-                            speakFromIndex(currentIdx, ttsVerses);
-                        } else if (paused) {
-                            window.speechSynthesis.resume();
-                            setPaused(false);
-                        } else {
-                            window.speechSynthesis.pause();
-                            setPaused(true);
-                        }
-                    }}
-                    className="rounded bg-indigo-600 text-white px-3 py-1 font-semibold"
-                >
-                    {!speaking ? 'Play' : paused ? 'Resume' : 'Pause'}
-                </button>
-                <button
-                    type="button"
-                    onClick={() => speakFromIndex(Math.min(ttsVerses.length - 1, currentIdx + 1), ttsVerses)}
-                    className="rounded border border-gray-300 dark:border-gray-700 px-2 py-1"
-                >
-                    ▶
-                </button>
-                <button
-                    type="button"
-                    onClick={stopSpeech}
-                    className="rounded border border-gray-300 dark:border-gray-700 px-2 py-1"
-                >
-                    ■
-                </button>
-                <button
-                    type="button"
-                    onClick={() => setRepeatLoop((r) => !r)}
-                    className={`rounded border px-2 py-1 ${repeatLoop ? 'bg-indigo-100 border-indigo-500 text-indigo-700' : 'border-gray-300 dark:border-gray-700'}`}
-                    title="Repeat chapter loop"
-                >
-                    🔁
-                </button>
-                <select
-                    value={rate}
-                    onChange={(e) => setRate(Number(e.target.value) as PlaybackSpeed)}
-                    className="rounded border border-gray-300 dark:border-gray-700 bg-transparent px-1.5 py-1"
-                >
-                    {SPEEDS.map((s) => (
-                        <option key={s} value={s}>{s}x</option>
-                    ))}
-                </select>
-                <select
-                    value={sleepMins ?? ''}
-                    onChange={(e) => setSleepMins(e.target.value ? Number(e.target.value) : null)}
-                    className="rounded border border-gray-300 dark:border-gray-700 bg-transparent px-1.5 py-1"
-                >
-                    <option value="">Sleep: Off</option>
-                    <option value="10">10 min</option>
-                    <option value="15">15 min</option>
-                    <option value="30">30 min</option>
-                    <option value="60">60 min</option>
-                </select>
-                {voices.length > 0 && (
-                    <select
-                        value={selectedVoiceUri}
-                        onChange={(e) => setSelectedVoiceUri(e.target.value)}
-                        className="max-w-[140px] rounded border border-gray-300 dark:border-gray-700 bg-transparent px-1.5 py-1"
+    const activeVerseNum = ttsVerses[currentIdx]?.number;
+
+    const floatingBar = (
+        <div
+            data-testid="tts-bar"
+            className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[min(94vw,48rem)] rounded-2xl border border-emerald-900/15 dark:border-emerald-400/20 bg-[#FAF8F3]/95 dark:bg-[#161A1E]/95 backdrop-blur-xl shadow-2xl px-4 py-2.5"
+        >
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+                <div className="flex items-center gap-2 mr-1">
+                    <span className={`inline-flex h-7 w-7 items-center justify-center rounded-full ${speaking && !paused ? 'bg-[#14532D] text-amber-200 animate-pulse' : 'bg-emerald-900/10 dark:bg-emerald-400/15 text-[#14532D] dark:text-emerald-300'}`}>
+                        <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M19.114 5.636a9 9 0 0 1 0 12.728M16.463 8.288a5.25 5.25 0 0 1 0 7.424M6.75 8.25l4.72-4.72a.75.75 0 0 1 1.28.53v15.88a.75.75 0 0 1-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.009 9.009 0 0 1 2.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75Z" />
+                        </svg>
+                    </span>
+                    <div className="leading-tight">
+                        <div data-testid="tts-verse-indicator" className="font-serif font-bold text-[#1C1917] dark:text-[#FAF8F3]">
+                            {bookOsis} {chapter}{activeVerseNum ? `:${activeVerseNum}` : ''}
+                        </div>
+                        <div className="text-[10px] text-stone-500 dark:text-stone-400">
+                            {moduleKey} · {speaking ? (paused ? 'Paused' : 'Speaking') : 'Ready'}
+                        </div>
+                    </div>
+                </div>
+
+                {/* Transport controls */}
+                <div className="flex items-center gap-1">
+                    <button
+                        type="button"
+                        data-testid="tts-prev-btn"
+                        aria-label="Previous verse"
+                        onClick={() => speakFromIndex(Math.max(0, currentIdx - 1), ttsVerses)}
+                        className="rounded-full p-1.5 text-stone-600 dark:text-stone-300 hover:bg-stone-200/70 dark:hover:bg-stone-800 transition-colors"
                     >
-                        <option value="">Default Voice</option>
-                        {voices.slice(0, 20).map((v) => (
-                            <option key={v.voiceURI} value={v.voiceURI}>{v.name}</option>
+                        <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" />
+                        </svg>
+                    </button>
+                    <button
+                        type="button"
+                        data-testid="tts-play-btn"
+                        onClick={() => {
+                            if (!speaking) {
+                                speakFromIndex(currentIdx, ttsVerses);
+                            } else if (paused) {
+                                window.speechSynthesis.resume();
+                                setPaused(false);
+                            } else {
+                                window.speechSynthesis.pause();
+                                setPaused(true);
+                            }
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#14532D] hover:bg-[#1D6B3C] text-[#FAF8F3] px-3.5 py-1.5 font-semibold shadow-sm transition-colors"
+                    >
+                        {!speaking || paused ? (
+                            <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
+                        ) : (
+                            <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" /></svg>
+                        )}
+                        <span>{!speaking ? 'Play' : paused ? 'Resume' : 'Pause'}</span>
+                    </button>
+                    <button
+                        type="button"
+                        data-testid="tts-next-btn"
+                        aria-label="Next verse"
+                        onClick={() => speakFromIndex(Math.min(ttsVerses.length - 1, currentIdx + 1), ttsVerses)}
+                        className="rounded-full p-1.5 text-stone-600 dark:text-stone-300 hover:bg-stone-200/70 dark:hover:bg-stone-800 transition-colors"
+                    >
+                        <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" />
+                        </svg>
+                    </button>
+                    <button
+                        type="button"
+                        data-testid="tts-stop-btn"
+                        aria-label="Stop"
+                        onClick={stopSpeech}
+                        className="rounded-full p-1.5 text-stone-600 dark:text-stone-300 hover:bg-stone-200/70 dark:hover:bg-stone-800 transition-colors"
+                    >
+                        <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h12v12H6z" /></svg>
+                    </button>
+                </div>
+
+                {/* Loop / Speed / Sleep / Voice */}
+                <div className="flex flex-wrap items-center gap-1.5 ml-auto">
+                    <button
+                        type="button"
+                        data-testid="tts-loop-btn"
+                        onClick={() => setRepeatLoop((r) => !r)}
+                        className={`rounded-full border px-2.5 py-1 font-medium transition-colors ${
+                            repeatLoop
+                                ? 'bg-emerald-900/15 border-[#14532D] text-[#14532D] dark:bg-emerald-400/20 dark:border-emerald-400 dark:text-emerald-300'
+                                : 'border-stone-300 dark:border-stone-700 text-stone-600 dark:text-stone-300'
+                        }`}
+                        title="Repeat chapter loop"
+                    >
+                        Loop
+                    </button>
+                    <select
+                        data-testid="tts-speed-select"
+                        aria-label="Speech speed"
+                        value={rate}
+                        onChange={(e) => setRate(Number(e.target.value) as PlaybackSpeed)}
+                        className="rounded-full border border-stone-300 dark:border-stone-700 bg-white dark:bg-[#1E2328] px-2 py-1 text-stone-700 dark:text-stone-200"
+                    >
+                        {SPEEDS.map((s) => (
+                            <option key={s} value={s}>{s}x</option>
                         ))}
                     </select>
-                )}
-                <button
-                    type="button"
-                    onClick={() => { stopSpeech(); setOpen(false); }}
-                    className="ml-auto text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 px-2"
-                >
-                    ✕
-                </button>
+                    <select
+                        data-testid="tts-sleep-select"
+                        aria-label="Sleep timer"
+                        value={sleepMins ?? ''}
+                        onChange={(e) => setSleepMins(e.target.value ? Number(e.target.value) : null)}
+                        className="rounded-full border border-stone-300 dark:border-stone-700 bg-white dark:bg-[#1E2328] px-2 py-1 text-stone-700 dark:text-stone-200"
+                    >
+                        <option value="">Sleep: Off</option>
+                        <option value="10">10 min</option>
+                        <option value="15">15 min</option>
+                        <option value="30">30 min</option>
+                        <option value="60">60 min</option>
+                    </select>
+                    {voices.length > 0 && (
+                        <select
+                            data-testid="tts-voice-select"
+                            aria-label="TTS Voice"
+                            value={selectedVoiceUri}
+                            onChange={(e) => setSelectedVoiceUri(e.target.value)}
+                            className="max-w-[130px] rounded-full border border-stone-300 dark:border-stone-700 bg-white dark:bg-[#1E2328] px-2 py-1 text-stone-700 dark:text-stone-200"
+                        >
+                            <option value="">Default Voice</option>
+                            {voices.slice(0, 20).map((v) => (
+                                <option key={v.voiceURI} value={v.voiceURI}>{v.name}</option>
+                            ))}
+                        </select>
+                    )}
+                    <button
+                        type="button"
+                        data-testid="tts-close-btn"
+                        aria-label="Close TTS player"
+                        onClick={() => { stopSpeech(); setOpen(false); }}
+                        className="rounded-full p-1.5 text-stone-500 hover:bg-stone-200/70 dark:hover:bg-stone-800 hover:text-stone-800 dark:hover:text-stone-200 transition-colors"
+                    >
+                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
             </div>
         </div>
     );
+
+    return typeof document !== 'undefined' ? createPortal(floatingBar, document.body) : floatingBar;
 }
