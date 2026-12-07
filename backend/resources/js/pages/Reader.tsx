@@ -11,7 +11,13 @@ import DictionaryPopup from '@/components/DictionaryPopup';
 import EzraNavigationPane from '@/components/EzraNavigationPane';
 import EzraToolPanel, { type EzraToolTab } from '@/components/EzraToolPanel';
 import TabSearchBar from '@/components/TabSearchBar';
-import VerseActionPopover from '@/components/VerseActionPopover';
+import VerseActionPopover, { type SelectedTextRange } from '@/components/VerseActionPopover';
+import {
+    getGuestBookmarksForChapter,
+    getGuestHighlightsForChapter,
+    getGuestNotesForChapter,
+    getGuestVerseTopicsForChapter,
+} from '@/utils/guestAnnotations';
 import VerseImageModal from '@/components/VerseImageModal';
 import VerseListPopup, { type VerseListItem } from '@/components/VerseListPopup';
 import { useSwipe } from '@/hooks/useSwipe';
@@ -268,6 +274,8 @@ export default function Reader() {
         }
     });
     const [selectedVerses, setSelectedVerses] = useState<Set<number>>(new Set());
+    const [selectedTextRange, setSelectedTextRange] = useState<SelectedTextRange | null>(null);
+    const [guestAnnotationTick, setGuestAnnotationTick] = useState(0);
     const [showBookSelector, setShowBookSelector] = useState(false);
     const [showModuleSelector, setShowModuleSelector] = useState(false);
     const [showCommentary, setShowCommentary] = useState(() => {
@@ -696,8 +704,8 @@ export default function Reader() {
                 return;
             }
 
-            // Morphology tag click (Robinson's Greek / OSHM Hebrew)
-            const morphEl = target.closest<HTMLElement>('[data-morph], .morph-code');
+            // Morphology tag click (only on explicit morph superscript/code links, never hijacking plain verse words)
+            const morphEl = target.closest<HTMLElement>('.morph-number, .morph-link, .morph-code, sup[data-morph]');
             if (morphEl) {
                 e.preventDefault();
                 e.stopPropagation();
@@ -714,7 +722,8 @@ export default function Reader() {
                 }
             }
 
-            const strongsEl = target.closest('[data-strongs], a.strongs, .strongs-number');
+            // Strong's click (only on explicit Strong's superscript/links so clicking scripture words selects the verse for highlighting!)
+            const strongsEl = target.closest('a.strongs, .strongs-number, .strongs-link, sup[data-strongs]');
             if (!strongsEl) return;
 
             e.preventDefault();
@@ -774,12 +783,32 @@ export default function Reader() {
         return () => window.removeEventListener('keydown', handler);
     }, [prevLink, nextLink]);
 
-    // Verse selection
+    // Verse selection (supports single click, Shift-range multi-select, and drag-selected partial words!)
     const handleVerseClick = useCallback((verseNum: number, e: React.MouseEvent) => {
         // Update commentary active verse for sync scrolling
         if (showCommentary) {
             setCommentaryActiveVerse(verseNum);
         }
+
+        const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        const popoverTop = rect.bottom + 8;
+        const popoverLeft = Math.min(rect.left, window.innerWidth - 332);
+
+        // Detect drag-selected words inside this verse for instant 1-click partial highlight
+        const sel = typeof window !== 'undefined' ? window.getSelection() : null;
+        const selectedStr = sel?.toString().trim() ?? '';
+        const verseObj = verses.find(v => v.number === verseNum);
+        if (selectedStr.length >= 2 && verseObj) {
+            const plain = verseObj.text.replace(/<[^>]+>/g, '');
+            const idx = plain.indexOf(selectedStr);
+            if (idx >= 0) {
+                setSelectedTextRange({ verse: verseNum, start: idx, end: idx + selectedStr.length, snippet: selectedStr });
+                setSelectedVerses(new Set([verseNum]));
+                setPopoverPos({ top: popoverTop, left: popoverLeft });
+                return;
+            }
+        }
+        setSelectedTextRange(null);
 
         setSelectedVerses(prev => {
             const next = new Set(prev);
@@ -797,28 +826,41 @@ export default function Reader() {
                 }
             }
             if (next.size > 0) {
-                const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                setPopoverPos({ top: rect.bottom + 8, left: Math.min(rect.left, window.innerWidth - 320) });
+                setPopoverPos({ top: popoverTop, left: popoverLeft });
             } else {
                 setPopoverPos(null);
             }
             return next;
         });
-    }, [showCommentary]);
+    }, [showCommentary, verses]);
+
+    // Merge server annotations with local guest annotations so guests can highlight, bookmark, note & tag immediately
+    const activeBookOsis = currentBook?.osis_id ?? 'Gen';
+    const guestHighlights = guestAnnotationTick >= 0 ? getGuestHighlightsForChapter(activeBookOsis, chapterNumber) : [];
+    const guestNotes = guestAnnotationTick >= 0 ? getGuestNotesForChapter(activeBookOsis, chapterNumber) : [];
+    const guestBookmarks = guestAnnotationTick >= 0 ? getGuestBookmarksForChapter(activeBookOsis, chapterNumber) : [];
+    const guestTopicsByVerse = guestAnnotationTick >= 0 ? getGuestVerseTopicsForChapter(activeBookOsis, chapterNumber) : {};
+
+    const mergedHighlights: HighlightData[] = [...highlights, ...guestHighlights];
+    const mergedNotes: NoteData[] = [
+        ...notes,
+        ...guestNotes.map(n => ({ id: n.id, verse_start: n.verse_start, verse_end: n.verse_end, title: n.title })),
+    ];
+    const guestBookmarkedVerses = new Set<number>(guestBookmarks.map(b => b.verse_start));
 
     // Highlight lookup (supports full-verse, partial ranges, and multiple highlights per verse)
     const highlightsByVerse = new Map<number, HighlightData[]>();
-    for (const h of highlights) {
+    for (const h of mergedHighlights) {
         const list = highlightsByVerse.get(h.verse) ?? [];
         list.push(h);
         highlightsByVerse.set(h.verse, list);
     }
     const highlightMap = new Map(
-        highlights
+        mergedHighlights
             .filter(h => h.text_range_start == null && h.text_range_end == null)
             .map(h => [h.verse, h.color])
     );
-    const noteMap = new Map(notes.map(n => [n.verse_start, n]));
+    const noteMap = new Map(mergedNotes.map(n => [n.verse_start, n]));
 
     // Auto-advance to next chapter when audio ends
     const handleAudioChapterEnd = useCallback(() => {
@@ -1407,6 +1449,9 @@ export default function Reader() {
                                 </span>
                                 <span className="h-[1.5px] w-8 rounded-full bg-[#B47B2B]/60" />
                             </div>
+                            <p className="mt-3 font-sans text-[11px] opacity-55">
+                                Click any verse or select words to highlight, bookmark, add notes &amp; topics
+                            </p>
                         </header>
 
                         {/* SWORD Book Introduction (Chapter 1) */}
@@ -1491,28 +1536,54 @@ export default function Reader() {
                                                     </span>
                                                 )}
                                             </span>
-                                            <div className={`flex-1 ${gridColsClass}`}>
-                                                <span
-                                                    style={{ fontSize: `${fontSize}px`, lineHeight: String(lineHeight) }}
-                                                    dangerouslySetInnerHTML={{ __html: renderedVerseHtml }}
-                                                />
-                                                {parallelModules.map((pMod) => {
-                                                    const pMatch = (parallelVersesMap[pMod] ?? []).find(v => v.number === verse.number);
+                                            <div className="flex-1">
+                                                <div className={gridColsClass}>
+                                                    <span
+                                                        style={{ fontSize: `${fontSize}px`, lineHeight: String(lineHeight) }}
+                                                        dangerouslySetInnerHTML={{ __html: renderedVerseHtml }}
+                                                    />
+                                                    {parallelModules.map((pMod) => {
+                                                        const pMatch = (parallelVersesMap[pMod] ?? []).find(v => v.number === verse.number);
+                                                        return (
+                                                            <span
+                                                                key={pMod}
+                                                                style={{ fontSize: `${fontSize}px`, lineHeight: String(lineHeight) }}
+                                                                className="opacity-90 md:border-l md:border-current/15 md:pl-4"
+                                                                dangerouslySetInnerHTML={{ __html: pMatch?.text ?? '—' }}
+                                                            />
+                                                        );
+                                                    })}
+                                                </div>
+                                                {(() => {
+                                                    const serverTags = (bookVerseTags[`${chapterNumber}:${verse.number}`] ?? []).map(t => t.name);
+                                                    const guestTags = guestTopicsByVerse[verse.number] ?? [];
+                                                    const allTopics = Array.from(new Set([...serverTags, ...guestTags]));
+                                                    const hasGuestBm = guestBookmarkedVerses.has(verse.number);
+                                                    if (allTopics.length === 0 && !hasGuestBm && !note) return null;
                                                     return (
-                                                        <span
-                                                            key={pMod}
-                                                            style={{ fontSize: `${fontSize}px`, lineHeight: String(lineHeight) }}
-                                                            className="opacity-90 md:border-l md:border-current/15 md:pl-4"
-                                                            dangerouslySetInnerHTML={{ __html: pMatch?.text ?? '—' }}
-                                                        />
+                                                        <div className="mt-1 flex flex-wrap items-center gap-1.5 font-sans">
+                                                            {hasGuestBm && (
+                                                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-900/10 dark:bg-emerald-400/15 px-2 py-0.5 text-[10px] font-semibold text-[#14532D] dark:text-emerald-300">
+                                                                    Bookmarked
+                                                                </span>
+                                                            )}
+                                                            {note && (
+                                                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-600/12 dark:bg-amber-400/15 px-2 py-0.5 text-[10px] font-semibold text-[#9A631D] dark:text-amber-300" title={note.title}>
+                                                                    Note: {note.title}
+                                                                </span>
+                                                            )}
+                                                            {allTopics.map((topic) => (
+                                                                <span
+                                                                    key={topic}
+                                                                    className="inline-flex items-center rounded-full border border-emerald-800/20 dark:border-emerald-400/25 bg-emerald-900/6 dark:bg-emerald-400/10 px-2 py-0.5 text-[10px] font-medium text-[#14532D] dark:text-emerald-300"
+                                                                >
+                                                                    #{topic}
+                                                                </span>
+                                                            ))}
+                                                        </div>
                                                     );
-                                                })}
+                                                })()}
                                             </div>
-                                            {note && (
-                                                <span className="flex-none text-[#B47B2B] font-bold" title={note.title}>
-                                                    •
-                                                </span>
-                                            )}
                                         </div>
                                     );
                                 })}
@@ -1664,27 +1735,34 @@ export default function Reader() {
                     />
                 )}
 
-                {/* Verse Action Popover — passes verseTexts so Copy copies full verse text! */}
+                {/* Verse Action Popover — supports Full & Partial Highlights, Topics/Labels, Bookmarks, Notes & Guest mode */}
                 {selectedVerses.size > 0 && popoverPos && currentBook && (
                     <VerseActionPopover
                         selectedVerses={[...selectedVerses].sort((a, b) => a - b)}
+                        selectedTextRange={selectedTextRange}
                         bookOsis={currentBook.osis_id}
                         chapter={chapterNumber}
                         moduleKey={moduleKey}
-                        verseTexts={Object.fromEntries(verses.map(v => [v.number, v.text.replace(/<[^>]+>/g, '').trim()]))}
+                        verseTexts={Object.fromEntries(verses.map(v => [v.number, v.text.replace(/<[^>]+>/g, '')]))}
                         existingHighlight={
                             selectedVerses.size === 1
                                 ? highlightMap.get([...selectedVerses][0]) ?? null
                                 : null
                         }
                         position={popoverPos}
+                        onAnnotationsChanged={() => {
+                            setGuestAnnotationTick(t => t + 1);
+                            refreshBookVerseTags();
+                        }}
                         onClose={() => {
                             setSelectedVerses(new Set());
+                            setSelectedTextRange(null);
                             setPopoverPos(null);
                         }}
                         onShareImage={(verseText, ref) => {
                             setShareImageData({ text: verseText, ref });
                             setSelectedVerses(new Set());
+                            setSelectedTextRange(null);
                             setPopoverPos(null);
                         }}
                         onCompare={openVerseCompare}
