@@ -69,19 +69,38 @@ Write-Output "=== HisWord Autonomous Android QA ==="
 & $adb shell am force-stop $Package
 Start-Sleep -Seconds 1
 & $adb shell monkey -p $Package -c android.intent.category.LAUNCHER 1 2>$null | Out-Null
-Capture-Screen "01_android_home.png" 9
+Capture-Screen "01_android_home.png" 13
 
 # 2. Bible Reader (John 3 KJV via deep link)
 & $adb shell am start -a android.intent.action.VIEW -d "sword://KJV/John.3.16" 2>$null | Out-Null
-Capture-Screen "02_android_reader_john3.png" 4
+Capture-Screen "02_android_reader_john3.png" 5
 
-# 3. Overflow menu (⋮) -> Commentary Panel
-Tap-ByTextOrFallback "\u22EE" 1015 165
+# 3. Overflow menu (More options) -> Commentary Panel
+Tap-ByTextOrFallback "More options|\u22EE" 1010 150
 Capture-Screen "03_android_reader_menu.png" 2
-Tap-ByTextOrFallback "Commentary" 760 760
+Tap-ByTextOrFallback "Commentary" 760 798
 Capture-Screen "04_android_reader_commentary.png" 3
-& $adb shell input keyevent 4
+# Dismiss Commentary sheet using its Close icon (stay on Reader!)
+Tap-ByTextOrFallback "Close commentary|^Close$" 985 1350
 Start-Sleep -Seconds 1
+
+# 3b. Live End-to-End Android TextToSpeech (TTS) Player Test
+Write-Output "=== Android Live TextToSpeech (TTS) E2E Test ==="
+Tap-ByTextOrFallback "Listen aloud|TTS|Headphones" 756 150
+Start-Sleep -Seconds 3
+Tap-ByTextOrFallback "^Play$|Resume" 460 2110
+Capture-Screen "15_android_tts_player_playing.png" 4
+Tap-ByTextOrFallback "Next Verse" 680 2110
+Start-Sleep -Seconds 2
+Tap-ByTextOrFallback "^Pause$" 460 2110
+Start-Sleep -Seconds 1
+Tap-ByTextOrFallback "^Stop$" 860 2110
+Start-Sleep -Seconds 1
+$ttsLogs = & $adb logcat -d | Select-String -Pattern "TextToSpeech|BibleTtsPlayer" | Select-Object -Last 8
+Write-Output "TTS Logcat Diagnostics:"
+$ttsLogs | ForEach-Object { Write-Output "  $_" }
+Tap-ByTextOrFallback "^Back$" 72 150
+Start-Sleep -Seconds 2
 
 # 4. Deep link bible://Ps.23.1
 & $adb shell am start -a android.intent.action.VIEW -d "bible://Ps.23.1" 2>$null | Out-Null
@@ -116,7 +135,7 @@ Write-Output "=== Offline Airplane Mode Test ==="
 & $adb shell cmd connectivity airplane-mode enable
 Start-Sleep -Seconds 1
 & $adb shell am start -a android.intent.action.VIEW -d "sword://KJV/Rom.8.28" 2>$null | Out-Null
-Capture-Screen "10_android_edge_offline_rom8.png" 3
+Capture-Screen "10_android_edge_offline_rom8.png" 5
 & $adb shell cmd connectivity airplane-mode disable
 Start-Sleep -Seconds 1
 
@@ -157,5 +176,5 @@ if ($crashes) {
     $crashes | ForEach-Object { Write-Output $_ }
     exit 1
 } else {
-    Write-Output "[PASS] ZERO AndroidRuntime crashes across all 14 screens and form factors!"
+    Write-Output "[PASS] ZERO AndroidRuntime crashes across all 15 screens (including Live TTS) and form factors!"
 }

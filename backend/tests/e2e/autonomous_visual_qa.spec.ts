@@ -269,4 +269,117 @@ test.describe('HisWord Autonomous Visual & Functional E2E Suite', () => {
 
         expect(pageErrors).toEqual([]);
     });
+
+    test('Web & Desktop End-to-End TTS Audio Playback & Editorial Paper Theme Switching', async ({ page }) => {
+        const pageErrors: string[] = [];
+        page.on('pageerror', (err) => pageErrors.push(err.message));
+
+        // Instrument Web Speech API so headless & headed Chromium both verify exact TTS utterance lifecycle
+        await page.addInitScript(() => {
+            const log: Array<{ action: string; text?: string; rate?: number }> = [];
+            (window as unknown as { __ttsLog: typeof log }).__ttsLog = log;
+            const fakeVoices = [
+                { voiceURI: 'en-US-Editorial', name: 'English Sanctuary (US)', lang: 'en-US', localService: true, default: true },
+                { voiceURI: 'en-GB-Classic', name: 'English Classic (UK)', lang: 'en-GB', localService: true, default: false },
+            ];
+            let currentUtt: SpeechSynthesisUtterance | null = null;
+            const synthProxy = {
+                speaking: false,
+                paused: false,
+                pending: false,
+                onvoiceschanged: null as (() => void) | null,
+                getVoices: () => fakeVoices,
+                speak(utt: SpeechSynthesisUtterance) {
+                    currentUtt = utt;
+                    this.speaking = true;
+                    this.paused = false;
+                    log.push({ action: 'speak', text: utt.text, rate: utt.rate });
+                },
+                pause() {
+                    this.paused = true;
+                    log.push({ action: 'pause' });
+                },
+                resume() {
+                    this.paused = false;
+                    log.push({ action: 'resume' });
+                },
+                cancel() {
+                    currentUtt = null;
+                    this.speaking = false;
+                    this.paused = false;
+                    log.push({ action: 'cancel' });
+                },
+                addEventListener() {},
+                removeEventListener() {},
+                dispatchEvent: () => true,
+            };
+            Object.defineProperty(window, 'speechSynthesis', {
+                value: synthProxy,
+                configurable: true,
+                writable: true,
+            });
+            // Keep reference alive for debugging
+            (window as unknown as { __getCurrentUtt?: () => SpeechSynthesisUtterance | null }).__getCurrentUtt = () => currentUtt;
+        });
+
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.goto('/read/KJV/John/3');
+        await expect(page.locator('main')).toBeVisible();
+        await expect(page.locator('[data-verse="16"]')).toBeVisible();
+
+        // 1. Switch Reading Paper Theme to Warm Sepia & capture screenshot
+        await page.getByRole('button', { name: /^Aa$/ }).click();
+        await page.getByRole('button', { name: 'Sepia' }).click();
+        await expect(page.locator('.reader-theme-sepia')).toBeVisible();
+        await snap(page, WEB_SHOT_DIR, '23_web_reader_sepia_theme.png');
+        // Switch back to Ivory Paper and close Aa panel
+        await page.getByRole('button', { name: 'Ivory' }).click();
+        await page.getByRole('button', { name: /^Aa$/ }).click();
+
+        // 2. Open Floating Editorial TTS Player
+        const openTtsBtn = page.getByTestId('tts-open-btn');
+        await expect(openTtsBtn).toBeVisible();
+        await openTtsBtn.click();
+        await expect(page.getByTestId('tts-bar')).toBeVisible();
+
+        // 3. Play -> verifies verse 1 speech utterance & .tts-active-verse highlight
+        await page.getByTestId('tts-play-btn').click();
+        await expect(page.getByTestId('tts-play-btn')).toContainText('Pause');
+        await expect(page.getByTestId('tts-verse-indicator')).toContainText('John 3:1');
+        await expect(page.locator('[data-verse="1"]')).toHaveClass(/tts-active-verse/);
+        await snap(page, WEB_SHOT_DIR, '22_web_tts_player_active.png');
+
+        // 4. Skip Next -> advances to verse 2
+        await page.getByTestId('tts-next-btn').click();
+        await expect(page.getByTestId('tts-verse-indicator')).toContainText('John 3:2');
+        await expect(page.locator('[data-verse="2"]')).toHaveClass(/tts-active-verse/);
+
+        // 5. Speed & Loop & Sleep controls
+        await page.getByTestId('tts-speed-select').selectOption('1.5');
+        await page.getByTestId('tts-loop-btn').click();
+        await page.getByTestId('tts-sleep-select').selectOption('15');
+        await page.getByTestId('tts-next-btn').click();
+        await expect(page.getByTestId('tts-verse-indicator')).toContainText('John 3:3');
+
+        // 6. Pause -> Resume -> Stop lifecycle
+        await page.getByTestId('tts-play-btn').click();
+        await expect(page.getByTestId('tts-play-btn')).toContainText('Resume');
+        await page.getByTestId('tts-play-btn').click();
+        await expect(page.getByTestId('tts-play-btn')).toContainText('Pause');
+        await page.getByTestId('tts-stop-btn').click();
+        await expect(page.getByTestId('tts-play-btn')).toContainText('Play');
+        await expect(page.locator('[data-verse="3"]')).not.toHaveClass(/tts-active-verse/);
+
+        // 7. Assert exact Web SpeechSynthesis API invocations
+        const ttsLog = await page.evaluate(() => (window as unknown as { __ttsLog: Array<{ action: string; text?: string; rate?: number }> }).__ttsLog);
+        const speakEvents = ttsLog.filter((e) => e.action === 'speak');
+        expect(speakEvents.length).toBeGreaterThanOrEqual(3);
+        expect(speakEvents[0].text?.toLowerCase()).toContain('pharisees');
+        expect(speakEvents[speakEvents.length - 1].rate).toBe(1.5);
+        expect(ttsLog.some((e) => e.action === 'pause')).toBe(true);
+        expect(ttsLog.some((e) => e.action === 'resume')).toBe(true);
+        expect(ttsLog.some((e) => e.action === 'cancel')).toBe(true);
+
+        expect(pageErrors).toEqual([]);
+    });
 });
