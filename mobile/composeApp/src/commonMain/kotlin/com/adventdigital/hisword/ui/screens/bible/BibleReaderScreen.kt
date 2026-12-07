@@ -117,6 +117,7 @@ class BibleReaderScreen(
         var showQuickVersionDialog by remember { mutableStateOf(false) }
         var showPinPickerDialog by remember { mutableStateOf(false) }
         var showBookmarkDialog by remember { mutableStateOf(false) }
+        var showTopicDialog by remember { mutableStateOf(false) }
         var showHistoryStackDialog by remember { mutableStateOf(false) }
         var showAutoDictDialog by remember { mutableStateOf(false) }
         var previewRef by remember { mutableStateOf<com.adventdigital.hisword.util.ParsedPassageRef?>(null) }
@@ -220,6 +221,7 @@ class BibleReaderScreen(
                     VerseActionsBar(
                         selectedCount = state.selectedAris.size,
                         onBookmark = { showBookmarkDialog = true },
+                        onTopic = { showTopicDialog = true },
                         onHighlight = { viewModel.highlightSelected(it) },
                         onRemoveHighlight = { viewModel.removeHighlightsForSelected() },
                         onSelectRange = {
@@ -407,9 +409,7 @@ class BibleReaderScreen(
                             scrollTargetVerse = ttsVerse ?: state.scrollTargetVerse,
                             ttsActiveVerse = ttsVerse,
                             onVerseClick = { ari ->
-                                if (state.selectedAris.isNotEmpty()) {
-                                    viewModel.toggleVerseSelection(ari)
-                                }
+                                viewModel.toggleVerseSelection(ari)
                             },
                             onVerseLongClick = { viewModel.toggleVerseSelection(it) },
                             onBadgeClick = { item ->
@@ -535,6 +535,84 @@ class BibleReaderScreen(
             MorphologyLegendDialog(
                 morphCode = code,
                 onDismiss = { activeMorph = null },
+            )
+        }
+
+        // Inline Topics / Labels Dialog (create or attach topical tags to selected verse(s))
+        if (showTopicDialog) {
+            var newTopic by remember { mutableStateOf("") }
+            val starterTopics = listOf("Grace", "Faith", "Promise", "Prayer", "Salvation")
+            AlertDialog(
+                onDismissRequest = { showTopicDialog = false },
+                title = {
+                    Text(
+                        "Topics & Labels",
+                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Serif),
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "Tag ${state.selectedAris.size} selected verse(s) with an existing or new topic:",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = newTopic,
+                                onValueChange = { newTopic = it },
+                                modifier = Modifier.weight(1f),
+                                shape = CircleShape,
+                                placeholder = { Text("New topic (e.g. Grace)...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                singleLine = true,
+                            )
+                            Button(
+                                enabled = newTopic.isNotBlank(),
+                                shape = CircleShape,
+                                onClick = {
+                                    viewModel.createAndAttachLabelToSelected(newTopic)
+                                    showTopicDialog = false
+                                },
+                            ) { Text("Tag") }
+                        }
+                        if (state.labels.isNotEmpty()) {
+                            Text("Your Topics", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(state.labels, key = { it.id }) { lbl ->
+                                    AssistChip(
+                                        onClick = {
+                                            viewModel.attachLabelToSelected(lbl.id)
+                                            showTopicDialog = false
+                                        },
+                                        shape = CircleShape,
+                                        label = { Text("#${lbl.title}") },
+                                    )
+                                }
+                            }
+                        }
+                        Text("Quick Topics", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(starterTopics) { topic ->
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        viewModel.createAndAttachLabelToSelected(topic)
+                                        showTopicDialog = false
+                                    },
+                                    shape = CircleShape,
+                                    label = { Text("+ $topic") },
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = { showTopicDialog = false }) { Text("Close") }
+                },
             )
         }
 
@@ -1324,37 +1402,25 @@ fun formatVerseText(
                 )
                 val filteredText = OsisTextFilter.applyDiacriticOptions(seg.text, displayOptions)
                 val rendered = if (seg.isDivineName) filteredText.uppercase() else filteredText
-                if (seg.strongs.isNotEmpty()) {
+                withStyle(style) {
+                    append(rendered)
+                }
+                if (prefs.showStrongs && seg.strongs.isNotEmpty()) {
                     val primaryStrongs = seg.strongs.first()
                     withLink(
                         LinkAnnotation.Clickable(
-                            tag = "strongs",
-                            styles = TextLinkStyles(style = style),
+                            tag = "strongs_badge",
+                            styles = TextLinkStyles(
+                                style = SpanStyle(
+                                    fontSize = 10.sp,
+                                    color = strongsColor,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                            ),
                             linkInteractionListener = { onStrongsClick(primaryStrongs) },
                         ),
                     ) {
-                        append(rendered)
-                    }
-                    if (prefs.showStrongs) {
-                        withLink(
-                            LinkAnnotation.Clickable(
-                                tag = "strongs_badge",
-                                styles = TextLinkStyles(
-                                    style = SpanStyle(
-                                        fontSize = 10.sp,
-                                        color = strongsColor,
-                                        fontWeight = FontWeight.Medium,
-                                    ),
-                                ),
-                                linkInteractionListener = { onStrongsClick(primaryStrongs) },
-                            ),
-                        ) {
-                            append("[$primaryStrongs] ")
-                        }
-                    }
-                } else {
-                    withStyle(style) {
-                        append(rendered)
+                        append("[$primaryStrongs] ")
                     }
                 }
 
@@ -1484,6 +1550,7 @@ private fun ChapterNavBar(
 private fun VerseActionsBar(
     selectedCount: Int,
     onBookmark: () -> Unit,
+    onTopic: () -> Unit = {},
     onHighlight: (Int) -> Unit,
     onRemoveHighlight: () -> Unit,
     onSelectRange: () -> Unit = {},
@@ -1500,56 +1567,83 @@ private fun VerseActionsBar(
     onCancel: () -> Unit,
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        shadowElevation = 6.dp,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 4.dp,
+        shadowElevation = 14.dp,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .width(36.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)),
+            )
+            Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("$selectedCount selected", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "$selectedCount selected",
+                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Serif),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     HighlightPalette.forEach { (idx, color) ->
-                        Box(
-                            Modifier
-                                .size(22.dp)
+                        Surface(
+                            modifier = Modifier
+                                .size(24.dp)
                                 .clip(CircleShape)
-                                .background(color)
                                 .clickable { onHighlight(idx) },
-                        )
+                            shape = CircleShape,
+                            color = color,
+                            border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.14f)),
+                        ) {}
                     }
-                    TextButton(onClick = onRemoveHighlight, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    TextButton(onClick = onRemoveHighlight, contentPadding = PaddingValues(horizontal = 6.dp)) {
                         Text("Clear", style = MaterialTheme.typography.labelSmall)
                     }
                 }
-                TextButton(onClick = onCancel) { Text("Done") }
+                TextButton(onClick = onCancel, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                    Text("Done", fontWeight = FontWeight.SemiBold)
+                }
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FilledTonalButton(onClick = onBookmark) { Text("Bookmark") }
+                if (selectedCount == 1) {
+                    FilledTonalButton(onClick = onHighlightWords, shape = CircleShape) { Text("Highlight Words") }
+                }
+                FilledTonalButton(onClick = onTopic, shape = CircleShape) { Text("Topic") }
+                FilledTonalButton(onClick = onBookmark, shape = CircleShape) { Text("Bookmark") }
+                FilledTonalButton(onClick = onOpenNoteEditor, shape = CircleShape) { Text("Note") }
                 if (selectedCount >= 2) {
-                    OutlinedButton(onClick = onSelectRange) { Text("Fill Range") }
+                    OutlinedButton(onClick = onSelectRange, shape = CircleShape) { Text("Fill Range") }
                 }
-                OutlinedButton(onClick = onCopy) { Text("Copy") }
-                OutlinedButton(onClick = onShareText) { Text("Share") }
-                OutlinedButton(onClick = onOpenNoteEditor) { Text("Note") }
-                OutlinedButton(onClick = onPin) { Text("Pin") }
-                OutlinedButton(onClick = onDictionary) { Text("Dict") }
-                OutlinedButton(onClick = onViewCommentary) { Text("Commentary") }
+                OutlinedButton(onClick = onCopy, shape = CircleShape) { Text("Copy") }
+                OutlinedButton(onClick = onShareText, shape = CircleShape) { Text("Share") }
+                OutlinedButton(onClick = onPin, shape = CircleShape) { Text("Pin") }
+                OutlinedButton(onClick = onDictionary, shape = CircleShape) { Text("Dict") }
+                OutlinedButton(onClick = onViewCommentary, shape = CircleShape) { Text("Commentary") }
+                OutlinedButton(onClick = onCompare, shape = CircleShape) { Text("Compare") }
+                OutlinedButton(onClick = onCrossRefs, shape = CircleShape) { Text("Cross-Refs") }
                 if (selectedCount == 1) {
-                    OutlinedButton(onClick = onHighlightWords) { Text("Words") }
-                }
-                OutlinedButton(onClick = onCompare) { Text("Compare") }
-                OutlinedButton(onClick = onCrossRefs) { Text("Cross-Refs") }
-                if (selectedCount == 1) {
-                    OutlinedButton(onClick = onShareCard) { Text("Card") }
+                    OutlinedButton(onClick = onShareCard, shape = CircleShape) { Text("Card") }
                 }
             }
         }

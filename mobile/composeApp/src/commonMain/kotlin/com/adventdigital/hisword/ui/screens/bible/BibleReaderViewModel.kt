@@ -399,15 +399,52 @@ class BibleReaderViewModel : ScreenModel, KoinComponent {
         rebuildItems()
     }
 
-    /** Attach a label to all most-recently-created markers for selected verses. */
+    /** Attach a topic/label to selected verses (auto-creating a bookmark marker if none exists yet). */
     fun attachLabelToSelected(labelId: Long) {
+        val selected = _state.value.selectedAris.sorted()
+        if (selected.isEmpty()) return
         screenModelScope.launch {
-            for (ari in _state.value.selectedAris) {
-                val markers = bookmarkCache[ari] ?: highlightCache[ari]?.let { null } ?: noteCache[ari]
-                if (markers != null) {
-                    markerRepo.attachLabel(markers.id, labelId)
-                }
+            for (ari in selected) {
+                val existing = bookmarkCache[ari] ?: highlightCache[ari]?.firstOrNull() ?: noteCache[ari]
+                val marker = existing ?: markerRepo.createMarker(
+                    Marker(
+                        ari = ari,
+                        kind = Marker.KIND_BOOKMARK,
+                        caption = formatReference(ari),
+                    ),
+                )
+                markerRepo.attachLabel(marker.id, labelId)
             }
+            clearSelection()
+        }
+    }
+
+    /** Create a new topic/label and immediately attach it to the selected verse(s). */
+    fun createAndAttachLabelToSelected(title: String, backgroundColor: Int = 0xFF14532D.toInt()) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        val selected = _state.value.selectedAris.sorted()
+        if (selected.isEmpty()) return
+        screenModelScope.launch {
+            val existingLabel = _state.value.labels.firstOrNull { it.title.equals(clean, ignoreCase = true) }
+            val label = existingLabel ?: markerRepo.createLabel(
+                Label(
+                    title = clean,
+                    backgroundColor = backgroundColor,
+                ),
+            )
+            for (ari in selected) {
+                val existingMarker = bookmarkCache[ari] ?: highlightCache[ari]?.firstOrNull() ?: noteCache[ari]
+                val marker = existingMarker ?: markerRepo.createMarker(
+                    Marker(
+                        ari = ari,
+                        kind = Marker.KIND_BOOKMARK,
+                        caption = formatReference(ari),
+                    ),
+                )
+                markerRepo.attachLabel(marker.id, label.id)
+            }
+            clearSelection()
         }
     }
 
