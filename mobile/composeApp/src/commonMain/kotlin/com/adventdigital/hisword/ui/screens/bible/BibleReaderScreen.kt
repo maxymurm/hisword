@@ -403,6 +403,7 @@ class BibleReaderScreen(
                         ChapterContent(
                             bookName = state.bookName,
                             chapter = state.chapter,
+                            moduleKey = state.moduleKey.ifBlank { "KJV" },
                             items = state.items,
                             prefs = state.prefs,
                             isInSelectionMode = state.selectedAris.isNotEmpty(),
@@ -1070,6 +1071,7 @@ private fun ReaderTopBar(
 private fun ChapterContent(
     bookName: String = "",
     chapter: Int = 1,
+    moduleKey: String = "KJV",
     items: List<ReaderItem>,
     prefs: ReaderPreferences,
     isInSelectionMode: Boolean = false,
@@ -1124,7 +1126,7 @@ private fun ChapterContent(
                     style = MaterialTheme.typography.bodyLarge.copy(
                         fontSize = prefs.fontSize.sp,
                         lineHeight = (prefs.fontSize * prefs.lineSpacing).sp,
-                        fontFamily = prefs.fontOption.toFontFamily(),
+                        fontFamily = prefs.fontOption.toComposeFontFamily(),
                         textAlign = prefs.textAlign.toCompose(),
                         color = prefs.effectiveTextColor,
                     ),
@@ -1141,36 +1143,64 @@ private fun ChapterContent(
     ) {
         if (bookName.isNotBlank()) {
             item(key = "editorial_chapter_header") {
+                val bannerSerif = sanctuarySerifFont()
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp, bottom = 20.dp),
+                        .padding(top = 14.dp, bottom = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
                         text = bookName.uppercase(),
                         style = MaterialTheme.typography.labelMedium.copy(
-                            letterSpacing = 2.4.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 3.sp,
+                            fontWeight = FontWeight.Bold,
                         ),
-                        color = Color(prefs.preset.verseNumberArgb).copy(alpha = 0.88f),
+                        color = prefs.effectiveVerseNumColor,
                     )
                     Text(
                         text = chapter.toString(),
                         style = MaterialTheme.typography.displayLarge.copy(
-                            fontFamily = FontFamily.Serif,
-                            fontSize = 44.sp,
-                            lineHeight = 50.sp,
+                            fontFamily = bannerSerif,
+                            fontSize = 54.sp,
+                            lineHeight = 60.sp,
+                            fontWeight = FontWeight.SemiBold,
                         ),
                         color = prefs.effectiveTextColor,
                     )
-                    Spacer(Modifier.height(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .width(44.dp)
-                            .height(2.dp)
-                            .clip(CircleShape)
-                            .background(AntiqueGold.copy(alpha = 0.65f)),
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(32.dp)
+                                .height(1.5.dp)
+                                .clip(CircleShape)
+                                .background(AntiqueGold.copy(alpha = 0.6f)),
+                        )
+                        Text(
+                            text = moduleKey.uppercase(),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = 1.8.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = prefs.effectiveTextColor.copy(alpha = 0.6f),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(32.dp)
+                                .height(1.5.dp)
+                                .clip(CircleShape)
+                                .background(AntiqueGold.copy(alpha = 0.6f)),
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "Tap any verse to highlight, bookmark, add notes & topics",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = prefs.effectiveTextColor.copy(alpha = 0.48f),
                     )
                 }
             }
@@ -1248,9 +1278,11 @@ fun EnhancedVerseItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(bgColor, RoundedCornerShape(4.dp))
+            .padding(vertical = 2.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(bgColor, RoundedCornerShape(12.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(vertical = 3.dp, horizontal = 4.dp),
+            .padding(vertical = 6.dp, horizontal = 8.dp),
         verticalAlignment = Alignment.Top,
     ) {
         if (data.hasBookmark || data.hasNote || data.pinPresets.isNotEmpty() || data.highlights.size > 1) {
@@ -1296,12 +1328,50 @@ fun EnhancedVerseItem(
                 style = MaterialTheme.typography.bodyLarge.copy(
                     fontSize = prefs.fontSize.sp,
                     lineHeight = (prefs.fontSize * prefs.lineSpacing).sp,
-                    fontFamily = prefs.fontOption.toFontFamily(),
+                    fontFamily = prefs.fontOption.toComposeFontFamily(),
                     fontWeight = if (prefs.boldText) FontWeight.Bold else FontWeight.Normal,
                     textAlign = prefs.textAlign.toCompose(),
                     color = prefs.effectiveTextColor,
                 ),
             )
+
+            if (data.hasBookmark || data.hasNote) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 4.dp),
+                ) {
+                    if (data.hasBookmark) {
+                        Surface(
+                            shape = CircleShape,
+                            color = prefs.effectiveVerseNumColor.copy(alpha = 0.14f),
+                            modifier = Modifier.clickable(onClick = onBadgeClick),
+                        ) {
+                            Text(
+                                text = "Bookmarked",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                fontWeight = FontWeight.SemiBold,
+                                color = prefs.effectiveVerseNumColor,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    if (data.hasNote) {
+                        Surface(
+                            shape = CircleShape,
+                            color = AntiqueGold.copy(alpha = 0.16f),
+                            modifier = Modifier.clickable(onClick = onBadgeClick),
+                        ) {
+                            Text(
+                                text = "Study Note",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                fontWeight = FontWeight.SemiBold,
+                                color = AntiqueGold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+            }
 
             if ((prefs.showFootnotes && data.footnotes.isNotEmpty()) || (prefs.showCrossRefs && data.crossRefs.isNotEmpty())) {
                 Row(
@@ -1754,20 +1824,79 @@ fun TextAppearancePanel(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp),
-        shadowElevation = 8.dp,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp),
+        shadowElevation = 12.dp,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Display & SWORD Options", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Display & Reading Paper",
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = sanctuarySerifFont()),
+                )
                 Row {
                     TextButton(onClick = onOpenThemeStudio) { Text("Theme Studio \u2192") }
-                    TextButton(onClick = onDismiss) { Text("Done") }
+                    TextButton(onClick = onDismiss) { Text("Done", fontWeight = FontWeight.Bold) }
+                }
+            }
+
+            // 1-Tap 6 Reading Paper Swatches (Ivory, Sepia, Sage, Midnight, Slate, AMOLED)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(ReaderThemePreset.entries) { preset ->
+                    val isSelected = !prefs.useCustomColors && !prefs.isNightQuickMode && prefs.preset == preset
+                    Surface(
+                        onClick = {
+                            onUpdatePrefs {
+                                it.copy(
+                                    preset = preset,
+                                    useCustomColors = false,
+                                    isNightQuickMode = false,
+                                )
+                            }
+                        },
+                        shape = CircleShape,
+                        color = Color(preset.bgArgb),
+                        border = BorderStroke(
+                            width = if (isSelected) 2.dp else 1.dp,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else Color(preset.textArgb).copy(alpha = 0.22f),
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(preset.verseNumberArgb)),
+                            )
+                            Text(
+                                text = preset.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = Color(preset.textArgb),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Font Family Quick Pills (Charis SIL, Gentium Plus, System Sans, Mono)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(ReaderFontOption.entries) { fontOpt ->
+                    FilterChip(
+                        selected = prefs.fontOption == fontOpt,
+                        onClick = { onUpdatePrefs { it.copy(fontOption = fontOpt) } },
+                        shape = CircleShape,
+                        label = { Text(fontOpt.label, style = MaterialTheme.typography.labelSmall) },
+                    )
                 }
             }
 

@@ -11,6 +11,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import hisword.composeapp.generated.resources.Res
+import hisword.composeapp.generated.resources.charis_sil_regular
+import hisword.composeapp.generated.resources.gentium_plus_regular
+import org.jetbrains.compose.resources.Font
 
 // Editorial Sanctuary Palette — Deep Emerald, Antique Gold & Warm Ivory Paper
 val Primary = Color(0xFF14532D)
@@ -88,58 +92,72 @@ private val LightColorScheme = lightColorScheme(
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFF6EE7B7),
+    primary = Color(0xFF4ADE80),
     onPrimary = Color(0xFF042F1E),
-    primaryContainer = Color(0xFF123024),
+    primaryContainer = Color(0xFF102E1F),
     onPrimaryContainer = Color(0xFFA7F3D0),
-    secondary = Color(0xFFF3C677),
+    secondary = Color(0xFFE6B566),
     onSecondary = Color(0xFF332208),
-    secondaryContainer = Color(0xFF282117),
+    secondaryContainer = Color(0xFF241E14),
     onSecondaryContainer = Color(0xFFFDE6B8),
-    tertiary = Color(0xFF7DD3FC),
-    onTertiary = Color(0xFF082F49),
-    tertiaryContainer = Color(0xFF132A38),
-    onTertiaryContainer = Color(0xFFBAE6FD),
-    background = Color(0xFF111315),
-    onBackground = Color(0xFFE7E5E0),
-    surface = Color(0xFF111315),
-    onSurface = Color(0xFFE7E5E0),
-    surfaceVariant = Color(0xFF1E2226),
-    onSurfaceVariant = Color(0xFFA8A29E),
-    surfaceContainerLowest = Color(0xFF0C0E10),
-    surfaceContainerLow = Color(0xFF15181B),
-    surfaceContainer = Color(0xFF1A1E22),
-    surfaceContainerHigh = Color(0xFF21262B),
-    surfaceContainerHighest = Color(0xFF2A3036),
-    outline = Color(0xFF444A52),
-    outlineVariant = Color(0xFF2A3036),
+    tertiary = Color(0xFF5EEAD4),
+    onTertiary = Color(0xFF062925),
+    tertiaryContainer = Color(0xFF102A29),
+    onTertiaryContainer = Color(0xFFCCFBF1),
+    background = Color(0xFF0D1012),
+    onBackground = Color(0xFFECE8DF),
+    surface = Color(0xFF0D1012),
+    onSurface = Color(0xFFECE8DF),
+    surfaceVariant = Color(0xFF181D21),
+    onSurfaceVariant = Color(0xFF9E9A92),
+    surfaceContainerLowest = Color(0xFF13171B),
+    surfaceContainerLow = Color(0xFF14191D),
+    surfaceContainer = Color(0xFF181E23),
+    surfaceContainerHigh = Color(0xFF1F262C),
+    surfaceContainerHighest = Color(0xFF283139),
+    outline = Color(0xFF39434D),
+    outlineVariant = Color(0xFF222A31),
     error = Color(0xFFFFB4AB),
 )
 
-val AppTypography = Typography(
+@Composable
+fun sanctuarySerifFont(): FontFamily = FontFamily(
+    Font(Res.font.charis_sil_regular, FontWeight.Normal),
+    Font(Res.font.charis_sil_regular, FontWeight.Medium),
+    Font(Res.font.charis_sil_regular, FontWeight.SemiBold),
+    Font(Res.font.charis_sil_regular, FontWeight.Bold),
+)
+
+@Composable
+fun gentiumSerifFont(): FontFamily = FontFamily(
+    Font(Res.font.gentium_plus_regular, FontWeight.Normal),
+    Font(Res.font.gentium_plus_regular, FontWeight.Bold),
+)
+
+fun buildSanctuaryTypography(serifFamily: FontFamily = FontFamily.Serif): Typography = Typography(
     displayLarge = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = serifFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 54.sp,
         lineHeight = 62.sp,
         letterSpacing = (-0.5).sp,
     ),
     headlineLarge = TextStyle(
-        fontFamily = FontFamily.Serif,
-        fontWeight = FontWeight.SemiBold,
+        fontFamily = serifFamily,
+        fontWeight = FontWeight.Bold,
         fontSize = 32.sp,
         lineHeight = 40.sp,
-        letterSpacing = (-0.25).sp,
+        letterSpacing = (-0.3).sp,
     ),
     headlineMedium = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = serifFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 26.sp,
         lineHeight = 34.sp,
     ),
     titleLarge = TextStyle(
-        fontFamily = FontFamily.Serif,
-        fontWeight = FontWeight.SemiBold,
+        fontFamily = serifFamily,
+        fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
         lineHeight = 28.sp,
     ),
@@ -177,6 +195,8 @@ val AppTypography = Typography(
         letterSpacing = 0.15.sp,
     ),
 )
+
+val AppTypography = buildSanctuaryTypography(FontFamily.Serif)
 
 // Night mode colors (Warm deep charcoal for late-night reading)
 private val NightColorScheme = darkColorScheme(
@@ -276,6 +296,17 @@ object AppThemeState {
         _themeMode.value = mode
         settings?.putString(KEY_THEME_MODE, mode.name)
     }
+
+    fun toggleDarkLight(currentlyDark: Boolean, settings: com.russhwolf.settings.Settings? = null) {
+        val next = if (currentlyDark) ThemeMode.LIGHT else ThemeMode.DARK
+        setThemeMode(next, settings)
+        // Keep Reader paper synced with global dark/light toggle for seamless immersion
+        val curPrefs = ReaderPreferencesStore.prefs.value
+        val nextPreset = if (currentlyDark) ReaderThemePreset.DEFAULT else ReaderThemePreset.NIGHT
+        if (settings != null) {
+            ReaderPreferencesStore.save(settings, curPrefs.copy(preset = nextPreset, isNightQuickMode = !currentlyDark))
+        }
+    }
 }
 
 @Composable
@@ -292,10 +323,12 @@ fun AndroidBibleTheme(
         ThemeMode.AMOLED -> AmoledColorScheme
         ThemeMode.SYSTEM -> if (darkTheme) DarkColorScheme else LightColorScheme
     }
+    val serifFamily = sanctuarySerifFont()
+    val typography = buildSanctuaryTypography(serifFamily)
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = AppTypography,
+        typography = typography,
         content = content,
     )
 }

@@ -3,6 +3,7 @@ package com.adventdigital.hisword.ui.screens.home
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -23,10 +24,13 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CompareArrows
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Label
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PushPin
@@ -38,9 +42,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +55,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.adventdigital.hisword.ui.theme.AntiqueGold
+import com.adventdigital.hisword.ui.theme.AppThemeState
+import com.adventdigital.hisword.ui.theme.ThemeMode
+import com.adventdigital.hisword.ui.theme.sanctuarySerifFont
+import com.russhwolf.settings.Settings
+import org.koin.compose.koinInject
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
@@ -97,6 +110,16 @@ class HomeScreen : Screen {
         val navigator = LocalNavigator.currentOrThrow
         val screenModel = rememberScreenModel { HomeScreenModel() }
         val state by screenModel.state.collectAsState()
+        val settings: Settings = koinInject()
+        val clipboardManager = LocalClipboardManager.current
+        val themeMode by AppThemeState.themeMode.collectAsState()
+        val systemDark = isSystemInDarkTheme()
+        val isDarkUi = when (themeMode) {
+            ThemeMode.DARK, ThemeMode.NIGHT, ThemeMode.AMOLED -> true
+            ThemeMode.LIGHT, ThemeMode.SEPIA -> false
+            ThemeMode.SYSTEM -> systemDark
+        }
+        val serifFont = sanctuarySerifFont()
         var selectedTab by remember { mutableStateOf(0) }
 
         Scaffold(
@@ -104,24 +127,54 @@ class HomeScreen : Screen {
             topBar = {
                 TopAppBar(
                     title = {
-                        Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(Color(0xFF14532D), Color(0xFF1D6B3C)),
+                                        ),
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.MenuBook,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFDE6B8),
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
                             Text(
                                 text = "HisWord",
                                 style = MaterialTheme.typography.titleLarge.copy(
-                                    fontFamily = FontFamily.Serif,
+                                    fontFamily = serifFont,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = (-0.3).sp,
                                 ),
-                                color = MaterialTheme.colorScheme.onBackground,
-                            )
-                            Text(
-                                text = "Scripture Sanctuary · Offline Ready",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (isDarkUi) Color(0xFF6EE7B7) else Color(0xFF14532D),
                             )
                         }
                     },
                     actions = {
+                        FilledTonalIconButton(
+                            onClick = { AppThemeState.toggleDarkLight(isDarkUi, settings) },
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = if (isDarkUi) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                                contentDescription = if (isDarkUi) "Switch to Ivory Light" else "Switch to Obsidian Dark",
+                                tint = if (isDarkUi) Color(0xFFF3C677) else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
                         FilledTonalIconButton(
                             onClick = { navigator.push(NotificationCenterScreen()) },
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
@@ -132,6 +185,7 @@ class HomeScreen : Screen {
                                 Icons.Filled.Notifications,
                                 contentDescription = "Notifications",
                                 tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                     },
@@ -142,40 +196,69 @@ class HomeScreen : Screen {
                 )
             },
             bottomBar = {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    tonalElevation = 0.dp,
+                // Floating Editorial Sanctuary Pill Dock
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.92f))
+                        .navigationBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                 ) {
-                    NavigationBarItem(
-                        icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
-                        label = { Text("Home") },
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                    )
-                    NavigationBarItem(
-                        icon = { Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = "Bible") },
-                        label = { Text("Bible") },
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1; navigator.push(BibleReaderScreen()) },
-                    )
-                    NavigationBarItem(
-                        icon = { Icon(Icons.Filled.Bookmark, contentDescription = "Bookmarks") },
-                        label = { Text("Bookmarks") },
-                        selected = selectedTab == 2,
-                        onClick = { selectedTab = 2; navigator.push(BookmarksScreen()) },
-                    )
-                    NavigationBarItem(
-                        icon = { Icon(Icons.Filled.Search, contentDescription = "Search") },
-                        label = { Text("Search") },
-                        selected = selectedTab == 3,
-                        onClick = { selectedTab = 3; navigator.push(EngineSearchScreen()) },
-                    )
-                    NavigationBarItem(
-                        icon = { Icon(Icons.Filled.Settings, contentDescription = "Settings") },
-                        label = { Text("Settings") },
-                        selected = selectedTab == 4,
-                        onClick = { selectedTab = 4; navigator.push(SettingsScreen()) },
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(26.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        shadowElevation = 8.dp,
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val navItems = listOf(
+                                Triple("Home", Icons.Filled.Home, 0),
+                                Triple("Bible", Icons.AutoMirrored.Filled.MenuBook, 1),
+                                Triple("Bookmarks", Icons.Filled.Bookmark, 2),
+                                Triple("Search", Icons.Filled.Search, 3),
+                                Triple("Settings", Icons.Filled.Settings, 4),
+                            )
+                            navItems.forEach { (label, icon, idx) ->
+                                val active = selectedTab == idx
+                                Surface(
+                                    onClick = {
+                                        selectedTab = idx
+                                        when (idx) {
+                                            1 -> navigator.push(BibleReaderScreen())
+                                            2 -> navigator.push(BookmarksScreen())
+                                            3 -> navigator.push(EngineSearchScreen())
+                                            4 -> navigator.push(SettingsScreen())
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = label,
+                                            tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(21.dp),
+                                        )
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             },
         ) { innerPadding ->
@@ -184,14 +267,64 @@ class HomeScreen : Screen {
                     .padding(innerPadding)
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                // Verse of the Day Hero Card
+                // Editorial Sanctuary Hero Strip (matches Web's luxury header + CTAs)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "SCRIPTURE SANCTUARY · OFFLINE-FIRST SWORD ENGINE",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            letterSpacing = 1.6.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                        ),
+                        color = if (isDarkUi) Color(0xFFE6B566) else AntiqueGold,
+                    )
+                    Text(
+                        text = "Read, listen, and study Scripture in Greek, Hebrew, and 1,000+ SWORD editions.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Button(
+                            onClick = { navigator.push(BibleReaderScreen()) },
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF14532D),
+                                contentColor = Color(0xFFFAF8F3),
+                            ),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                        ) {
+                            Text("Open Reader", fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { navigator.push(ModuleCatalogScreen()) },
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                        ) {
+                            Text("Library", fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+
+                // Luminous Verse of the Day Hero Card
                 VerseOfTheDayCard(
                     votd = state.verseOfTheDay,
                     isLoading = state.isLoadingVotd,
+                    serifFont = serifFont,
                     onReadClick = { navigator.push(BibleReaderScreen()) },
+                    onCopyClick = { text -> clipboardManager.setText(AnnotatedString(text)) },
                 )
 
                 // Reading Streak & Most-Read Books Card (PS.4)
@@ -482,15 +615,18 @@ class HomeScreen : Screen {
 fun VerseOfTheDayCard(
     votd: VerseOfTheDay?,
     isLoading: Boolean,
+    serifFont: FontFamily = FontFamily.Serif,
     onReadClick: () -> Unit = {},
+    onCopyClick: (String) -> Unit = {},
 ) {
     val verseText = votd?.text ?: "For God so loved the world that he gave his one and only Son, that whoever believes in him shall not perish but have eternal life."
     val verseRef = votd?.reference ?: "John 3:16"
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        shadowElevation = 4.dp,
+        shape = RoundedCornerShape(26.dp),
+        border = BorderStroke(1.dp, Color(0x28FFFFFF)),
+        shadowElevation = 8.dp,
     ) {
         Box(
             modifier = Modifier
@@ -498,31 +634,54 @@ fun VerseOfTheDayCard(
                 .background(
                     Brush.linearGradient(
                         colors = listOf(
-                            Color(0xFF0E3B23),
-                            Color(0xFF175635),
-                            Color(0xFF1E4C46),
+                            Color(0xFF0A321C),
+                            Color(0xFF14532D),
+                            Color(0xFF1B6439),
                         ),
+                    ),
+                )
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color(0x30E6B566),
+                            Color.Transparent,
+                        ),
+                        center = Offset(860f, 80f),
+                        radius = 480f,
                     ),
                 )
                 .padding(22.dp),
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = Color(0x33F3C677),
+                    color = Color(0x22FFFFFF),
+                    border = BorderStroke(0.5.dp, Color(0x44FDE6B8)),
                 ) {
-                    Text(
-                        text = "VERSE OF THE DAY",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            letterSpacing = 1.4.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = Color(0xFFFDE6B8),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFF3C677)),
+                        )
+                        Text(
+                            text = "VERSE OF THE DAY",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = 1.6.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp,
+                            ),
+                            color = Color(0xFFFDE6B8),
+                        )
+                    }
                 }
 
                 if (isLoading) {
@@ -535,13 +694,15 @@ fun VerseOfTheDayCard(
                     Text(
                         text = "\u201C$verseText\u201D",
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontFamily = FontFamily.Serif,
-                            fontStyle = FontStyle.Italic,
+                            fontFamily = serifFont,
+                            fontSize = 19.sp,
                             fontWeight = FontWeight.Normal,
-                            lineHeight = 26.sp,
+                            lineHeight = 29.sp,
                         ),
                         color = Color(0xFFFAF8F3),
                     )
+
+                    HorizontalDivider(color = Color(0x24FFFFFF), thickness = 0.5.dp)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -549,30 +710,51 @@ fun VerseOfTheDayCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "\u2014 $verseRef",
-                            style = MaterialTheme.typography.labelLarge,
+                            text = verseRef,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFamily = serifFont,
+                                fontWeight = FontWeight.Bold,
+                            ),
                             color = Color(0xFFF3C677),
                         )
-                        Surface(
-                            onClick = onReadClick,
-                            shape = CircleShape,
-                            color = Color(0x26FFFFFF),
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            Surface(
+                                onClick = onReadClick,
+                                shape = CircleShape,
+                                color = Color(0xFFFAF8F3),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = "Read Chapter",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF14532D),
+                                    )
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                        contentDescription = null,
+                                        tint = Color(0xFF14532D),
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
+                            }
+                            Surface(
+                                onClick = { onCopyClick("$verseText — $verseRef") },
+                                shape = CircleShape,
+                                color = Color(0x28FFFFFF),
                             ) {
                                 Text(
-                                    text = "Read",
+                                    text = "Copy",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = Color.White,
-                                )
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(14.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                 )
                             }
                         }
@@ -592,35 +774,63 @@ fun QuickActionCard(
     accent: Color = Color(0xFF14532D),
     onClick: () -> Unit = {},
 ) {
+    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
+    val displayAccent = if (isDark) {
+        when (accent) {
+            Color(0xFF14532D), Color(0xFF047857) -> Color(0xFF4ADE80)
+            Color(0xFF9A6B2F), Color(0xFFB45309), Color(0xFFD97706) -> Color(0xFFF3C677)
+            else -> Color(0xFF5EEAD4)
+        }
+    } else {
+        accent
+    }
+    val serifFont = sanctuarySerifFont()
+
     Surface(
         modifier = modifier.clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = 1.dp,
+        shadowElevation = if (isDark) 0.dp else 1.dp,
     ) {
         Column(
             modifier = Modifier.padding(16.dp).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(accent.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(displayAccent.copy(alpha = if (isDark) 0.16f else 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = displayAccent,
+                        modifier = Modifier.size(21.dp),
+                    )
+                }
                 Icon(
-                    imageVector = icon,
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                     contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                    modifier = Modifier.size(16.dp),
                 )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontFamily = serifFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                    ),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -629,7 +839,7 @@ fun QuickActionCard(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

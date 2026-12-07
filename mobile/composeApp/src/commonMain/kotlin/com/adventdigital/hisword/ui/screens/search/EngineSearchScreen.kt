@@ -7,7 +7,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -158,9 +163,16 @@ class EngineSearchScreen(
                     )
                 } else {
                     TopAppBar(
-                        title = { Text("Search Scripture") },
+                        title = {
+                            Text(
+                                "Search Scripture",
+                                style = MaterialTheme.typography.titleLarge,
+                            )
+                        },
                         navigationIcon = {
-                            TextButton(onClick = { navigator.pop() }) { Text("Back") }
+                            IconButton(onClick = { navigator.pop() }) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                            }
                         },
                         actions = {
                             TextButton(onClick = { showBookFilterDialog = true }) {
@@ -172,7 +184,7 @@ class EngineSearchScreen(
                             TextButton(onClick = { showTips = true }) { Text("Tips") }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            containerColor = MaterialTheme.colorScheme.background,
                         ),
                     )
                 }
@@ -199,11 +211,15 @@ class EngineSearchScreen(
                     value = state.query,
                     onValueChange = { viewModel.updateQuery(it) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                    placeholder = { Text("Search text, \"phrase\", grace AND truth, shep*, or G26...") },
+                    shape = CircleShape,
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    placeholder = { Text("Search text, \"phrase\", grace AND truth, or G26...") },
                     singleLine = true,
                     trailingIcon = {
                         if (state.query.isNotEmpty()) {
-                            TextButton(onClick = { viewModel.updateQuery("") }) { Text("Clear") }
+                            IconButton(onClick = { viewModel.updateQuery("") }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Clear")
+                            }
                         }
                     },
                 )

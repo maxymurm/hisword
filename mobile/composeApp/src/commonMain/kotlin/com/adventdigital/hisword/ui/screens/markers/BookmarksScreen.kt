@@ -10,6 +10,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -107,12 +109,19 @@ class BookmarksScreen : Screen {
                     )
                 } else {
                     TopAppBar(
-                        title = { Text("Bookmarks & Notes") },
+                        title = {
+                            Text(
+                                "Bookmarks & Notes",
+                                style = MaterialTheme.typography.titleLarge,
+                            )
+                        },
                         navigationIcon = {
-                            TextButton(onClick = { navigator.pop() }) { Text("\u2190") }
+                            IconButton(onClick = { navigator.pop() }) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                            }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            containerColor = MaterialTheme.colorScheme.background,
                         ),
                         actions = {
                             TextButton(onClick = { navigator.push(LabelManagerScreen()) }) { Text("Labels") }

@@ -1,5 +1,6 @@
 package com.adventdigital.hisword.ui.theme
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -16,24 +17,34 @@ enum class ReaderThemePreset(
     val verseNumberArgb: Long,
     val redLetterArgb: Long,
 ) {
-    DEFAULT("default", "Ivory Paper", 0xFFFAF8F3, 0xFF1C1917, 0xFF14532D, 0xFF9F2B2B),
-    SEPIA("sepia", "Warm Sepia", 0xFFF5ECD7, 0xFF3A281E, 0xFF8C4A27, 0xFF9A2A2A),
-    NIGHT("night", "Midnight", 0xFF111315, 0xFFE7E5E0, 0xFF6EE7B7, 0xFFFCA5A5),
-    AMOLED("amoled", "AMOLED", 0xFF000000, 0xFFE8E6E1, 0xFF86EFAC, 0xFFFCA5A5),
-    FOREST("forest", "Sage Sanctuary", 0xFFF2F6F2, 0xFF18261E, 0xFF1B6B44, 0xFF9F2B2B),
-    OCEAN("ocean", "Nordic Slate", 0xFF0F172A, 0xFFE2E8F0, 0xFF7DD3FC, 0xFFFDA4AF),
+    DEFAULT("default", "Ivory", 0xFFFAF8F3, 0xFF1C1917, 0xFF14532D, 0xFF9F2B2B),
+    SEPIA("sepia", "Sepia", 0xFFF5ECD7, 0xFF3A281E, 0xFF8C4A27, 0xFF9A2A2A),
+    FOREST("forest", "Sage", 0xFFEFF5F0, 0xFF18261E, 0xFF14532D, 0xFF9F2B2B),
+    NIGHT("night", "Midnight", 0xFF0D1012, 0xFFECE8DF, 0xFF4ADE80, 0xFFFCA5A5),
+    OCEAN("ocean", "Slate", 0xFF131B26, 0xFFE2E8F0, 0xFF5EEAD4, 0xFFFDA4AF),
+    AMOLED("amoled", "AMOLED", 0xFF000000, 0xFFE8E6E1, 0xFF4ADE80, 0xFFFCA5A5),
 }
 
 enum class ReaderFontOption(val id: String, val label: String) {
+    SERIF("serif", "Charis SIL"),
+    GENTIUM("gentium", "Gentium Plus"),
     SYSTEM("default", "System Sans"),
-    SERIF("serif", "Serif"),
     MONOSPACE("mono", "Monospace"),
-    CURSIVE("cursive", "Script / Calligraphic"),
+    CURSIVE("cursive", "Calligraphic"),
     ;
 
     fun toFontFamily(): FontFamily = when (this) {
         SYSTEM -> FontFamily.Default
-        SERIF -> FontFamily.Serif
+        SERIF, GENTIUM -> FontFamily.Serif
+        MONOSPACE -> FontFamily.Monospace
+        CURSIVE -> FontFamily.Cursive
+    }
+
+    @Composable
+    fun toComposeFontFamily(): FontFamily = when (this) {
+        SERIF -> sanctuarySerifFont()
+        GENTIUM -> gentiumSerifFont()
+        SYSTEM -> FontFamily.Default
         MONOSPACE -> FontFamily.Monospace
         CURSIVE -> FontFamily.Cursive
     }
@@ -193,7 +204,7 @@ object ReaderPreferencesStore {
 
         val presetId = settings.getString("reader_theme_preset", ReaderThemePreset.DEFAULT.id)
         val preset = ReaderThemePreset.entries.firstOrNull { it.id == presetId } ?: ReaderThemePreset.DEFAULT
-        val fontId = settings.getString("${modPrefix}font_family", settings.getString("reader_font_family", "default"))
+        val fontId = settings.getString("${modPrefix}font_family", settings.getString("reader_font_family", "serif"))
         val alignId = settings.getString("reader_text_align", "start")
         val volId = settings.getString("reader_volume_nav", VolumeNavMode.NONE.id)
 
@@ -205,13 +216,13 @@ object ReaderPreferencesStore {
             customTextArgb = settings.getLong("reader_custom_text", preset.textArgb),
             customVerseNumArgb = settings.getLong("reader_custom_verse_num", preset.verseNumberArgb),
             customRedLetterArgb = settings.getLong("reader_custom_red_letter", preset.redLetterArgb),
-            customSelectedVerseBgArgb = settings.getLong("reader_custom_selected_bg", 0x336366F1),
+            customSelectedVerseBgArgb = settings.getLong("reader_custom_selected_bg", 0x2614532D),
             nightBgArgb = settings.getLong("reader_night_bg", ReaderThemePreset.NIGHT.bgArgb),
             nightTextArgb = settings.getLong("reader_night_text", ReaderThemePreset.NIGHT.textArgb),
             nightVerseNumArgb = settings.getLong("reader_night_verse_num", ReaderThemePreset.NIGHT.verseNumberArgb),
             nightRedLetterArgb = settings.getLong("reader_night_red_letter", ReaderThemePreset.NIGHT.redLetterArgb),
-            fontSize = settings.getInt("${modPrefix}font_size", settings.getInt("reader_font_size", 16)),
-            fontOption = ReaderFontOption.entries.firstOrNull { it.id == fontId } ?: ReaderFontOption.SYSTEM,
+            fontSize = settings.getInt("${modPrefix}font_size", settings.getInt("reader_font_size", 19)),
+            fontOption = ReaderFontOption.entries.firstOrNull { it.id == fontId } ?: ReaderFontOption.SERIF,
             customFontPath = settings.getString("reader_custom_font_path", ""),
             boldText = settings.getBoolean("reader_bold_text", false),
             lineSpacing = settings.getFloat("${modPrefix}line_spacing", settings.getFloat("reader_line_spacing", 1.5f)),
