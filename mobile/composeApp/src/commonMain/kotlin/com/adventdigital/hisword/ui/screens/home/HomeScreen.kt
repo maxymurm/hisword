@@ -1,23 +1,53 @@
 package com.adventdigital.hisword.ui.screens.home
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CompareArrows
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Label
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.ViewColumn
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
@@ -70,22 +100,52 @@ class HomeScreen : Screen {
         var selectedTab by remember { mutableStateOf(0) }
 
         Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 TopAppBar(
-                    title = { Text("HisWord") },
+                    title = {
+                        Column {
+                            Text(
+                                text = "HisWord",
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontFamily = FontFamily.Serif,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.3).sp,
+                                ),
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            Text(
+                                text = "Scripture Sanctuary · Offline Ready",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
                     actions = {
-                        IconButton(onClick = { navigator.push(NotificationCenterScreen()) }) {
-                            Icon(Icons.Filled.Notifications, contentDescription = "Notifications")
+                        FilledTonalIconButton(
+                            onClick = { navigator.push(NotificationCenterScreen()) },
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ),
+                        ) {
+                            Icon(
+                                Icons.Filled.Notifications,
+                                contentDescription = "Notifications",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        containerColor = MaterialTheme.colorScheme.background,
+                        titleContentColor = MaterialTheme.colorScheme.onBackground,
                     ),
                 )
             },
             bottomBar = {
-                NavigationBar {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    tonalElevation = 0.dp,
+                ) {
                     NavigationBarItem(
                         icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
                         label = { Text("Home") },
@@ -127,59 +187,85 @@ class HomeScreen : Screen {
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                // Verse of the Day Card
+                // Verse of the Day Hero Card
                 VerseOfTheDayCard(
                     votd = state.verseOfTheDay,
                     isLoading = state.isLoadingVotd,
+                    onReadClick = { navigator.push(BibleReaderScreen()) },
                 )
 
                 // Reading Streak & Most-Read Books Card (PS.4)
-                Card(
+                Surface(
                     modifier = Modifier.fillMaxWidth().clickable { navigator.push(HistoryScreen()) },
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    ),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.secondaryContainer),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = "Reading Streak: ${state.streakDays} day${if (state.streakDays == 1) "" else "s"}",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                            Text(
-                                text = "History \u2192",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
+                            Icon(
+                                imageVector = Icons.Rounded.LocalFireDepartment,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
                             )
                         }
-                        if (state.mostReadBooks.isNotEmpty()) {
-                            Text(
-                                text = "Most read: " + state.mostReadBooks.take(3).joinToString(" · ") { "${it.bookName} (${it.readCount})" },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                        } else {
-                            Text(
-                                text = "Open any chapter to build your daily reading streak.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "${state.streakDays}-Day Reading Streak",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "History \u2192",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            if (state.mostReadBooks.isNotEmpty()) {
+                                Text(
+                                    text = "Most read: " + state.mostReadBooks.take(3).joinToString(" · ") { "${it.bookName} (${it.readCount})" },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            } else {
+                                Text(
+                                    text = "Open any chapter to build your daily reading rhythm.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
 
-                // Quick Action Cards
+                // Quick Action Bento Grid
                 Text(
-                    "Quick Access",
-                    style = MaterialTheme.typography.titleMedium,
+                    "Study & Explore",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = MaterialTheme.colorScheme.onBackground,
                 )
 
                 Row(
@@ -187,14 +273,18 @@ class HomeScreen : Screen {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     QuickActionCard(
-                        title = "Continue\nReading",
-                        subtitle = "Pick up where\nyou left off",
+                        title = "Continue Reading",
+                        subtitle = "Pick up where you left off",
+                        icon = Icons.AutoMirrored.Rounded.MenuBook,
+                        accent = Color(0xFF14532D),
                         modifier = Modifier.weight(1f),
                         onClick = { navigator.push(BibleReaderScreen()) },
                     )
                     QuickActionCard(
-                        title = "Reading\nPlans",
-                        subtitle = "Stay on track",
+                        title = "Reading Plans",
+                        subtitle = "Daily guided schedules",
+                        icon = Icons.Rounded.CalendarMonth,
+                        accent = Color(0xFF9A6B2F),
                         modifier = Modifier.weight(1f),
                         onClick = { navigator.push(ReadingPlanScreen()) },
                     )
@@ -205,14 +295,18 @@ class HomeScreen : Screen {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     QuickActionCard(
-                        title = "Songs &\nHymns",
-                        subtitle = "Browse hymnal",
+                        title = "Songs & Hymns",
+                        subtitle = "Classic hymnal & lyrics",
+                        icon = Icons.Rounded.MusicNote,
+                        accent = Color(0xFF6D28D9),
                         modifier = Modifier.weight(1f),
                         onClick = { navigator.push(SongsScreen()) },
                     )
                     QuickActionCard(
-                        title = "My\nBookmarks",
-                        subtitle = "${state.bookmarkCount} saved",
+                        title = "My Bookmarks",
+                        subtitle = "${state.bookmarkCount} saved passages",
+                        icon = Icons.Rounded.Bookmark,
+                        accent = Color(0xFFB45309),
                         modifier = Modifier.weight(1f),
                         onClick = { navigator.push(BookmarksScreen()) },
                     )
@@ -223,14 +317,18 @@ class HomeScreen : Screen {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     QuickActionCard(
-                        title = "Daily\nDevotion",
-                        subtitle = "Today's reading",
+                        title = "Daily Devotion",
+                        subtitle = "Morning & evening",
+                        icon = Icons.Rounded.WbSunny,
+                        accent = Color(0xFFD97706),
                         modifier = Modifier.weight(1f),
                         onClick = { navigator.push(DevotionsScreen()) },
                     )
                     QuickActionCard(
-                        title = "Study\nPad",
-                        subtitle = "Research notes",
+                        title = "Study Pad",
+                        subtitle = "Research & verse links",
+                        icon = Icons.Rounded.EditNote,
+                        accent = Color(0xFF0F766E),
                         modifier = Modifier.weight(1f),
                         onClick = { navigator.push(StudyPadScreen()) },
                     )
@@ -241,14 +339,18 @@ class HomeScreen : Screen {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     QuickActionCard(
-                        title = "Word\nStudy",
-                        subtitle = "Strong's lookup",
+                        title = "Word Study",
+                        subtitle = "Strong's & morphology",
+                        icon = Icons.Rounded.Translate,
+                        accent = Color(0xFF1D4ED8),
                         modifier = Modifier.weight(1f),
                         onClick = { navigator.push(WordStudyScreen()) },
                     )
                     QuickActionCard(
-                        title = "Split\nReader",
-                        subtitle = "Parallel versions",
+                        title = "Split Reader",
+                        subtitle = "Parallel translations",
+                        icon = Icons.Rounded.ViewColumn,
+                        accent = Color(0xFF0369A1),
                         modifier = Modifier.weight(1f),
                         onClick = { navigator.push(SplitReaderScreen()) },
                     )
@@ -259,14 +361,18 @@ class HomeScreen : Screen {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     QuickActionCard(
-                        title = "Labels &\nTopics",
-                        subtitle = "Organize study",
+                        title = "Labels & Topics",
+                        subtitle = "Organize your study",
+                        icon = Icons.Rounded.Label,
+                        accent = Color(0xFF9333EA),
                         modifier = Modifier.weight(1f),
                         onClick = { navigator.push(LabelManagerScreen()) },
                     )
                     QuickActionCard(
-                        title = "Dictionaries &\nLexicons",
-                        subtitle = "Browse SWORD dicts",
+                        title = "Dictionaries",
+                        subtitle = "SWORD lexicons",
+                        icon = Icons.Rounded.AutoStories,
+                        accent = Color(0xFF047857),
                         modifier = Modifier.weight(1f),
                         onClick = { navigator.push(DictionaryScreen()) },
                     )
@@ -277,14 +383,18 @@ class HomeScreen : Screen {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     QuickActionCard(
-                        title = "General\nBooks",
-                        subtitle = "SWORD classics & books",
+                        title = "General Books",
+                        subtitle = "Classics & confessions",
+                        icon = Icons.AutoMirrored.Rounded.LibraryBooks,
+                        accent = Color(0xFF7C2D12),
                         modifier = Modifier.weight(1f),
                         onClick = { navigator.push(GenBookScreen()) },
                     )
                     QuickActionCard(
-                        title = "Pins &\nProgress",
-                        subtitle = "Up to 50 pins",
+                        title = "Pins & Progress",
+                        subtitle = "Quick-jump bookmarks",
+                        icon = Icons.Rounded.PushPin,
+                        accent = Color(0xFFBE123C),
                         modifier = Modifier.weight(1f),
                         onClick = { navigator.push(PinsScreen()) },
                     )
@@ -295,14 +405,18 @@ class HomeScreen : Screen {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     QuickActionCard(
-                        title = "Study &\nReference Hub",
-                        subtitle = "Memorize, Atlas, TSK, Stats",
+                        title = "Study Hub",
+                        subtitle = "Xiphos, Ezra, Atlas, TSK",
+                        icon = Icons.Rounded.Hub,
+                        accent = Color(0xFF4338CA),
                         modifier = Modifier.weight(1f),
                         onClick = { navigator.push(StudyHubScreen()) },
                     )
                     QuickActionCard(
-                        title = "Module\nCatalog",
-                        subtitle = "Download SWORD",
+                        title = "Module Catalog",
+                        subtitle = "CrossWire SWORD library",
+                        icon = Icons.Rounded.CloudDownload,
+                        accent = Color(0xFF15803D),
                         modifier = Modifier.weight(1f),
                         onClick = { navigator.push(ModuleCatalogScreen()) },
                     )
@@ -313,14 +427,18 @@ class HomeScreen : Screen {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     QuickActionCard(
-                        title = "Parallel\nPassages",
+                        title = "Parallel Passages",
                         subtitle = "Gospel harmonies",
+                        icon = Icons.Rounded.CompareArrows,
+                        accent = Color(0xFF0E7490),
                         modifier = Modifier.weight(1f),
                         onClick = { navigator.push(ParallelPassagesScreen()) },
                     )
                     QuickActionCard(
-                        title = "Reading\nHistory",
+                        title = "Reading History",
                         subtitle = "Recent chapters",
+                        icon = Icons.Rounded.History,
+                        accent = Color(0xFF57534E),
                         modifier = Modifier.weight(1f),
                         onClick = { navigator.push(HistoryScreen()) },
                     )
@@ -364,55 +482,102 @@ class HomeScreen : Screen {
 fun VerseOfTheDayCard(
     votd: VerseOfTheDay?,
     isLoading: Boolean,
+    onReadClick: () -> Unit = {},
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-        ),
-    ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                "Verse of the Day",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
+    val verseText = votd?.text ?: "For God so loved the world that he gave his one and only Son, that whoever believes in him shall not perish but have eternal life."
+    val verseRef = votd?.reference ?: "John 3:16"
 
-            if (isLoading) {
-                CircularProgressIndicator(modifier = Modifier.size(24.dp))
-            } else if (votd != null) {
-                Text(
-                    text = "\u201C${votd.text}\u201D",
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontStyle = FontStyle.Italic,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        shadowElevation = 4.dp,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color(0xFF0E3B23),
+                            Color(0xFF175635),
+                            Color(0xFF1E4C46),
+                        ),
+                    ),
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "\u2014 ${votd.reference}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                )
-            } else {
-                Text(
-                    "\u201CFor God so loved the world that he gave his one and only Son, " +
-                        "that whoever believes in him shall not perish but have eternal life.\u201D",
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontStyle = FontStyle.Italic,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    "\u2014 John 3:16",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                )
+                .padding(22.dp),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0x33F3C677),
+                ) {
+                    Text(
+                        text = "VERSE OF THE DAY",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            letterSpacing = 1.4.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = Color(0xFFFDE6B8),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(24.dp),
+                        color = Color(0xFFFDE6B8),
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Text(
+                        text = "\u201C$verseText\u201D",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = FontFamily.Serif,
+                            fontStyle = FontStyle.Italic,
+                            fontWeight = FontWeight.Normal,
+                            lineHeight = 26.sp,
+                        ),
+                        color = Color(0xFFFAF8F3),
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "\u2014 $verseRef",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color(0xFFF3C677),
+                        )
+                        Surface(
+                            onClick = onReadClick,
+                            shape = CircleShape,
+                            color = Color(0x26FFFFFF),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = "Read",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White,
+                                )
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -423,24 +588,51 @@ fun QuickActionCard(
     title: String,
     subtitle: String,
     modifier: Modifier = Modifier,
+    icon: ImageVector = Icons.AutoMirrored.Rounded.MenuBook,
+    accent: Color = Color(0xFF14532D),
     onClick: () -> Unit = {},
 ) {
-    Card(
+    Surface(
         modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 1.dp,
     ) {
         Column(
             modifier = Modifier.padding(16.dp).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(accent.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

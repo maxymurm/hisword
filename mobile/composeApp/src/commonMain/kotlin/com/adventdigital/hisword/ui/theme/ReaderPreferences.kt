@@ -16,12 +16,12 @@ enum class ReaderThemePreset(
     val verseNumberArgb: Long,
     val redLetterArgb: Long,
 ) {
-    DEFAULT("default", "Default", 0xFFF8FAF0, 0xFF1A1C19, 0xFF1B5E20, 0xFFB71C1C),
-    SEPIA("sepia", "Sepia", 0xFFF5ECD7, 0xFF3E2723, 0xFF6D4C41, 0xFFA52A2A),
-    NIGHT("night", "Night", 0xFF1A1C19, 0xFFE2E3DD, 0xFF81C784, 0xFFEF9A9A),
-    AMOLED("amoled", "AMOLED", 0xFF000000, 0xFFE8E8E2, 0xFFA5D6A7, 0xFFFF8A80),
-    FOREST("forest", "Forest", 0xFF0D1F17, 0xFFDCEEE2, 0xFF6EE7B7, 0xFFFCA5A5),
-    OCEAN("ocean", "Ocean", 0xFF0F172A, 0xFFE2E8F0, 0xFF7DD3FC, 0xFFFDA4AF),
+    DEFAULT("default", "Ivory Paper", 0xFFFAF8F3, 0xFF1C1917, 0xFF14532D, 0xFF9F2B2B),
+    SEPIA("sepia", "Warm Sepia", 0xFFF5ECD7, 0xFF3A281E, 0xFF8C4A27, 0xFF9A2A2A),
+    NIGHT("night", "Midnight", 0xFF111315, 0xFFE7E5E0, 0xFF6EE7B7, 0xFFFCA5A5),
+    AMOLED("amoled", "AMOLED", 0xFF000000, 0xFFE8E6E1, 0xFF86EFAC, 0xFFFCA5A5),
+    FOREST("forest", "Sage Sanctuary", 0xFFF2F6F2, 0xFF18261E, 0xFF1B6B44, 0xFF9F2B2B),
+    OCEAN("ocean", "Nordic Slate", 0xFF0F172A, 0xFFE2E8F0, 0xFF7DD3FC, 0xFFFDA4AF),
 }
 
 enum class ReaderFontOption(val id: String, val label: String) {
@@ -80,13 +80,13 @@ data class ReaderPreferences(
     val nightTextArgb: Long = ReaderThemePreset.NIGHT.textArgb,
     val nightVerseNumArgb: Long = ReaderThemePreset.NIGHT.verseNumberArgb,
     val nightRedLetterArgb: Long = ReaderThemePreset.NIGHT.redLetterArgb,
-    // Typography & Layout
-    val fontSize: Int = 16,
-    val fontOption: ReaderFontOption = ReaderFontOption.SYSTEM,
+    // Typography & Layout (Editorial Book Defaults)
+    val fontSize: Int = 18,
+    val fontOption: ReaderFontOption = ReaderFontOption.SERIF,
     val customFontPath: String = "",
     val boldText: Boolean = false,
-    val lineSpacing: Float = 1.5f,
-    val marginDp: Int = 16,
+    val lineSpacing: Float = 1.65f,
+    val marginDp: Int = 20,
     val textAlign: ReaderTextAlign = ReaderTextAlign.START,
     val paragraphMode: Boolean = false,
     val showVerseNumbers: Boolean = true,

@@ -1,5 +1,6 @@
 package com.adventdigital.hisword.ui.screens.bible
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,6 +16,28 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Tag
+import androidx.compose.material.icons.rounded.ViewColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,13 +52,16 @@ import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.adventdigital.hisword.util.TtsState
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -75,6 +101,9 @@ class BibleReaderScreen(
         val shareManager: PlatformShareManager = koinInject()
         val clipboardManager = LocalClipboardManager.current
         val isSpeaking by ttsPlayer.isSpeaking.collectAsState()
+        val ttsState by ttsPlayer.ttsState.collectAsState()
+        val ttsVerse by ttsPlayer.currentVerseNumber.collectAsState()
+        val ttsRate by ttsPlayer.speechRate.collectAsState()
         var showAppearance by remember { mutableStateOf(false) }
         var showCommentary by remember { mutableStateOf(false) }
         var isFullscreen by remember { mutableStateOf(false) }
@@ -133,6 +162,8 @@ class BibleReaderScreen(
                         bookName = state.bookName,
                         chapter = state.chapter,
                         moduleName = state.moduleKey.ifBlank { state.moduleName },
+                        bgColor = state.prefs.effectiveBgColor,
+                        textColor = state.prefs.effectiveTextColor,
                         showStrongs = state.showStrongs,
                         onBack = { navigator.pop() },
                         onBookPicker = {
@@ -253,18 +284,76 @@ class BibleReaderScreen(
                         onCancel = { viewModel.clearSelection() },
                     )
                 } else if (!isFullscreen) {
-                    ChapterNavBar(
-                        bookId = state.bookId,
-                        chapter = state.chapter,
-                        totalChapters = state.totalChapters,
-                        canGoBack = state.canGoBack,
-                        canGoForward = state.canGoForward,
-                        onHistoryBack = { viewModel.goBackInHistory() },
-                        onHistoryForward = { viewModel.goForwardInHistory() },
-                        onShowHistoryStack = { showHistoryStackDialog = true },
-                        onPrevious = { viewModel.previousChapter() },
-                        onNext = { viewModel.nextChapter() },
-                    )
+                    Column(modifier = Modifier.background(state.prefs.effectiveBgColor)) {
+                        if (ttsState != TtsState.IDLE) {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                shape = RoundedCornerShape(20.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shadowElevation = 3.dp,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Headphones,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Text(
+                                            text = "${state.bookName} ${state.chapter}:${ttsVerse ?: 1} · ${ttsRate}x",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(onClick = { ttsPlayer.skipPrevious() }, modifier = Modifier.size(34.dp)) {
+                                            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous verse", modifier = Modifier.size(20.dp))
+                                        }
+                                        IconButton(
+                                            onClick = { if (ttsState == TtsState.PLAYING) ttsPlayer.pause() else ttsPlayer.resume() },
+                                            modifier = Modifier.size(34.dp),
+                                        ) {
+                                            Icon(
+                                                if (ttsState == TtsState.PLAYING) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                                contentDescription = if (ttsState == TtsState.PLAYING) "Pause TTS" else "Resume TTS",
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                        }
+                                        IconButton(onClick = { ttsPlayer.skipNext() }, modifier = Modifier.size(34.dp)) {
+                                            Icon(Icons.Rounded.SkipNext, contentDescription = "Next verse", modifier = Modifier.size(20.dp))
+                                        }
+                                        IconButton(onClick = { ttsPlayer.stop() }, modifier = Modifier.size(34.dp)) {
+                                            Icon(Icons.Rounded.Stop, contentDescription = "Stop TTS", modifier = Modifier.size(20.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        ChapterNavBar(
+                            bookId = state.bookId,
+                            chapter = state.chapter,
+                            totalChapters = state.totalChapters,
+                            bgColor = state.prefs.effectiveBgColor,
+                            canGoBack = state.canGoBack,
+                            canGoForward = state.canGoForward,
+                            onHistoryBack = { viewModel.goBackInHistory() },
+                            onHistoryForward = { viewModel.goForwardInHistory() },
+                            onShowHistoryStack = { showHistoryStackDialog = true },
+                            onPrevious = { viewModel.previousChapter() },
+                            onNext = { viewModel.nextChapter() },
+                        )
+                    }
                 }
             },
         ) { padding ->
@@ -310,10 +399,13 @@ class BibleReaderScreen(
                     val direction = if (state.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
                     CompositionLocalProvider(LocalLayoutDirection provides direction) {
                         ChapterContent(
+                            bookName = state.bookName,
+                            chapter = state.chapter,
                             items = state.items,
                             prefs = state.prefs,
                             isInSelectionMode = state.selectedAris.isNotEmpty(),
-                            scrollTargetVerse = state.scrollTargetVerse,
+                            scrollTargetVerse = ttsVerse ?: state.scrollTargetVerse,
+                            ttsActiveVerse = ttsVerse,
                             onVerseClick = { ari ->
                                 if (state.selectedAris.isNotEmpty()) {
                                     viewModel.toggleVerseSelection(ari)
@@ -734,6 +826,8 @@ private fun ReaderTopBar(
     bookName: String,
     chapter: Int,
     moduleName: String,
+    bgColor: Color = MaterialTheme.colorScheme.background,
+    textColor: Color = MaterialTheme.colorScheme.onBackground,
     showStrongs: Boolean,
     onBack: () -> Unit,
     onBookPicker: () -> Unit,
@@ -751,98 +845,158 @@ private fun ReaderTopBar(
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
 
-    TopAppBar(
-        navigationIcon = {
-            IconButton(onClick = onBack) {
-                Text("\u2190", style = MaterialTheme.typography.titleLarge)
-            }
-        },
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                TextButton(
-                    onClick = onBookPicker,
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        "$bookName $chapter",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
+    Column {
+        TopAppBar(
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = textColor,
                     )
                 }
-                if (moduleName.isNotEmpty()) {
-                    AssistChip(
-                        onClick = onVersionPicker,
-                        label = {
+            },
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Surface(
+                        onClick = onBookPicker,
+                        shape = CircleShape,
+                        color = textColor.copy(alpha = 0.07f),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
                             Text(
-                                moduleName.take(6),
-                                style = MaterialTheme.typography.labelSmall,
+                                text = "$bookName $chapter",
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontFamily = FontFamily.Serif,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = textColor,
                                 maxLines = 1,
                             )
-                        },
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "Select chapter",
+                                tint = textColor.copy(alpha = 0.7f),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                    if (moduleName.isNotEmpty()) {
+                        Surface(
+                            onClick = onVersionPicker,
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                        ) {
+                            Text(
+                                text = moduleName.uppercase().take(6),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.6.sp,
+                                ),
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
+                }
+            },
+            actions = {
+                IconButton(onClick = onToggleTts) {
+                    Icon(
+                        imageVector = Icons.Rounded.Headphones,
+                        contentDescription = if (isSpeaking) "Audio playing" else "Listen (TTS)",
+                        tint = if (isSpeaking) MaterialTheme.colorScheme.primary else textColor.copy(alpha = 0.8f),
                     )
                 }
-            }
-        },
-        actions = {
-            IconButton(onClick = onSearch) {
-                Text("\uD83D\uDD0D", style = MaterialTheme.typography.titleMedium)
-            }
-            IconButton(onClick = onAppearance) {
-                Text("Aa", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            }
-            Box {
-                IconButton(onClick = { showOverflowMenu = true }) {
-                    Text("\u22EE", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                }
-                DropdownMenu(
-                    expanded = showOverflowMenu,
-                    onDismissRequest = { showOverflowMenu = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(if (isNightMode) "\u2600 Day Mode" else "\uD83C\uDF19 Night Mode") },
-                        onClick = { showOverflowMenu = false; onToggleNightMode() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("\u25EB Split-Screen Reader") },
-                        onClick = { showOverflowMenu = false; onSplit() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(if (showStrongs) "S# Hide Strong's Numbers" else "S# Show Strong's Numbers") },
-                        onClick = { showOverflowMenu = false; onToggleStrongs() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(if (isSpeaking) "\u23F9 Stop Audio / TTS" else "\uD83D\uDD0A Listen (Audio / TTS)") },
-                        onClick = { showOverflowMenu = false; onToggleTts() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("\uD83D\uDCD6 Commentary Panel") },
-                        onClick = { showOverflowMenu = false; onCommentary() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("\u26F6 Fullscreen Mode") },
-                        onClick = { showOverflowMenu = false; onFullscreen() },
+                IconButton(onClick = onAppearance) {
+                    Text(
+                        "Aa",
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontFamily = FontFamily.Serif,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = textColor,
                     )
                 }
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-        ),
-    )
+                Box {
+                    IconButton(onClick = { showOverflowMenu = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = "More tools",
+                            tint = textColor,
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showOverflowMenu,
+                        onDismissRequest = { showOverflowMenu = false },
+                    ) {
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            text = { Text("Search Scripture") },
+                            onClick = { showOverflowMenu = false; onSearch() },
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(
+                                    if (isNightMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            text = { Text(if (isNightMode) "Day Paper Mode" else "Midnight Mode") },
+                            onClick = { showOverflowMenu = false; onToggleNightMode() },
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Rounded.ViewColumn, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            text = { Text("Split-Screen Reader") },
+                            onClick = { showOverflowMenu = false; onSplit() },
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Rounded.Tag, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            text = { Text(if (showStrongs) "Hide Strong's Numbers" else "Show Strong's Numbers") },
+                            onClick = { showOverflowMenu = false; onToggleStrongs() },
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            text = { Text("Commentary & Dictionary") },
+                            onClick = { showOverflowMenu = false; onCommentary() },
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Rounded.Fullscreen, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            text = { Text("Immersive Fullscreen") },
+                            onClick = { showOverflowMenu = false; onFullscreen() },
+                        )
+                    }
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = bgColor,
+                titleContentColor = textColor,
+            ),
+        )
+        HorizontalDivider(thickness = 0.5.dp, color = textColor.copy(alpha = 0.1f))
+    }
 }
 
 // ── Chapter Content (LazyColumn with pericopes + verses or paragraph flow) ─
 
 @Composable
 private fun ChapterContent(
+    bookName: String = "",
+    chapter: Int = 1,
     items: List<ReaderItem>,
     prefs: ReaderPreferences,
     isInSelectionMode: Boolean = false,
     scrollTargetVerse: Int = 0,
+    ttsActiveVerse: Int? = null,
     onVerseClick: (Int) -> Unit = {},
     onVerseLongClick: (Int) -> Unit,
     onBadgeClick: (ReaderItem.VerseItemData) -> Unit = {},
@@ -905,8 +1059,44 @@ private fun ChapterContent(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = prefs.marginDp.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(horizontal = prefs.marginDp.dp, vertical = 12.dp),
     ) {
+        if (bookName.isNotBlank()) {
+            item(key = "editorial_chapter_header") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp, bottom = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = bookName.uppercase(),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            letterSpacing = 2.4.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = Color(prefs.preset.verseNumberArgb).copy(alpha = 0.88f),
+                    )
+                    Text(
+                        text = chapter.toString(),
+                        style = MaterialTheme.typography.displayLarge.copy(
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 44.sp,
+                            lineHeight = 50.sp,
+                        ),
+                        color = prefs.effectiveTextColor,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(44.dp)
+                            .height(2.dp)
+                            .clip(CircleShape)
+                            .background(AntiqueGold.copy(alpha = 0.65f)),
+                    )
+                }
+            }
+        }
         items(items, key = { item ->
             when (item) {
                 is ReaderItem.PericopeItem -> "pericope_${item.title.hashCode()}"
@@ -918,7 +1108,7 @@ private fun ChapterContent(
                 is ReaderItem.VerseItemData -> EnhancedVerseItem(
                     data = item,
                     prefs = prefs,
-                    isPulsed = highlightedPulseVerse == item.verse.verse,
+                    isPulsed = highlightedPulseVerse == item.verse.verse || ttsActiveVerse == item.verse.verse,
                     onClick = { onVerseClick(item.verse.ari) },
                     onLongClick = { onVerseLongClick(item.verse.ari) },
                     onBadgeClick = { onBadgeClick(item) },
@@ -927,6 +1117,9 @@ private fun ChapterContent(
                     onNotesClick = { onNotesClick(item) },
                 )
             }
+        }
+        item(key = "chapter_bottom_spacer") {
+            Spacer(Modifier.height(24.dp))
         }
     }
 }
@@ -1212,6 +1405,7 @@ private fun ChapterNavBar(
     bookId: Int = 1,
     chapter: Int,
     totalChapters: Int,
+    bgColor: Color = MaterialTheme.colorScheme.background,
     canGoBack: Boolean = false,
     canGoForward: Boolean = false,
     onHistoryBack: () -> Unit = {},
@@ -1220,37 +1414,64 @@ private fun ChapterNavBar(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
 ) {
-    BottomAppBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(bgColor)
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+            shadowElevation = 4.dp,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onHistoryBack, enabled = canGoBack, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                    Text("\u21A9")
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onHistoryBack, enabled = canGoBack, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "History back", modifier = Modifier.size(18.dp))
+                    }
+                    TextButton(
+                        onClick = onPrevious,
+                        enabled = chapter > 1 || bookId > 1,
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text("Prev", style = MaterialTheme.typography.labelLarge)
+                    }
                 }
-                TextButton(
-                    onClick = onPrevious,
-                    enabled = chapter > 1 || bookId > 1,
-                    contentPadding = PaddingValues(horizontal = 8.dp),
+                Surface(
+                    onClick = onShowHistoryStack,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
                 ) {
-                    Text("\u25C0 Prev")
+                    Text(
+                        text = "$chapter / $totalChapters",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    )
                 }
-            }
-            TextButton(onClick = onShowHistoryStack, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                Text("$chapter / $totalChapters", style = MaterialTheme.typography.bodyMedium)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(
-                    onClick = onNext,
-                    enabled = chapter < totalChapters || bookId < 66,
-                    contentPadding = PaddingValues(horizontal = 8.dp),
-                ) {
-                    Text("Next \u25B6")
-                }
-                TextButton(onClick = onHistoryForward, enabled = canGoForward, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                    Text("\u21AA")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = onNext,
+                        enabled = chapter < totalChapters || bookId < 66,
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
+                        Text("Next", style = MaterialTheme.typography.labelLarge)
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = onHistoryForward, enabled = canGoForward, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = "History forward", modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }
@@ -1562,19 +1783,47 @@ fun CommentaryPanel(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.45f),
-        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-        shadowElevation = 8.dp,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            .fillMaxHeight(0.48f),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shadowElevation = 12.dp,
+        tonalElevation = 2.dp,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+            // Drag handle pill
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .width(40.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)),
+            )
+            Spacer(Modifier.height(10.dp))
+
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Commentary & Dictionary", style = MaterialTheme.typography.titleSmall)
-                TextButton(onClick = onDismiss) { Text("Close") }
+                Column {
+                    Text(
+                        "Commentary & Lexicon",
+                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Serif),
+                    )
+                    Text(
+                        "${state.bookName} $chapter",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                FilledTonalIconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close commentary", modifier = Modifier.size(18.dp))
+                }
             }
 
             if (commentaryModules.isEmpty()) {
@@ -1587,20 +1836,28 @@ fun CommentaryPanel(
             } else {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(vertical = 4.dp),
+                    modifier = Modifier.padding(vertical = 8.dp),
                 ) {
                     items(commentaryModules, key = { it.first }) { (key, name) ->
                         FilterChip(
                             selected = key == selectedComKey,
                             onClick = { selectedComKey = key },
-                            label = { Text(name.take(18)) },
+                            shape = CircleShape,
+                            label = {
+                                Text(
+                                    text = name,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 280.dp),
+                                )
+                            },
                         )
                     }
                 }
 
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (commentaryEntries.isEmpty()) {
                         item {
@@ -1612,32 +1869,59 @@ fun CommentaryPanel(
                         }
                     } else {
                         items(commentaryEntries) { (verseNum, text) ->
-                            Column {
-                                Text(
-                                    text = if (verseNum == 0) "Chapter Introduction" else "Verse $verseNum",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Text(text = text, style = MaterialTheme.typography.bodySmall)
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = if (verseNum == 0) "Chapter Introduction" else "Verse $verseNum",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        text = text,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontFamily = FontFamily.Serif,
+                                            lineHeight = 22.sp,
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Spacer(Modifier.height(10.dp))
 
             // Dictionary lookup (uses actual SWORD dictionary modules)
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 OutlinedTextField(
                     value = lookupTerm,
                     onValueChange = { lookupTerm = it },
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("Strong's / Dictionary term...") },
+                    shape = CircleShape,
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    placeholder = {
+                        Text(
+                            "Strong's G26 / H430...",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
                     singleLine = true,
                 )
-                TextButton(
+                FilledTonalButton(
                     onClick = {
                         if (lookupTerm.isNotBlank()) {
                             lookupResult = if (selectedDictKey.isNotBlank()) {
@@ -1647,6 +1931,7 @@ fun CommentaryPanel(
                             }
                         }
                     },
+                    shape = CircleShape,
                 ) { Text("Lookup") }
             }
 

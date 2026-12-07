@@ -1,5 +1,6 @@
 package com.adventdigital.hisword.ui.screens.bible
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -7,14 +8,31 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -109,44 +127,90 @@ class TtsPlayerScreen(
         }
 
         Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 TopAppBar(
-                    title = { Text("Listen — $title", maxLines = 1) },
+                    title = {
+                        Column {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = FontFamily.Serif,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = when (ttsState) {
+                                    TtsState.PLAYING -> "Now Reading · Verse ${currentVerse ?: initialVerse}"
+                                    TtsState.PAUSED -> "Paused · Verse ${currentVerse ?: initialVerse}"
+                                    TtsState.IDLE -> "Audio Scripture · $moduleKey"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    },
                     navigationIcon = {
-                        TextButton(onClick = { navigator.pop() }) { Text("\u2190") }
+                        IconButton(onClick = { navigator.pop() }) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        }
                     },
                     actions = {
-                        TextButton(onClick = { showBookmarksDialog = true }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                            Text("\uD83D\uDD16 (${speakBookmarks.size})")
-                        }
-                        TextButton(onClick = { showOptionsDialog = true }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                            Text("Options")
+                        IconButton(onClick = { showBookmarksDialog = true }) {
+                            BadgedBox(
+                                badge = {
+                                    if (speakBookmarks.isNotEmpty()) {
+                                        Badge { Text("${speakBookmarks.size}") }
+                                    }
+                                },
+                            ) {
+                                Icon(Icons.Rounded.Bookmarks, contentDescription = "Speak Bookmarks")
+                            }
                         }
                         if (voices.isNotEmpty()) {
-                            TextButton(onClick = { showVoices = true }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                                Text("Voice")
+                            IconButton(onClick = { showVoices = true }) {
+                                Icon(Icons.Rounded.RecordVoiceOver, contentDescription = "Select Voice")
                             }
+                        }
+                        IconButton(onClick = { showOptionsDialog = true }) {
+                            Icon(Icons.Rounded.Tune, contentDescription = "Speech Options")
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        containerColor = MaterialTheme.colorScheme.background,
                     ),
                 )
             },
             bottomBar = {
-                Surface(shadowElevation = 8.dp, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Surface(
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    tonalElevation = 3.dp,
+                    shadowElevation = 12.dp,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                        )
 
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             item {
                                 FilterChip(
                                     selected = repeatLoop,
                                     onClick = { repeatLoop = !repeatLoop },
-                                    label = { Text("\uD83D\uDD01 Loop") },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.Repeat, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    },
+                                    label = { Text("Loop", style = MaterialTheme.typography.labelMedium) },
+                                    shape = RoundedCornerShape(50),
                                 )
                             }
                             item {
@@ -162,12 +226,17 @@ class TtsPlayerScreen(
                                         sleepRemainingSec = nextMins * 60
                                         AndBibleStore.updateSpeakSettings(settings, speakCfg.copy(sleepTimerMinutes = nextMins))
                                     },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    },
                                     label = {
                                         Text(
-                                            if (sleepRemainingSec > 0) "\u23F2 ${sleepRemainingSec / 60}m ${sleepRemainingSec % 60}s"
-                                            else "\u23F2 Sleep: Off",
+                                            if (sleepRemainingSec > 0) "${sleepRemainingSec / 60}m ${sleepRemainingSec % 60}s"
+                                            else "Sleep",
+                                            style = MaterialTheme.typography.labelMedium,
                                         )
                                     },
+                                    shape = RoundedCornerShape(50),
                                 )
                             }
                             item {
@@ -187,7 +256,11 @@ class TtsPlayerScreen(
                                             ),
                                         )
                                     },
-                                    label = { Text("+ Speak Bookmark") },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    },
+                                    label = { Text("Bookmark", style = MaterialTheme.typography.labelMedium) },
+                                    shape = RoundedCornerShape(50),
                                 )
                             }
                         }
@@ -198,14 +271,22 @@ class TtsPlayerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = currentVerse?.let { "Verse $it of ${verses.size}" } ?: "Ready (${verses.size} verses)",
+                                text = currentVerse?.let { "Verse $it of ${verses.size}" } ?: "Ready · ${verses.size} verses",
                                 style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Text(
-                                text = "Speed: ${(rate * 10).toInt() / 10.0}\u00D7",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                            ) {
+                                Text(
+                                    text = "${(rate * 10).toInt() / 10.0}\u00D7",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                )
+                            }
                         }
                         Slider(
                             value = rate,
@@ -220,8 +301,13 @@ class TtsPlayerScreen(
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            FilledTonalButton(onClick = { ttsPlayer.skipPrevious() }) { Text("\u23EE Prev") }
-                            Button(
+                            FilledTonalIconButton(
+                                onClick = { ttsPlayer.skipPrevious() },
+                                modifier = Modifier.size(46.dp),
+                            ) {
+                                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous Verse")
+                            }
+                            FilledIconButton(
                                 onClick = {
                                     when (ttsState) {
                                         TtsState.PLAYING -> {
@@ -238,17 +324,31 @@ class TtsPlayerScreen(
                                         TtsState.IDLE -> ttsPlayer.speakChapter(effectiveVerses, currentVerse ?: initialVerse, rate)
                                     }
                                 },
+                                modifier = Modifier.size(60.dp),
+                                shape = CircleShape,
                             ) {
-                                Text(
-                                    when (ttsState) {
+                                Icon(
+                                    imageVector = if (ttsState == TtsState.PLAYING) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = when (ttsState) {
                                         TtsState.PLAYING -> "Pause"
                                         TtsState.PAUSED -> "Resume"
                                         TtsState.IDLE -> "Play"
                                     },
+                                    modifier = Modifier.size(30.dp),
                                 )
                             }
-                            OutlinedButton(onClick = { ttsPlayer.stop() }) { Text("Stop") }
-                            FilledTonalButton(onClick = { ttsPlayer.skipNext() }) { Text("Next \u23ED") }
+                            FilledTonalIconButton(
+                                onClick = { ttsPlayer.skipNext() },
+                                modifier = Modifier.size(46.dp),
+                            ) {
+                                Icon(Icons.Rounded.SkipNext, contentDescription = "Next Verse")
+                            }
+                            OutlinedIconButton(
+                                onClick = { ttsPlayer.stop() },
+                                modifier = Modifier.size(46.dp),
+                            ) {
+                                Icon(Icons.Rounded.Stop, contentDescription = "Stop")
+                            }
                         }
                     }
                 }
@@ -257,34 +357,67 @@ class TtsPlayerScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.padding(padding).fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(verses, key = { it.first }) { (verseNum, text) ->
                     val isCurrent = currentVerse == verseNum
-                    Row(
+                    Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(
-                                if (isCurrent) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surface,
-                            )
-                            .clickable { ttsPlayer.speakChapter(effectiveVerses, verseNum, rate) }
-                            .padding(10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { ttsPlayer.speakChapter(effectiveVerses, verseNum, rate) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                        else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            width = if (isCurrent) 1.5.dp else 1.dp,
+                            color = if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        ),
                     ) {
-                        Text(
-                            text = verseNum.toString(),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            text = text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isCurrent) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (isCurrent && ttsState == TtsState.PLAYING) {
+                                    Icon(
+                                        Icons.Rounded.GraphicEq,
+                                        contentDescription = "Speaking",
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                } else {
+                                    Text(
+                                        text = verseNum.toString(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isCurrent) MaterialTheme.colorScheme.onPrimary
+                                        else MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                            Text(
+                                text = text,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontFamily = FontFamily.Serif,
+                                    lineHeight = 26.sp,
+                                ),
+                                fontWeight = if (isCurrent) FontWeight.Medium else FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
                     }
                 }
             }

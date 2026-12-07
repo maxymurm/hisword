@@ -12,34 +12,37 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// Colors
-val Primary = Color(0xFF1B5E20)
+// Editorial Sanctuary Palette — Deep Emerald, Antique Gold & Warm Ivory Paper
+val Primary = Color(0xFF14532D)
 val OnPrimary = Color(0xFFFFFFFF)
-val PrimaryContainer = Color(0xFFA5D6A7)
-val OnPrimaryContainer = Color(0xFF002204)
-val Secondary = Color(0xFF4E6352)
+val PrimaryContainer = Color(0xFFE6F0EA)
+val OnPrimaryContainer = Color(0xFF0A2E1A)
+val Secondary = Color(0xFF9A6B2F)
 val OnSecondary = Color(0xFFFFFFFF)
-val SecondaryContainer = Color(0xFFD0E8D2)
-val OnSecondaryContainer = Color(0xFF0B1F12)
-val Tertiary = Color(0xFF3B6470)
+val SecondaryContainer = Color(0xFFF6EFE4)
+val OnSecondaryContainer = Color(0xFF3E2910)
+val Tertiary = Color(0xFF2E5C6E)
 val OnTertiary = Color(0xFFFFFFFF)
-val Background = Color(0xFFF8FAF0)
-val OnBackground = Color(0xFF1A1C19)
-val Surface = Color(0xFFF8FAF0)
-val OnSurface = Color(0xFF1A1C19)
-val Error = Color(0xFFBA1A1A)
+val Background = Color(0xFFFAF8F3)
+val OnBackground = Color(0xFF1C1917)
+val Surface = Color(0xFFFAF8F3)
+val OnSurface = Color(0xFF1C1917)
+val Error = Color(0xFFB3261E)
 
-// Unified 8-color highlight palette (matches backend/web HighlightColor enum)
-val HighlightYellow = Color(0xFFFFF9C4)
-val HighlightGreen = Color(0xFFC8E6C9)
-val HighlightBlue = Color(0xFFBBDEFB)
-val HighlightPink = Color(0xFFF8BBD0)
-val HighlightPurple = Color(0xFFE1BEE7)
-val HighlightOrange = Color(0xFFFFE0B2)
-val HighlightRed = Color(0xFFFFCDD2)
-val HighlightTeal = Color(0xFFB2DFDB)
+// Refined 8-color highlight palette (translucent-friendly, editorial paper tones)
+val HighlightYellow = Color(0xFFFEF08A)
+val HighlightGreen = Color(0xFFBBF7D0)
+val HighlightBlue = Color(0xFFBFDBFE)
+val HighlightPink = Color(0xFFFBCFE8)
+val HighlightPurple = Color(0xFFE9D5FF)
+val HighlightOrange = Color(0xFFFED7AA)
+val HighlightRed = Color(0xFFFECACA)
+val HighlightTeal = Color(0xFF99F6E4)
 
-val RedLetterColor = Color(0xFFB71C1C)
+val RedLetterColor = Color(0xFF9F2B2B)
+val AntiqueGold = Color(0xFFB47B2B)
+val SanctuaryEmeraldDeep = Color(0xFF0E3B23)
+val SanctuaryEmeraldMid = Color(0xFF185A37)
 
 val HighlightPalette: List<Pair<Int, Color>> = listOf(
     1 to HighlightYellow,
@@ -66,143 +69,187 @@ private val LightColorScheme = lightColorScheme(
     onSecondaryContainer = OnSecondaryContainer,
     tertiary = Tertiary,
     onTertiary = OnTertiary,
+    tertiaryContainer = Color(0xFFE0F0F5),
+    onTertiaryContainer = Color(0xFF0E2F3B),
     background = Background,
     onBackground = OnBackground,
     surface = Surface,
     onSurface = OnSurface,
+    surfaceVariant = Color(0xFFF1ECE2),
+    onSurfaceVariant = Color(0xFF57534E),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF7F4EC),
+    surfaceContainer = Color(0xFFF3EFE6),
+    surfaceContainerHigh = Color(0xFFEDE8DC),
+    surfaceContainerHighest = Color(0xFFE5DFD2),
+    outline = Color(0xFFC8C0B2),
+    outlineVariant = Color(0xFFE5DFD3),
     error = Error,
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFF81C784),
-    onPrimary = Color(0xFF00390A),
-    primaryContainer = Color(0xFF005313),
-    onPrimaryContainer = Color(0xFFA5D6A7),
-    secondary = Color(0xFFB5CCB7),
-    onSecondary = Color(0xFF213526),
-    secondaryContainer = Color(0xFF374B3B),
-    onSecondaryContainer = Color(0xFFD0E8D2),
-    tertiary = Color(0xFFA2CED9),
-    onTertiary = Color(0xFF01363F),
-    background = Color(0xFF1A1C19),
-    onBackground = Color(0xFFE2E3DD),
-    surface = Color(0xFF1A1C19),
-    onSurface = Color(0xFFE2E3DD),
+    primary = Color(0xFF6EE7B7),
+    onPrimary = Color(0xFF042F1E),
+    primaryContainer = Color(0xFF123024),
+    onPrimaryContainer = Color(0xFFA7F3D0),
+    secondary = Color(0xFFF3C677),
+    onSecondary = Color(0xFF332208),
+    secondaryContainer = Color(0xFF282117),
+    onSecondaryContainer = Color(0xFFFDE6B8),
+    tertiary = Color(0xFF7DD3FC),
+    onTertiary = Color(0xFF082F49),
+    tertiaryContainer = Color(0xFF132A38),
+    onTertiaryContainer = Color(0xFFBAE6FD),
+    background = Color(0xFF111315),
+    onBackground = Color(0xFFE7E5E0),
+    surface = Color(0xFF111315),
+    onSurface = Color(0xFFE7E5E0),
+    surfaceVariant = Color(0xFF1E2226),
+    onSurfaceVariant = Color(0xFFA8A29E),
+    surfaceContainerLowest = Color(0xFF0C0E10),
+    surfaceContainerLow = Color(0xFF15181B),
+    surfaceContainer = Color(0xFF1A1E22),
+    surfaceContainerHigh = Color(0xFF21262B),
+    surfaceContainerHighest = Color(0xFF2A3036),
+    outline = Color(0xFF444A52),
+    outlineVariant = Color(0xFF2A3036),
     error = Color(0xFFFFB4AB),
 )
 
 val AppTypography = Typography(
     displayLarge = TextStyle(
-        fontFamily = FontFamily.Default,
+        fontFamily = FontFamily.Serif,
         fontWeight = FontWeight.Normal,
-        fontSize = 57.sp,
-        lineHeight = 64.sp,
+        fontSize = 54.sp,
+        lineHeight = 62.sp,
+        letterSpacing = (-0.5).sp,
     ),
     headlineLarge = TextStyle(
-        fontFamily = FontFamily.Default,
+        fontFamily = FontFamily.Serif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 32.sp,
         lineHeight = 40.sp,
+        letterSpacing = (-0.25).sp,
     ),
     headlineMedium = TextStyle(
-        fontFamily = FontFamily.Default,
+        fontFamily = FontFamily.Serif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 28.sp,
-        lineHeight = 36.sp,
+        fontSize = 26.sp,
+        lineHeight = 34.sp,
     ),
     titleLarge = TextStyle(
-        fontFamily = FontFamily.Default,
+        fontFamily = FontFamily.Serif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 22.sp,
         lineHeight = 28.sp,
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
-        lineHeight = 24.sp,
+        lineHeight = 22.sp,
+        letterSpacing = 0.1.sp,
+    ),
+    titleSmall = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        letterSpacing = 0.1.sp,
     ),
     bodyLarge = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Normal,
         fontSize = 16.sp,
-        lineHeight = 24.sp,
+        lineHeight = 25.sp,
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
-        lineHeight = 20.sp,
+        lineHeight = 21.sp,
     ),
     labelLarge = TextStyle(
         fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 20.sp,
+        letterSpacing = 0.15.sp,
     ),
 )
 
-// Night mode colors (AMOLED-friendly)
+// Night mode colors (Warm deep charcoal for late-night reading)
 private val NightColorScheme = darkColorScheme(
-    primary = Color(0xFF81C784),
-    onPrimary = Color(0xFF00390A),
-    primaryContainer = Color(0xFF003910),
-    onPrimaryContainer = Color(0xFFA5D6A7),
-    secondary = Color(0xFFB5CCB7),
-    onSecondary = Color(0xFF213526),
-    secondaryContainer = Color(0xFF2A3B2E),
-    onSecondaryContainer = Color(0xFFD0E8D2),
-    tertiary = Color(0xFFA2CED9),
-    onTertiary = Color(0xFF01363F),
-    background = Color(0xFF000000),
-    onBackground = Color(0xFFD8D8D2),
-    surface = Color(0xFF000000),
-    onSurface = Color(0xFFD8D8D2),
+    primary = Color(0xFF6EE7B7),
+    onPrimary = Color(0xFF042F1E),
+    primaryContainer = Color(0xFF0F261C),
+    onPrimaryContainer = Color(0xFFA7F3D0),
+    secondary = Color(0xFFF3C677),
+    onSecondary = Color(0xFF2B1C06),
+    secondaryContainer = Color(0xFF211B12),
+    onSecondaryContainer = Color(0xFFFDE6B8),
+    tertiary = Color(0xFF7DD3FC),
+    onTertiary = Color(0xFF082F49),
+    background = Color(0xFF0B0D0F),
+    onBackground = Color(0xFFDCDAD4),
+    surface = Color(0xFF0B0D0F),
+    onSurface = Color(0xFFDCDAD4),
+    surfaceContainer = Color(0xFF14171A),
+    surfaceContainerHigh = Color(0xFF1B1F23),
+    outlineVariant = Color(0xFF252A30),
     error = Color(0xFFFFB4AB),
 )
 
-// Sepia reading mode
+// Warm Sepia Parchment mode
 private val SepiaColorScheme = lightColorScheme(
-    primary = Color(0xFF5D4037),
+    primary = Color(0xFF7C4A22),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFD7CCC8),
-    onPrimaryContainer = Color(0xFF3E2723),
-    secondary = Color(0xFF6D4C41),
+    primaryContainer = Color(0xFFEADCC6),
+    onPrimaryContainer = Color(0xFF3A2312),
+    secondary = Color(0xFF8C5A2B),
     onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFEDE1CE),
+    onSecondaryContainer = Color(0xFF3E2714),
     background = Color(0xFFF5ECD7),
-    onBackground = Color(0xFF3E2723),
+    onBackground = Color(0xFF3A281E),
     surface = Color(0xFFF5ECD7),
-    onSurface = Color(0xFF3E2723),
-    error = Color(0xFFBA1A1A),
+    onSurface = Color(0xFF3A281E),
+    surfaceContainer = Color(0xFFEDE2C9),
+    surfaceContainerHigh = Color(0xFFE6D9BC),
+    outlineVariant = Color(0xFFD6C6A5),
+    error = Color(0xFFB3261E),
 )
 
 // Pure AMOLED dark mode
 private val AmoledColorScheme = darkColorScheme(
-    primary = Color(0xFFA5D6A7),
-    onPrimary = Color(0xFF002204),
-    primaryContainer = Color(0xFF0A1F0D),
-    onPrimaryContainer = Color(0xFFC8E6C9),
-    secondary = Color(0xFFB5CCB7),
-    onSecondary = Color(0xFF102014),
-    secondaryContainer = Color(0xFF121C14),
-    onSecondaryContainer = Color(0xFFD0E8D2),
-    tertiary = Color(0xFFA2CED9),
-    onTertiary = Color(0xFF01363F),
+    primary = Color(0xFF86EFAC),
+    onPrimary = Color(0xFF002412),
+    primaryContainer = Color(0xFF0B2117),
+    onPrimaryContainer = Color(0xFFBBF7D0),
+    secondary = Color(0xFFF3C677),
+    onSecondary = Color(0xFF261804),
+    secondaryContainer = Color(0xFF1A150E),
+    onSecondaryContainer = Color(0xFFFDE6B8),
+    tertiary = Color(0xFF7DD3FC),
+    onTertiary = Color(0xFF06253A),
     background = Color(0xFF000000),
-    onBackground = Color(0xFFE8E8E2),
+    onBackground = Color(0xFFE8E6E1),
     surface = Color(0xFF000000),
-    onSurface = Color(0xFFE8E8E2),
-    surfaceVariant = Color(0xFF0E0E0E),
-    onSurfaceVariant = Color(0xFFB8B8B2),
+    onSurface = Color(0xFFE8E6E1),
+    surfaceVariant = Color(0xFF0E1012),
+    onSurfaceVariant = Color(0xFFA8A29E),
+    surfaceContainer = Color(0xFF0E1012),
+    surfaceContainerHigh = Color(0xFF16191D),
+    outlineVariant = Color(0xFF22262B),
     error = Color(0xFFFFB4AB),
 )
 
 enum class ThemeMode(val label: String) {
     SYSTEM("System"),
-    LIGHT("Light"),
-    DARK("Dark"),
-    NIGHT("Night"),
-    SEPIA("Sepia"),
+    LIGHT("Ivory Light"),
+    DARK("Midnight Dark"),
+    NIGHT("Deep Night"),
+    SEPIA("Warm Sepia"),
     AMOLED("AMOLED Black"),
 }
 
