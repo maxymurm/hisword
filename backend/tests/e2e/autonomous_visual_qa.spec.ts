@@ -382,4 +382,54 @@ test.describe('HisWord Autonomous Visual & Functional E2E Suite', () => {
 
         expect(pageErrors).toEqual([]);
     });
+
+    test('Web & Desktop Full/Partial Highlights, Topics, Bookmarks & Notes (Guest & Sync Ready)', async ({ page }) => {
+        const pageErrors: string[] = [];
+        page.on('pageerror', (err) => pageErrors.push(err.message));
+
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.goto('/read/KJV/John/3');
+        await expect(page.locator('[data-verse="16"]')).toBeVisible();
+
+        // 1. Click Verse 16 -> Instant 1-Click Full-Verse Highlight (Yellow)
+        await page.locator('[data-verse="16"]').click({ position: { x: 18, y: 18 } });
+        await expect(page.getByTestId('verse-action-popover')).toBeVisible();
+        await page.getByTestId('highlight-swatch-yellow').click();
+        await expect(page.locator('[data-verse="16"]')).toHaveClass(/bg-yellow-200/);
+
+        // 2. Click Verse 17 -> Partial-Verse Word Range Highlight
+        await page.locator('[data-verse="17"]').click({ position: { x: 18, y: 18 } });
+        await page.getByTestId('popover-partial-btn').click();
+        await page.getByTestId('partial-word-0').click();
+        await page.getByTestId('partial-word-4').click();
+        await page.getByTestId('partial-apply-btn').click();
+        await expect(page.locator('[data-verse="17"] mark').first()).toBeVisible();
+
+        // 3. Click Verse 16 -> Add Topic ("Salvation")
+        await page.locator('[data-verse="16"]').click({ position: { x: 18, y: 18 } });
+        await page.getByTestId('popover-topics-btn').click();
+        await page.getByTestId('topic-new-input').fill('Salvation');
+        await page.getByTestId('topic-create-btn').click();
+        await expect(page.locator('[data-verse="16"]')).toContainText('#Salvation');
+
+        // 4. Click Verse 16 -> Add Bookmark + Study Note
+        await page.locator('[data-verse="16"]').click({ position: { x: 18, y: 18 } });
+        await page.getByTestId('popover-bookmark-btn').click();
+        await page.getByTestId('bookmark-save-btn').click();
+        await expect(page.locator('[data-verse="16"]')).toContainText('Bookmarked');
+
+        await page.locator('[data-verse="16"]').click({ position: { x: 18, y: 18 } });
+        await page.getByTestId('popover-note-btn').click();
+        await page.getByTestId('note-title-input').fill('Gospel Core');
+        await page.getByTestId('note-content-input').fill('God so loved the world.');
+        await page.getByTestId('note-save-btn').click();
+        await expect(page.locator('[data-verse="16"]')).toContainText('Note: Gospel Core');
+
+        // 5. Open popover on Verse 18 for visual screenshot showing all live badges + popover
+        await page.locator('[data-verse="18"]').click({ position: { x: 18, y: 18 } });
+        await expect(page.getByTestId('verse-action-popover')).toBeVisible();
+        await snap(page, WEB_SHOT_DIR, '24_web_highlights_topics_notes.png');
+
+        expect(pageErrors).toEqual([]);
+    });
 });
