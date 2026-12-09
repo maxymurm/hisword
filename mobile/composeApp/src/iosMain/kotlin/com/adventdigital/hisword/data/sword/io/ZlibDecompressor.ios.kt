@@ -22,7 +22,52 @@ import platform.zlib.z_stream
 @OptIn(ExperimentalForeignApi::class)
 actual object ZlibDecompressor {
     actual fun decompress(compressed: ByteArray, uncompressedSize: Int): ByteArray {
-        if (uncompressedSize <= 0) return ByteArray(0)
+        if (compressed.isEmpty()) return ByteArray(0)
+        if (uncompressedSize <= 0) {
+            // Unknown uncompressed size (e.g. SWORD zLD .zdt blocks): stream-inflate with zlib header (MAX_WBITS)
+            val chunkSize = 8192
+            val chunks = mutableListOf<ByteArray>()
+            var total = 0
+            memScoped {
+                val stream = alloc<z_stream>()
+                compressed.usePinned { inPinned ->
+                    stream.next_in = inPinned.addressOf(0).reinterpret()
+                    stream.avail_in = compressed.size.toUInt()
+                    val initResult = inflateInit2(stream.ptr, MAX_WBITS)
+                    if (initResult != Z_OK) {
+                        throw RuntimeException("zlib inflateInit2 failed with code $initResult")
+                    }
+                    try {
+                        val buf = ByteArray(chunkSize)
+                        while (true) {
+                            var produced = 0
+                            var res = Z_OK
+                            buf.usePinned { outPinned ->
+                                stream.next_out = outPinned.addressOf(0).reinterpret()
+                                stream.avail_out = chunkSize.toUInt()
+                                res = inflate(stream.ptr, 0)
+                                produced = chunkSize - stream.avail_out.toInt()
+                            }
+                            if (produced > 0) {
+                                chunks.add(buf.copyOf(produced))
+                                total += produced
+                            }
+                            if (res == Z_STREAM_END || produced == 0) break
+                            if (res != Z_OK) throw RuntimeException("zlib inflate failed with code $res")
+                        }
+                    } finally {
+                        inflateEnd(stream.ptr)
+                    }
+                }
+            }
+            val result = ByteArray(total)
+            var offset = 0
+            for (c in chunks) {
+                c.copyInto(result, offset)
+                offset += c.size
+            }
+            return result
+        }
         val output = ByteArray(uncompressedSize)
         memScoped {
             val destLen = alloc<uLongVar>()

@@ -298,6 +298,7 @@ fun DevotionalDetailView(
             text = devotional.title,
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
+            color = readerPrefs.effectiveTextColor,
         )
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -306,13 +307,13 @@ fun DevotionalDetailView(
                 Text(
                     "By $it",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = readerPrefs.effectiveTextColor.copy(alpha = 0.72f),
                 )
             }
             Text(
                 devotional.publishDate,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = readerPrefs.effectiveTextColor.copy(alpha = 0.72f),
             )
         }
 

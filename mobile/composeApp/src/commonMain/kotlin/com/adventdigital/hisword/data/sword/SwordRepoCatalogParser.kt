@@ -72,10 +72,12 @@ object SwordRepoCatalogParser {
         val featuresLower = features.lowercase()
         val keyLower = key.lowercase()
 
+        val categoryField = fields["Category"]?.firstOrNull().orEmpty()
         val cat = when {
-            modDrv.contains("Com", ignoreCase = true) -> "Commentary"
-            modDrv.contains("LD", ignoreCase = true) -> "Dictionary"
-            modDrv.contains("GenBook", ignoreCase = true) -> "GenBook"
+            categoryField.contains("Daily Devotional", ignoreCase = true) -> "Devotional"
+            modDrv.contains("Com", ignoreCase = true) || modDrv.equals("RawFiles", ignoreCase = true) -> "Commentary"
+            modDrv.contains("LD", ignoreCase = true) || modDrv.contains("Dict", ignoreCase = true) -> "Dictionary"
+            modDrv.contains("GenBook", ignoreCase = true) || modDrv.equals("EpubBook", ignoreCase = true) || categoryField.contains("Generic Books", ignoreCase = true) -> "GenBook"
             else -> "Bible"
         }
 
