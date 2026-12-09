@@ -31,33 +31,41 @@ class SupplementaryController extends Controller
             return response()->json(['entries' => [], 'error' => 'Module not found'], 404);
         }
 
-        // Try DB first
-        $entries = $this->cache->verses($moduleKey, $book, $chapter, function () use ($module, $book, $chapter) {
-            return Verse::where('module_id', $module->id)
-                ->where('book_osis_id', $book)
-                ->where('chapter_number', $chapter)
-                ->orderBy('verse_number')
-                ->get()
-                ->map(fn ($v) => [
-                    'verse'  => $v->verse_number,
-                    'text'   => $v->text_rendered ?? $v->text_raw,
-                ])
-                ->toArray();
-        });
+        $entries = [];
 
-        // Fallback: read directly from SWORD binary files
-        if (empty($entries) && $module->data_path) {
+        // Primary: read directly from SWORD binary files (supports linked entries & writable RawFiles)
+        if ($module->data_path && $this->swordManager->hasDataFiles($module)) {
             try {
                 $rawVerses = $this->swordManager->readChapter($module, $book, $chapter);
                 if (! empty($rawVerses)) {
-                    $entries = collect($rawVerses)->map(fn ($data, $verseNum) => [
-                        'verse' => $verseNum,
-                        'text'  => is_array($data) ? ($data['html'] ?? $data['raw'] ?? '') : $data,
-                    ])->values()->toArray();
+                    $entries = collect($rawVerses)
+                        ->map(fn ($data, $verseNum) => [
+                            'verse' => (int) $verseNum,
+                            'text'  => is_array($data) ? ($data['html'] ?? $data['raw'] ?? '') : (string) $data,
+                        ])
+                        ->filter(fn ($entry) => trim(strip_tags($entry['text'])) !== '')
+                        ->values()
+                        ->toArray();
                 }
             } catch (\Throwable $e) {
                 Log::warning("SWORD commentary read failed for {$moduleKey} {$book} {$chapter}: {$e->getMessage()}");
             }
+        }
+
+        // Fallback: read from DB verses table
+        if (empty($entries)) {
+            $entries = $this->cache->verses($moduleKey, $book, $chapter, function () use ($module, $book, $chapter) {
+                return Verse::where('module_id', $module->id)
+                    ->where('book_osis_id', $book)
+                    ->where('chapter_number', $chapter)
+                    ->orderBy('verse_number')
+                    ->get()
+                    ->map(fn ($v) => [
+                        'verse'  => $v->verse_number,
+                        'text'   => $v->text_rendered ?? $v->text_raw,
+                    ])
+                    ->toArray();
+            });
         }
 
         return response()->json([

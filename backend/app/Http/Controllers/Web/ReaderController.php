@@ -11,6 +11,7 @@ use App\Services\BibleReaderFactory;
 use App\Services\CacheService;
 use App\Services\Sword\SwordManager;
 use App\Services\Sword\Versification\KjvVersification;
+use App\Services\Sword\Versification\VersificationRegistry;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -51,9 +52,9 @@ class ReaderController extends Controller
         // Determine if SWORD binary data files are available
         $hasBinaryData = $moduleModel && $this->readerFactory->hasDataFiles($moduleModel);
 
-        // Books: derive from versification for binary path, DB fallback
+        // Books: derive from module's actual versification (supports Catholic/LXX/Synodal/Vulg Deuterocanon)
         $books = $hasBinaryData
-            ? $this->booksFromVersification()
+            ? $this->booksFromVersification($moduleModel)
             : ($moduleModel
                 ? $this->cache->booksForModule($moduleModel->id, fn () =>
                     Book::where('module_id', $moduleModel->id)
@@ -328,18 +329,22 @@ class ReaderController extends Controller
     }
 
     /**
-     * Build a books collection from KJV versification data.
+     * Build a books collection from the module's SWORD versification (e.g., KJV, Catholic, LXX, Synodal, Leningrad).
      * Returns stdClass objects matching the shape of Eloquent Book models.
      */
-    private function booksFromVersification(): \Illuminate\Support\Collection
+    private function booksFromVersification(?Module $moduleModel = null): \Illuminate\Support\Collection
     {
-        return collect($this->versification->getAllBooks())->map(fn (string $osisId) => (object) [
+        $v11n = $moduleModel && $moduleModel->versification
+            ? app(VersificationRegistry::class)->get($moduleModel->versification)
+            : $this->versification;
+
+        return collect($v11n->getAllBooks())->map(fn (string $osisId) => (object) [
             'osis_id'       => $osisId,
-            'name'          => $this->versification->getBookName($osisId),
+            'name'          => $v11n->getBookName($osisId),
             'abbreviation'  => $osisId,
-            'testament'     => strtoupper($this->versification->getTestament($osisId)),
-            'book_order'    => $this->versification->getBookOrder($osisId),
-            'chapter_count' => $this->versification->getChapterCount($osisId),
+            'testament'     => strtoupper($v11n->getTestament($osisId)),
+            'book_order'    => $v11n->getBookOrder($osisId),
+            'chapter_count' => $v11n->getChapterCount($osisId),
         ]);
     }
 }

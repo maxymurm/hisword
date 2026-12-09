@@ -82,8 +82,9 @@ class RawLDReader implements DictionaryReaderInterface
 
         if ($match === null && !$this->caseSensitive) {
             foreach ($candidates as $candidate) {
+                $candLower = mb_strtolower($candidate, 'UTF-8');
                 foreach ($this->keyIndex as $k => $v) {
-                    if (strcasecmp($k, $candidate) === 0) {
+                    if (strcasecmp($k, $candidate) === 0 || mb_strtolower($k, 'UTF-8') === $candLower) {
                         $match = $v;
                         break 2;
                     }

@@ -176,6 +176,10 @@ class SwordManager
      */
     public function hasDataFiles(Module $module): bool
     {
+        if (!$module->is_installed && empty($module->data_path)) {
+            return false;
+        }
+
         try {
             $dataPath = $this->resolveInstalledDataPath($module);
             return is_dir($dataPath);
@@ -195,8 +199,24 @@ class SwordManager
 
             // The data_path in storage might need to be resolved to the actual data dir
             if (is_dir($fullPath)) {
-                // Look for binary files in subdirectories
-                $dataDir = $this->findDataDirectory($fullPath, $module->key);
+                // 1. Check conf_data DataPath first (handles modules whose file prefix differs from module key, e.g. DidacheEnglish -> didacheen)
+                $confArr = is_array($module->conf_data)
+                    ? $module->conf_data
+                    : (is_string($module->conf_data) ? json_decode($module->conf_data, true) : null);
+                $confDataPath = is_array($confArr) ? ($confArr['DataPath'] ?? null) : null;
+                if (is_string($confDataPath) && $confDataPath !== '') {
+                    $rel = ltrim(str_replace(['./', '\\'], ['', '/'], $confDataPath), '/');
+                    $cand = $fullPath . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, rtrim($rel, '/'));
+                    if (is_dir($cand)) {
+                        return $cand;
+                    }
+                    if (is_dir(dirname($cand)) && dirname($cand) !== $fullPath) {
+                        return dirname($cand);
+                    }
+                }
+
+                // 2. Look for binary files matching this module's driver in subdirectories
+                $dataDir = $this->findDataDirectory($fullPath, $module->key, $module->mod_drv);
                 if ($dataDir) {
                     return $dataDir;
                 }
@@ -210,7 +230,7 @@ class SwordManager
         $fullPath = $disk->path($basePath . '/' . strtolower($module->key));
 
         if (is_dir($fullPath)) {
-            $dataDir = $this->findDataDirectory($fullPath, $module->key);
+            $dataDir = $this->findDataDirectory($fullPath, $module->key, $module->mod_drv);
             return $dataDir ?? $fullPath;
         }
 
@@ -221,15 +241,27 @@ class SwordManager
      * Search for the directory containing actual binary data files within an
      * installed module directory tree.
      */
-    private function findDataDirectory(string $basePath, string $moduleKey): ?string
+    private function findDataDirectory(string $basePath, string $moduleKey, ?string $modDrv = null): ?string
     {
-        $indicators = [
-            'ot.bzv', 'nt.bzv', 'ot.bzz', 'nt.bzz',
-            'ot.czv', 'nt.czv', 'ot.czz', 'nt.czz',
-            'ot.vzv', 'nt.vzv', 'ot.vzz', 'nt.vzz',
-            'ot.vss', 'nt.vss', 'ot', 'nt',
-            'dict.idx', 'dict.zdx', 'incfile',
-        ];
+        $drvLower = strtolower(trim((string) $modDrv));
+        $indicators = match ($drvLower) {
+            'rawtext', 'rawtext4', 'rawcom', 'rawcom4' => ['ot.vss', 'nt.vss', 'ot', 'nt'],
+            'rawfiles' => ['incfile', 'ot.vss', 'nt.vss'],
+            'ztext', 'ztext4', 'zcom', 'zcom4' => [
+                'ot.bzv', 'nt.bzv', 'ot.bzz', 'nt.bzz',
+                'ot.czv', 'nt.czv', 'ot.czz', 'nt.czz',
+                'ot.vzv', 'nt.vzv', 'ot.vzz', 'nt.vzz',
+            ],
+            'zld' => ['dict.zdx', 'dict.idx'],
+            'rawld', 'rawld4' => ['dict.idx'],
+            default => [
+                'ot.bzv', 'nt.bzv', 'ot.bzz', 'nt.bzz',
+                'ot.czv', 'nt.czv', 'ot.czz', 'nt.czz',
+                'ot.vzv', 'nt.vzv', 'ot.vzz', 'nt.vzz',
+                'ot.vss', 'nt.vss', 'ot', 'nt',
+                'dict.idx', 'dict.zdx', 'incfile',
+            ],
+        };
 
         // Also search for module-key-named files (e.g. strongsrealhebrew.idx, genbook.bks)
         if ($moduleKey) {
@@ -244,6 +276,35 @@ class SwordManager
             $found = $this->findFileRecursive($basePath, $file);
             if ($found) {
                 return dirname($found);
+            }
+        }
+
+        // Fallback: find any SWORD binary data file by extension (.bdt, .zdx, .idx)
+        foreach (['.bdt', '.zdx', '.idx'] as $ext) {
+            $found = $this->findExtensionRecursive($basePath, $ext);
+            if ($found) {
+                return dirname($found);
+            }
+        }
+
+        return null;
+    }
+
+    private function findExtensionRecursive(string $dir, string $ext): ?string
+    {
+        if (!is_dir($dir)) {
+            return null;
+        }
+
+        foreach (scandir($dir) ?: [] as $item) {
+            if ($item === '.' || $item === '..') continue;
+            $path = $dir . DIRECTORY_SEPARATOR . $item;
+            if (is_file($path) && str_ends_with(strtolower($item), $ext)) {
+                return $path;
+            }
+            if (is_dir($path)) {
+                $found = $this->findExtensionRecursive($path, $ext);
+                if ($found) return $found;
             }
         }
 

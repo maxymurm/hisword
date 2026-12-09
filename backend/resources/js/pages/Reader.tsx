@@ -173,7 +173,7 @@ const PAPER_THEMES: Array<{ id: PaperThemeId; label: string; bg: string; text: s
     { id: 'amoled', label: 'AMOLED', bg: '#000000', text: '#E6E2DA', ring: '#4ADE80' },
 ];
 
-const RTL_LANGS = new Set(['he', 'heb', 'ar', 'ara', 'fa', 'fas', 'ur', 'urd', 'syr', 'yi', 'yid']);
+const RTL_LANGS = new Set(['he', 'heb', 'hbo', 'iw', 'ar', 'ara', 'arc', 'fa', 'fas', 'ur', 'urd', 'syr', 'syc', 'yi', 'yid', 'ps', 'pus', 'sd', 'dv', 'ug']);
 
 function applyDiacriticFilters(html: string, stripHvp: boolean, stripCantillation: boolean, stripGreekAccents: boolean): string {
     let out = html;

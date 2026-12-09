@@ -9,6 +9,7 @@ use App\Models\Verse;
 use App\Services\Sword\Filters\FilterFactory;
 use App\Services\Sword\Readers\ReaderFactory;
 use App\Services\Sword\Versification\KjvVersification;
+use App\Services\Sword\Versification\VersificationRegistry;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -169,7 +170,7 @@ class ModuleInstaller
             $this->updateModuleFromConf($module, $confData);
 
             $modDrv = $confData['mod_drv'] ?? $module->mod_drv;
-            if ($modDrv && ReaderFactory::isTextDriver($modDrv)) {
+            if ($modDrv && in_array(strtolower(trim((string) $modDrv)), ['ztext', 'ztext4', 'rawtext', 'rawtext4'], true)) {
                 $this->updateProgress($moduleKey, 'Indexing text content...', 40, 'in_progress', $onProgress);
 
                 // Use the closure wrapper that also updates cache progress
@@ -328,9 +329,11 @@ class ModuleInstaller
             $this->updateProgress($moduleKey, 'Updating module metadata...', 50, 'in_progress', $onProgress);
             $this->updateModuleFromConf($module, $confData);
 
-            // Index text content for Bible and Commentary modules
+            // Index text content for Bible modules into the verses table (for FTS & fast chapter queries).
+            // Commentary modules (zCom/zCom4/RawCom/RawCom4/RawFiles) are read directly from SWORD binary files
+            // via SwordManager so large linked patristic commentaries (e.g. Augustin) never bloat SQLite or RAM.
             $modDrv = $confData['mod_drv'] ?? $module->mod_drv;
-            if (ReaderFactory::isTextDriver($modDrv)) {
+            if (in_array(strtolower(trim((string) $modDrv)), ['ztext', 'ztext4', 'rawtext', 'rawtext4'], true)) {
                 $this->updateProgress($moduleKey, 'Indexing text content...', 55, 'in_progress', $onProgress);
 
                 $progressWrapper = function (string $msg, int $pct) use ($moduleKey, $onProgress) {
@@ -565,7 +568,18 @@ class ModuleInstaller
             return;
         }
 
-        $reader = ReaderFactory::createTextReader($modDrv, $dataPath, $cipherKey);
+        $versification = app(VersificationRegistry::class)->get($confData['versification'] ?? $module->versification ?? 'KJV');
+        $reader = ReaderFactory::createTextReader(
+            $modDrv,
+            $dataPath,
+            $cipherKey,
+            $versification,
+            [
+                'block_type' => $confData['block_type'] ?? $module->block_type,
+                'compress_type' => $confData['compress_type'] ?? $module->compress_type,
+                'encoding' => $confData['encoding'] ?? $module->encoding,
+            ],
+        );
         $filter = FilterFactory::create($sourceType);
 
         // Clear existing content for this module
@@ -573,56 +587,49 @@ class ModuleInstaller
         Chapter::whereHas('book', fn ($q) => $q->where('module_id', $module->id))->delete();
         Book::where('module_id', $module->id)->delete();
 
-        $allBooks = $this->versification->getAllBooks();
+        $allBooks = $versification->getAllBooks();
         $totalBooks = count($allBooks);
         $processedBooks = 0;
         $totalVerses = 0;
 
         foreach ($allBooks as $osisId) {
             $processedBooks++;
-            $percent = 60 + (int) (($processedBooks / $totalBooks) * 35);
-            $bookName = $this->versification->getBookName($osisId);
+            $percent = 60 + (int) (($processedBooks / max(1, $totalBooks)) * 35);
+            $bookName = $versification->getBookName($osisId);
             $onProgress("Indexing {$bookName}...", $percent);
 
-            $chapterCount = $this->versification->getChapterCount($osisId);
-            $testament = $this->versification->getTestament($osisId);
-            $bookOrder = $this->versification->getBookOrder($osisId);
+            $chapterCount = $versification->getChapterCount($osisId);
+            $testament = $versification->getTestament($osisId);
+            $bookOrder = $versification->getBookOrder($osisId);
 
-            // Try to read at least one verse to check if this book has content
-            $hasContent = false;
-            $bookVerseCount = 0;
-            $chaptersData = [];
+            // Stream chapter-by-chapter to keep memory flat even on large books
+            $book = null;
+            $indexedChapters = 0;
+            $verseBatch = [];
+            $batchBytes = 0;
 
             for ($c = 1; $c <= $chapterCount; $c++) {
                 $verses = $reader->readChapter($osisId, $c);
-                if (!empty($verses)) {
-                    $hasContent = true;
-                    $chaptersData[$c] = $verses;
-                    $bookVerseCount += count($verses);
+                if (empty($verses)) {
+                    continue;
                 }
-            }
 
-            if (!$hasContent) {
-                continue;
-            }
+                if ($book === null) {
+                    $book = Book::create([
+                        'module_id' => $module->id,
+                        'osis_id' => $osisId,
+                        'name' => $bookName,
+                        'abbreviation' => $osisId,
+                        'testament' => strtoupper($testament),
+                        'book_order' => $bookOrder,
+                        'chapter_count' => 0,
+                    ]);
+                }
 
-            // Create Book record
-            $book = Book::create([
-                'module_id' => $module->id,
-                'osis_id' => $osisId,
-                'name' => $bookName,
-                'abbreviation' => $osisId,
-                'testament' => strtoupper($testament),
-                'book_order' => $bookOrder,
-                'chapter_count' => count($chaptersData),
-            ]);
-
-            // Create chapters and verses
-            $verseBatch = [];
-            foreach ($chaptersData as $chapterNum => $verses) {
-                $chapter = Chapter::create([
+                $indexedChapters++;
+                Chapter::create([
                     'book_id' => $book->id,
-                    'chapter_number' => $chapterNum,
+                    'chapter_number' => $c,
                     'verse_count' => count($verses),
                 ]);
 
@@ -638,24 +645,28 @@ class ModuleInstaller
                     $verseBatch[] = [
                         'module_id' => $module->id,
                         'book_osis_id' => $osisId,
-                        'chapter_number' => $chapterNum,
+                        'chapter_number' => $c,
                         'verse_number' => $verseNum,
                         'text_raw' => $rawText,
                         'text_rendered' => $renderedText,
                     ];
+                    $batchBytes += strlen($rawText) + strlen($renderedText);
 
-                    if (count($verseBatch) >= 500) {
+                    if (count($verseBatch) >= 200 || $batchBytes >= 524288) {
                         Verse::insert($verseBatch);
                         $totalVerses += count($verseBatch);
                         $verseBatch = [];
+                        $batchBytes = 0;
                     }
                 }
             }
 
-            // Insert remaining
-            if (!empty($verseBatch)) {
-                Verse::insert($verseBatch);
-                $totalVerses += count($verseBatch);
+            if ($book !== null) {
+                if (!empty($verseBatch)) {
+                    Verse::insert($verseBatch);
+                    $totalVerses += count($verseBatch);
+                }
+                $book->update(['chapter_count' => $indexedChapters]);
             }
         }
 
@@ -680,11 +691,17 @@ class ModuleInstaller
         // Common patterns to search
         $patterns = [
             "modules/texts/ztext/" . strtolower($moduleKey),
+            "modules/texts/ztext4/" . strtolower($moduleKey),
             "modules/texts/rawtext/" . strtolower($moduleKey),
+            "modules/texts/rawtext4/" . strtolower($moduleKey),
             "modules/comments/zcom/" . strtolower($moduleKey),
+            "modules/comments/zcom4/" . strtolower($moduleKey),
             "modules/comments/rawcom/" . strtolower($moduleKey),
+            "modules/comments/rawcom4/" . strtolower($moduleKey),
+            "modules/comments/rawfiles/" . strtolower($moduleKey),
             "modules/lexdict/zld/" . strtolower($moduleKey),
             "modules/lexdict/rawld/" . strtolower($moduleKey),
+            "modules/lexdict/rawld4/" . strtolower($moduleKey),
             "modules/genbook/rawgenbook/" . strtolower($moduleKey),
         ];
 
@@ -762,9 +779,9 @@ class ModuleInstaller
                 $dir = str_replace('/wyclifferaw/', '/wycliffepackages/rawzip/', $dir);
             } elseif (str_contains($dir, '/raw/')) {
                 $dir = str_replace('/raw/', '/packages/rawzip/', $dir);
-            } elseif (str_contains($lowerBase, 'ebible.org')) {
+            } elseif (str_contains($lowerBase, 'ebible.org') || str_contains($lowerBase, 'andbible.github.io')) {
                 $dir = str_contains($dir, '/zip/') ? $dir : rtrim($dir, '/') . '/zip/';
-            } elseif (str_contains($lowerBase, 'andbible.github.io') || str_contains($lowerBase, 'stepbible.org')) {
+            } elseif (str_contains($lowerBase, 'stepbible.org')) {
                 $dir = str_contains($dir, '/packages/') ? $dir : rtrim($dir, '/') . '/packages/';
             } elseif (!str_contains($dir, '/rawzip/') && !str_contains($dir, '/zip/') && !str_contains($dir, '/packages/')) {
                 $dir = rtrim($dir, '/') . '/packages/rawzip/';

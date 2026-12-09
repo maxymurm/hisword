@@ -219,8 +219,8 @@ class ConfParser
         return match (true) {
             in_array($modDrv, ['ztext', 'ztext4', 'rawtext', 'rawtext4'], true) => 'bible',
             in_array($modDrv, ['zcom', 'zcom4', 'rawcom', 'rawcom4', 'rawfiles'], true) => 'commentary',
-            in_array($modDrv, ['zld', 'rawld', 'rawld4'], true) => 'dictionary',
-            $modDrv === 'rawgenbook' => 'genbook',
+            in_array($modDrv, ['zld', 'rawld', 'rawld4', 'mybibledictionary'], true) || str_contains($modDrv, 'dict') => 'dictionary',
+            $modDrv === 'rawgenbook' || $modDrv === 'epubbook' || stripos($category, 'Generic Books') !== false => 'genbook',
             default => 'bible',
         };
     }

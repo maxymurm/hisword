@@ -44,7 +44,7 @@ class DictionaryController extends Controller
         }
 
         $filteredKeys = $search !== ''
-            ? array_values(array_filter($allKeys, fn (string $k) => stripos($k, $search) !== false))
+            ? array_values(array_filter($allKeys, fn (string $k) => mb_stripos($k, $search, 0, 'UTF-8') !== false))
             : $allKeys;
 
         $displayKeys = array_slice($filteredKeys, 0, 200);
@@ -55,7 +55,8 @@ class DictionaryController extends Controller
         $entryHtml = null;
         if ($selectedKey !== '') {
             try {
-                $entryHtml = $this->swordManager->readDictionaryEntry($mod, $selectedKey);
+                $entry = $this->swordManager->readDictionaryEntry($mod, $selectedKey);
+                $entryHtml = is_array($entry) ? ($entry['html'] ?? $entry['raw'] ?? null) : $entry;
             } catch (\Throwable) {
                 $entryHtml = null;
             }

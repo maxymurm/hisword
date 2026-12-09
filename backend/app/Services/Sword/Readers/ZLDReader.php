@@ -85,8 +85,9 @@ class ZLDReader implements DictionaryReaderInterface
 
         if ($entryMeta === null && !$this->caseSensitive) {
             foreach ($candidates as $cand) {
+                $candLower = mb_strtolower($cand, 'UTF-8');
                 foreach ($this->keyIndex as $k => $v) {
-                    if (strcasecmp($k, $cand) === 0) {
+                    if (strcasecmp($k, $cand) === 0 || mb_strtolower($k, 'UTF-8') === $candLower) {
                         $entryMeta = $v;
                         break 2;
                     }
