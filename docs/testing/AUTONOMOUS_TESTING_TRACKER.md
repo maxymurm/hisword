@@ -1,8 +1,8 @@
 # HisWord — Autonomous End-to-End Testing Tracker
 
 > **Methodology:** [`HISWORD_AUTONOMOUS_TESTING_GUIDE.md`](./HISWORD_AUTONOMOUS_TESTING_GUIDE.md)  
-> **Last Executed:** 2026-12-07  
-> **Mode:** 100% Autonomous Agent Execution (Editorial Sanctuary UI Modernization + End-to-End TTS + Functional + Edge Cases + Visual Screenshots + Pixel-Diff Baselines + Multi-Window/Foldable/Tablet Matrix)  
+> **Last Executed:** 2026-12-09  
+> **Mode:** 100% Autonomous Agent Execution (Editorial Sanctuary UI Modernization + End-to-End TTS + Full/Partial Highlights + Module-by-Module SWORD Verification across ALL 12 Drivers + Visual Screenshots + Pixel-Diff Baselines + Multi-Window/Foldable/Tablet Matrix)  
 > **Legend:** `[x]` Verified Green Autonomously | `[ ]` Requires macOS/Xcode Host
 
 ---
@@ -115,7 +115,21 @@
 
 ---
 
-## Defect Log (12 Real Bugs Caught & Fixed During Autonomous QA)
+## 8. Module-by-Module SWORD Verification (`T-SWORD.*`, Verified 2026-12-09)
+
+> **Full Module Matrix:** [`SWORD_MODULE_VERIFICATION_MATRIX.md`](./SWORD_MODULE_VERIFICATION_MATRIX.md) (32 real downloaded SWORD modules + Built-in Hymnal verified across PHP Engine, Web/HTTP/Playwright, Mobile Kotlin KMP Engine `RealSwordModulesIntegrationTest`, and live Android Emulator `emulator-5554`).
+
+- [x] **T-SWORD.1 — Phase 1 Commentaries (All 5 Drivers):** Verified `MHCC` (`zCom`), `JFB` (`zCom4`), `DTN` (`RawCom`, GBF + Latin-1), `Augustin` (`RawCom4`, 33KB patristic tractates from AndBible Extra), and `Personal` (`RawFiles` writable Write→Read round-trip) across PHP, `/commentary/{mod}/{book}/{ch}`, and Mobile Kotlin KMP (`01_web_commentaries_john3.png`).
+- [x] **T-SWORD.2 — Phase 2 Dictionaries, Lexicons & Glossaries (`zLD`, `RawLD`, `RawLD4`):** Verified `StrongsRealGreek` (`RawLD4`, 5,624 keys), `StrongsRealHebrew` (`RawLD4`, 8,674 keys), `Robinson` (`zLD`, TEI, 1,526 keys), `StrongsGreek` (`zLD`, TEI), `StrongsHebrew` (`zLD`, TEI), `Smith` (`RawLD`, ThML, 4,561 keys, 0 unresolved `@LINK`s), `BereanStrongsGreek` (`RawLD4`), `AbbottSmith` (`zLD`, TEI polytonic Greek + UTF-8 case-folding), and `la_en` (`RawLD` Glossary) across PHP, Web `/dictionaries/*`, and Mobile Kotlin KMP (`02_web_dictionaries_index.png`, `03_web_dictionary_smith_aaron.png`).
+- [x] **T-SWORD.3 — Phase 3 Daily Devotionals (`MM.DD` Keys):** Verified `SME` (`zLD`, OSIS, 366 keys — Spurgeon *Morning & Evening*), `Daily` (`RawLD`, ThML, 366 keys — Bagster *Daily Light*), and `MCheyne` (`RawLD`, ThML, 365 keys) including leap-day `02.29` & clickable Scripture links across PHP, Web `/devotionals/*`, Mobile Kotlin KMP, and live Android `DevotionsScreen` (`04_web_devotional_sme.png`, `05_web_devotional_daily.png`, `16_android_devotions_sme.png`).
+- [x] **T-SWORD.4 — Phase 4 General Books & Essays (`RawGenBook` 3-File TreeKey):** Verified `BaptistConfession1689` (OSIS, 35 sections), `AWPSovereignty` (OSIS, 24 sections), `DidacheEnglish` (ThML, 22 sections), `ABS_Essay_GoodSam_SWB` (OSIS, 4 sections), `Pilgrim` (ThML, 28 sections), and `Westminster` (OSIS, 40 sections) across PHP, Web `/books/*`, Mobile Kotlin KMP, and live Android `GenBookScreen` (`06_web_genbooks_index.png`, `07_web_genbook_baptist1689.png`, `08_web_genbook_didache.png`, `17_android_genbooks_list.png`, `18_android_genbook_content.png`).
+- [x] **T-SWORD.5 — Phase 5 Hymnals & SongBooks:** Verified SWORD `OpenHymnal` (`RawGenBook`, ThML, 346 nested TreeKey hymns) and built-in `HymnalSeeder` (`Classic Christian Hymns`, 8 hymns with author/tune/key/meter/Scripture ref) across PHP, Web `/books/OpenHymnal` + `/songs` + `/songs/1`, and Mobile Kotlin KMP (`09_web_sword_openhymnal.png`, `10_web_songs_hymnal.png`, `11_web_song_amazing_grace.png`).
+- [x] **T-SWORD.6 — Phase 6 Advanced Bible Edge Drivers, Languages, Versifications & Cipher:** Verified `BSBdraft` (`RawText`), `KtuVB` (`zText4` + `Catholic` v11n + Deuterocanon `Tob 1`), `WLC` (`zText` + `Leningrad` v11n + RTL `hbo` Hebrew niqqud/cantillation strip), `AraSVD` (`zText` + RTL `ar` Arabic), `SBLGNT` (`zText` + polytonic Greek + accent strip), `RusSynodal` (`zText` + `Synodal` v11n + Cyrillic), `SapphireCipher` II encrypt/decrypt round-trip, and reclassified AndBible `MyBibleDictionary` (`BDBT`) & `EpubBook` (`kristityn_vaellus`) (`12_web_bible_wlc_hebrew_rtl.png`, `13_web_bible_arasvd_arabic_rtl.png`, `14_web_bible_sblgnt_greek.png`, `15_web_bible_ktuvb_ztext4_deuterocanon.png`).
+- [x] **T-SWORD.7 — Cross-Platform Regression Suite:** Added `RealSwordModulesIntegrationTest.kt` (31 / 31 real SWORD modules PASS in Kotlin KMP) and `sword_modules_verification.spec.ts` (15 / 15 Web Playwright visual & functional assertions PASS with 0 JS errors).
+
+---
+
+## Defect Log (23 Real Bugs Caught & Fixed During Autonomous QA)
 
 | ID | Platform | Defect Found | Fix & Commit |
 |---|---|---|---|
@@ -131,3 +145,14 @@
 | `BUG-10` | Web | `Home.tsx` contained corrupted mojibake UTF-8 replacement chars (``) on Modules & Notes cards; `Reader.tsx` omitted `verses` prop to `<AudioPlayer>` forcing unnecessary API fetch for Web Speech TTS | Replaced with crisp SVG icon badges in `Home.tsx` and passed `plainVersesForTts` directly to `<AudioPlayer>` inside the Reader toolbar |
 | `BUG-11` | Web | `backdrop-blur-xl` on `.reader-toolbar` created a CSS containing block that trapped `position: fixed` floating TTS bar at top of screen instead of bottom viewport (spotted via visual screenshot inspection!) | Portaled floating TTS bar to `document.body` via React `createPortal` in `AudioPlayer.tsx` |
 | `BUG-12` | Android | Long SWORD commentary names hard-clipped at chip edge and Strong's placeholder wrapped to 2 lines in Commentary sheet | Added `TextOverflow.Ellipsis` + `widthIn(max = 280.dp)` and compact single-line placeholder in `BibleReaderScreen.kt` |
+| `BUG-13` | Backend | All `andbible.github.io` repos (`AndBible`, `AndBible Extra`, `AndBible Beta`) returned `HTTP 404` on module download (`Augustin`) | Fixed `ModuleInstaller::resolveDownloadUrl()` to use `/zip/` for `andbible.github.io` + added `*4`/`rawfiles` data dir patterns |
+| `BUG-14` | Backend | Large linked `RawCom4` commentaries (`Augustin`) hit 128MB PHP OOM during `indexTextModule()` | Refactored `ModuleInstaller::indexTextModule()` to stream chapter-by-chapter with 512KB batch flushes, pass module `versification` + `encoding`, and read commentaries directly from SWORD binary files |
+| `BUG-15` | Backend | `SupplementaryController::commentary()` emitted blank `v.0` entries on `MHCC`/`JFB` and queried DB ahead of live `RawFiles` binary data | Switched to SWORD binary-first reads and filtered empty tag-only entries |
+| `BUG-16` | Backend | Lowercase Unicode Greek lookup (`ἀγάπη`) missed uppercase keys (`ἈΓΆΠΗ`) in `AbbottSmith` | Added UTF-8 `mb_strtolower()` case-folding to `ZLDReader.php` and `RawLDReader.php` |
+| `BUG-17` | Backend | `DidacheEnglish` (`RawGenBook`) returned 0 keys because files were named `didacheen.*` instead of `didacheenglish.*` | Updated `SwordManager::resolveInstalledDataPath()` to resolve `conf_data['DataPath']` first + extension fallback (`.bdt`/`.zdx`/`.idx`) |
+| `BUG-18` | Backend/Web | Catholic Deuterocanonical book URL `/read/KtuVB/Tob/1` fell back to `Genesis 1` | Updated `ReaderController::booksFromVersification()` to use module's `VersificationRegistry` instead of hardcoded KJV |
+| `BUG-19` | Android & iOS | **All `zLD` compressed dictionaries & devotionals (`Robinson`, `StrongsGreek`, `StrongsHebrew`, `AbbottSmith`, `SME`) returned empty text on Mobile** | `ZlibDecompressor.android.kt` & `ZlibDecompressor.ios.kt` returned 0 bytes when `uncompressedSize <= 0`; implemented dynamic streaming zlib inflate on both platforms |
+| `BUG-20` | Web | `/dictionaries/Smith` rendered literal `[object Object]` for entries (caught via screenshot inspection) | Extracted `$entry['html']` from `SwordManager::readDictionaryEntry()` array in `DictionaryController::show()` + UTF-8 `mb_stripos` search |
+| `BUG-21` | Web | `WLC` Biblical Hebrew (`lang="hbo"`) rendered left-aligned instead of RTL (caught via screenshot inspection) | Added ISO 639-3 `'hbo'`, `'arc'`, `'iw'`, `'syc'`, `'ps'`, `'sd'`, `'dv'`, `'ug'` to `RTL_LANGS` in `Reader.tsx` |
+| `BUG-22` | Android/iOS | `DevotionsScreen` heading had low contrast in Dark Mode on light reading paper (caught via live emulator screenshot) | Set title & author/date text colors explicitly to `readerPrefs.effectiveTextColor` in `DevotionsScreen.kt` |
+| `BUG-23` | Backend/Mobile | AndBible catalog entries `BDBT` (`MyBibleDictionary`) & `kristityn_vaellus` (`EpubBook`) misclassified as `bible` | Updated `ConfParser::resolveModuleType()` & `SwordRepoCatalogParser.kt` for `MyBibleDictionary`, `EpubBook`, `RawFiles`, and `Daily Devotional` |
