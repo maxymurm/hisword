@@ -1,7 +1,7 @@
 # HisWord — Autonomous End-to-End Testing Tracker
 
 > **Methodology:** [`HISWORD_AUTONOMOUS_TESTING_GUIDE.md`](./HISWORD_AUTONOMOUS_TESTING_GUIDE.md)  
-> **Last Executed:** 2026-12-09  
+> **Last Executed:** 2026-12-10  
 > **Mode:** 100% Autonomous Agent Execution (Editorial Sanctuary UI Modernization + End-to-End TTS + Full/Partial Highlights + Module-by-Module SWORD Verification across ALL 12 Drivers + Visual Screenshots + Pixel-Diff Baselines + Multi-Window/Foldable/Tablet Matrix)  
 > **Legend:** `[x]` Verified Green Autonomously | `[ ]` Requires macOS/Xcode Host
 
@@ -129,7 +129,7 @@
 
 ---
 
-## Defect Log (23 Real Bugs Caught & Fixed During Autonomous QA)
+## Defect Log (28 Real Bugs Caught & Fixed During Autonomous QA)
 
 | ID | Platform | Defect Found | Fix & Commit |
 |---|---|---|---|
@@ -156,3 +156,8 @@
 | `BUG-21` | Web | `WLC` Biblical Hebrew (`lang="hbo"`) rendered left-aligned instead of RTL (caught via screenshot inspection) | Added ISO 639-3 `'hbo'`, `'arc'`, `'iw'`, `'syc'`, `'ps'`, `'sd'`, `'dv'`, `'ug'` to `RTL_LANGS` in `Reader.tsx` |
 | `BUG-22` | Android/iOS | `DevotionsScreen` heading had low contrast in Dark Mode on light reading paper (caught via live emulator screenshot) | Set title & author/date text colors explicitly to `readerPrefs.effectiveTextColor` in `DevotionsScreen.kt` |
 | `BUG-23` | Backend/Mobile | AndBible catalog entries `BDBT` (`MyBibleDictionary`) & `kristityn_vaellus` (`EpubBook`) misclassified as `bible` | Updated `ConfParser::resolveModuleType()` & `SwordRepoCatalogParser.kt` for `MyBibleDictionary`, `EpubBook`, `RawFiles`, and `Daily Devotional` |
+| `BUG-24` | Web & Desktop | Tailwind v4 Preflight stripped all `<p>`, `<h1>`–`<h4>`, `<ul>`, `<li>`, `<blockquote>`, `<table>` margins/styles because `@tailwindcss/typography` (`.prose`) had no rules in `app.css` — collapsing paragraphs & headings across GenBooks, Devotionals, Dictionaries, Hymnals & Commentaries | Added full Editorial Sanctuary `.prose` typography & dark-mode rules in `backend/resources/css/app.css` and added `prose` to `EzraToolPanel.tsx` commentary entries |
+| `BUG-25` | Backend (PHP) | OSIS milestoned `<div sID/eID type="paragraph|x-p"/>` were stripped without `<p>` breaks (`Augustin`, `MHCC`, `JFB`); `<p><title>...</title>` caused browsers to implicitly close `<p>` (`BaptistConfession1689`); `<note>` & `toPlainText()` glued words across stripped block tags | Updated `OsisFilter.php` to preserve milestoned paragraph divs, hoist `<title>` before `<p>`, handle `<titlePage>` & `<milestone type="line"/>`, and insert spaces across block tags in footnotes/`toPlainText()` |
+| `BUG-26` | Backend (PHP) | ThML `<div1>`–`<div6>`/`<l>`/`<lg>` rendered inline & `toPlainText()` glued words across `<br>`/`<p>` (`Pilgrim`, `MCheyne`); GBF raw `\n\n` paragraphs collapsed in HTML (`DTN`); TEI missed `<hi type="italic">` (`Robinson`), double-dotted `<sense n="1.">` (`AbbottSmith`), and ran `<form>`/`<etym>`/`<def>` inline | Fixed `ThmlFilter.php`, `GbfFilter.php`, `TeiFilter.php`, and `PlainFilter.php` + added `SwordFormattingParityTest.php` (8/8 PASS) |
+| `BUG-27` | Android & iOS | All 4 Kotlin SWORD filters (`OsisTextFilter`, `ThmlTextFilter`, `GbfTextFilter`, `TeiTextFilter`) collapsed every paragraph, heading, stanza, and line break with `.replace(Regex("\\s+"), " ")` — smashing GenBooks, Devotionals, Hymnals, Dictionaries & Commentaries into walls of text | Added `preserveLineBreaks: Boolean = false` structured mode across all 4 Kotlin filters, enabled it in `SwordManager` for GenBooks/Commentaries/Dictionaries/Devotionals, and verified real `\n\n` breaks across all 34 modules in `RealSwordModulesIntegrationTest.kt` |
+| `BUG-28` | Android & iOS | `GenBookScreen`, `DevotionsScreen`, and `DictionaryScreen` rendered body text as a single flat `Text()` without paragraph spacing or heading hierarchy | Upgraded all 3 Compose screens to render `\n\n`-split structured paragraph blocks (`12–14.dp` rhythm), bold section/chapter/Morning/Evening headings, comfortable `23–27.sp` line height, and `SelectionContainer` |

@@ -97,7 +97,7 @@
 
 ---
 
-## Real Defects Caught & Fixed During SWORD Verification (`BUG-13` – `BUG-22`)
+## Real Defects Caught & Fixed During SWORD Verification (`BUG-13` – `BUG-28`)
 
 | ID | Platform | Defect Discovered | Root Cause & Fix |
 |---|---|---|---|
@@ -112,6 +112,11 @@
 | `BUG-21` | Web | `WLC` Biblical Hebrew (`lang="hbo"`) rendered left-aligned instead of RTL (`dir="rtl"`) (spotted via screenshot inspection!) | `Reader.tsx` `RTL_LANGS` set omitted ISO 639-3 `'hbo'` (Biblical Hebrew) and `'arc'` (Aramaic); added full RTL ISO code set |
 | `BUG-22` | Android/iOS | `DevotionsScreen` heading had low contrast when Dark Mode was active with light reading paper (spotted via live Android screenshot!) | Set devotional title & author/date colors explicitly to `readerPrefs.effectiveTextColor` in `DevotionsScreen.kt` |
 | `BUG-23` | Backend/Mobile | AndBible catalog entries `BDBT` (`MyBibleDictionary`) & `kristityn_vaellus` (`EpubBook`) misclassified as `type='bible'` | Updated `ConfParser::resolveModuleType()` and `SwordRepoCatalogParser.kt` to classify `MyBibleDictionary`→`dictionary`, `EpubBook`/Generic Books→`genbook`, `RawFiles`→`commentary`, `Daily Devotional`→`devotional` |
+| `BUG-24` | Web & Desktop | Tailwind v4 Preflight stripped all `<p>`, `<h1>`–`<h4>`, `<ul>`, `<blockquote>`, `<table>` margins because `.prose` had no CSS rules — paragraphs & headings collapsed across GenBooks, Devotionals, Dictionaries, Hymnals & Commentaries | Added full Editorial Sanctuary `.prose` typography & dark-mode CSS in `backend/resources/css/app.css` + `EzraToolPanel.tsx` |
+| `BUG-25` | Backend (PHP) | OSIS milestoned `<div type="paragraph|x-p"/>` stripped (`Augustin`, `MHCC`, `JFB`); `<p><title>` broke `<p>` nesting (`BaptistConfession1689`) | Updated `OsisFilter.php` to preserve milestoned paragraph divs, hoist `<title>` before `<p>`, handle `<titlePage>`/`<milestone type="line"/>`, and separate block tags in `toPlainText()` & footnotes |
+| `BUG-26` | Backend (PHP) | ThML `<div1..6>`/`<l>`/`<lg>` & `<br>` word-gluing (`Pilgrim`, `MCheyne`); GBF raw `\n\n` (`DTN`); TEI `<hi type="italic">` (`Robinson`), `<sense n="1.">` double-dot (`AbbottSmith`), inline `<form>`/`<etym>`/`<def>` | Fixed `ThmlFilter.php`, `GbfFilter.php`, `TeiFilter.php`, `PlainFilter.php` + added `SwordFormattingParityTest.php` |
+| `BUG-27` | Android & iOS | All 4 Kotlin SWORD filters (`OsisTextFilter`, `ThmlTextFilter`, `GbfTextFilter`, `TeiTextFilter`) collapsed all newlines to spaces (`\s+` → `" "`), smashing every GenBook, Devotional, Hymnal, Dictionary & Commentary into one wall of text | Added `preserveLineBreaks: Boolean = false` across all 4 Kotlin filters + `SwordManager.kt` (`preserveLineBreaks = true` for GenBooks, Commentaries, Dictionaries, Devotionals) |
+| `BUG-28` | Android & iOS | `GenBookScreen`, `DevotionsScreen`, `DictionaryScreen` rendered single flat `Text()` without paragraph rhythm | Upgraded Compose screens to render `\n\n`-split structured paragraphs, bold heading/Morning/Evening styling, generous `lineHeight`, and `SelectionContainer` |
 
 ---
 

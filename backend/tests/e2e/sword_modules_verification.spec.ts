@@ -56,17 +56,17 @@ test.describe('SWORD Module Category Visual & Functional Verification (Phases 1-
         await expect(page.locator('body')).toContainText(/Baptist|Didache|Westminster|Pilgrim/i);
         await snap(page, '06_web_genbooks_index.png');
 
-        await page.goto('/books/BaptistConfession1689');
-        await expect(page.locator('body')).toContainText(/Baptist Confession|Chapter/i);
+        await page.goto('/books/BaptistConfession1689?key=/Chapter%201');
+        await expect(page.locator('body')).toContainText(/Baptist Confession|OF THE HOLY SCRIPTURES/i);
         await snap(page, '07_web_genbook_baptist1689.png');
 
-        await page.goto('/books/DidacheEnglish');
-        await expect(page.locator('body')).toContainText(/Didache|Twelve Apostles/i);
+        await page.goto('/books/DidacheEnglish?key=/The%20Teaching%20Of%20The%20Twelve%20Apostles/Chapter%201');
+        await expect(page.locator('body')).toContainText(/TWO WAYS|Twelve Apostles/i);
         await snap(page, '08_web_genbook_didache.png');
 
         // Phase 5: Hymnals & SongBooks (SWORD OpenHymnal + Built-in Songs)
-        await page.goto('/books/OpenHymnal');
-        await expect(page.locator('body')).toContainText(/Open Hymnal/i);
+        await page.goto('/books/OpenHymnal?key=/Hymns/Alphabetical_A/A_Great_And_Mighty_Wonder');
+        await expect(page.locator('body')).toContainText(/A Great and Mighty Wonder/i);
         await snap(page, '09_web_sword_openhymnal.png');
 
         await page.goto('/songs');
