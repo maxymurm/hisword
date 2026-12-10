@@ -346,6 +346,219 @@
     opacity: 0.75;
 }
 
+/* ============================================================================
+   SWORD Editorial Prose Typography (GenBooks, Devotionals, Dictionaries,
+   Commentaries, Hymnals) — Tailwind v4 Preflight strips all default block
+   margins/lists/headings, so `.prose` provides crisp structured rhythm.
+   ============================================================================ */
+.prose {
+    color: #1c1917;
+    font-size: 1rem;
+    line-height: 1.75;
+}
+
+.dark .prose {
+    color: #e7e5e4;
+}
+
+.prose.prose-sm {
+    font-size: 0.925rem;
+    line-height: 1.68;
+}
+
+.prose.prose-xs {
+    font-size: 0.85rem;
+    line-height: 1.6;
+}
+
+.prose p {
+    margin-top: 0;
+    margin-bottom: 1.05em;
+}
+
+.prose p:last-child {
+    margin-bottom: 0;
+}
+
+.prose h1 {
+    font-family: var(--font-display);
+    font-size: 1.65em;
+    font-weight: 700;
+    line-height: 1.28;
+    margin-top: 1.25em;
+    margin-bottom: 0.6em;
+    color: #14532d;
+}
+
+.prose h2 {
+    font-family: var(--font-display);
+    font-size: 1.38em;
+    font-weight: 700;
+    line-height: 1.32;
+    margin-top: 1.25em;
+    margin-bottom: 0.55em;
+    color: #14532d;
+}
+
+.prose h3 {
+    font-family: var(--font-display);
+    font-size: 1.18em;
+    font-weight: 700;
+    line-height: 1.38;
+    margin-top: 1.15em;
+    margin-bottom: 0.45em;
+}
+
+.prose h4,
+.prose .section-title {
+    font-size: 1.06em;
+    font-weight: 700;
+    line-height: 1.4;
+    margin-top: 1.15em;
+    margin-bottom: 0.45em;
+    color: #14532d;
+}
+
+.prose > h1:first-child,
+.prose > h2:first-child,
+.prose > h3:first-child,
+.prose > h4:first-child,
+.prose > .section-title:first-child {
+    margin-top: 0;
+}
+
+.dark .prose h1,
+.dark .prose h2,
+.dark .prose h3,
+.dark .prose h4,
+.dark .prose .section-title {
+    color: #86efac;
+}
+
+.prose ul,
+.prose .osis-list,
+.prose .dict-list {
+    list-style-type: disc;
+    padding-left: 1.5rem;
+    margin-top: 0.6em;
+    margin-bottom: 1em;
+}
+
+.prose ol {
+    list-style-type: decimal;
+    padding-left: 1.5rem;
+    margin-top: 0.6em;
+    margin-bottom: 1em;
+}
+
+.prose li {
+    margin-bottom: 0.35em;
+}
+
+.prose blockquote,
+.prose .scripture-quote {
+    border-left: 3px solid #14532d;
+    padding: 0.5rem 1rem;
+    margin: 1rem 0;
+    font-style: italic;
+    background: rgba(20, 83, 45, 0.04);
+    border-radius: 0 0.5rem 0.5rem 0;
+}
+
+.dark .prose blockquote,
+.dark .prose .scripture-quote {
+    border-left-color: #4ade80;
+    background: rgba(74, 222, 128, 0.06);
+}
+
+.prose table,
+.prose .osis-table,
+.prose .dict-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0.9rem 0;
+    font-size: 0.92em;
+}
+
+.prose th,
+.prose td {
+    border: 1px solid rgba(120, 113, 108, 0.25);
+    padding: 0.45rem 0.7rem;
+    text-align: left;
+    vertical-align: top;
+}
+
+.prose a.scripture-ref,
+.prose a.strongs-link,
+.prose a.dict-ref {
+    color: #14532d;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    font-weight: 500;
+}
+
+.dark .prose a.scripture-ref,
+.dark .prose a.strongs-link,
+.dark .prose a.dict-ref {
+    color: #86efac;
+}
+
+.prose .small-caps {
+    font-variant: small-caps;
+}
+
+.prose .title-page {
+    text-align: center;
+    padding: 1rem 0 1.25rem;
+    margin-bottom: 1.25rem;
+    border-bottom: 1px solid rgba(120, 113, 108, 0.2);
+}
+
+.prose .thml-section {
+    margin-bottom: 1.25rem;
+}
+
+.prose .dict-form {
+    font-size: 1.08em;
+    margin-bottom: 0.5rem;
+}
+
+.prose .dict-etym {
+    color: #57534e;
+    margin-bottom: 0.55rem;
+}
+
+.dark .prose .dict-etym {
+    color: #a8a29e;
+}
+
+.prose .dict-sense,
+.prose .dict-def {
+    margin-bottom: 0.6rem;
+}
+
+.prose .sense-number {
+    font-weight: 700;
+    margin-right: 0.25rem;
+}
+
+.prose hr,
+.prose hr.page-break {
+    border: 0;
+    border-top: 1px solid rgba(120, 113, 108, 0.25);
+    margin: 1.25rem 0;
+}
+
+.prose b,
+.prose strong {
+    font-weight: 700;
+}
+
+.prose i,
+.prose em {
+    font-style: italic;
+}
+
 /* Print stylesheet */
 @media print {
     /* Hide navigation, toolbars, actions */

@@ -24,7 +24,8 @@ class TeiFilter implements FilterInterface
         // Form / orthography (headword / transliteration)
         $html = preg_replace('/<orth\s+[^>]*type=["\']trans["\'][^>]*>(.*?)<\/orth>/is', '<em class="transliteration">$1</em>', $html);
         $html = preg_replace('/<orth[^>]*>(.*?)<\/orth>/s', '<strong class="headword">$1</strong>', $html);
-        $html = preg_replace('/<\/?form[^>]*>/', '', $html);
+        $html = preg_replace('/<form[^>]*>/', '<div class="dict-form">', $html);
+        $html = str_replace('</form>', '</div>', $html);
 
         // Pronunciation & usage
         $html = preg_replace('/<pron[^>]*>(.*?)<\/pron>/s', '<span class="pronunciation">[$1]</span>', $html);
@@ -35,17 +36,21 @@ class TeiFilter implements FilterInterface
         $html = preg_replace('/<\/?gramGrp[^>]*>/', '', $html);
         $html = preg_replace('/<\/?gram[^>]*>/', '', $html);
 
-        // Senses with numbering
+        // Senses with numbering (avoid double dots when n already ends in "." or ")")
         $html = preg_replace_callback(
             '/<sense\s+n=["\']([^"\']*)["\'][^>]*>/s',
-            fn ($m) => '<div class="dict-sense"><span class="sense-number">' . htmlspecialchars($m[1], ENT_QUOTES, 'UTF-8') . '.</span> ',
+            function ($m) {
+                $n = trim($m[1]);
+                $suffix = ($n !== '' && !str_ends_with($n, '.') && !str_ends_with($n, ')')) ? '.' : '';
+                return '<div class="dict-sense"><span class="sense-number">' . htmlspecialchars($n . $suffix, ENT_QUOTES, 'UTF-8') . '</span> ';
+            },
             $html
         );
         $html = preg_replace('/<sense[^>]*>/', '<div class="dict-sense">', $html);
         $html = str_replace('</sense>', '</div>', $html);
 
         // Definitions & citations
-        $html = preg_replace('/<def[^>]*>(.*?)<\/def>/s', '<span class="definition">$1</span>', $html);
+        $html = preg_replace('/<def[^>]*>(.*?)<\/def>/s', '<div class="dict-def"><span class="definition">$1</span></div>', $html);
         $html = preg_replace('/<quote[^>]*>(.*?)<\/quote>/s', '<q class="citation">$1</q>', $html);
         $html = preg_replace('/<\/?cit[^>]*>/', '', $html);
 
@@ -71,17 +76,17 @@ class TeiFilter implements FilterInterface
         $html = preg_replace('/<ref[^>]*>(.*?)<\/ref>/s', '<a class="dict-ref">$1</a>', $html);
 
         // Cross-references, etymology, notes
-        $html = preg_replace('/<xr[^>]*>(.*?)<\/xr>/s', '<span class="cross-ref">$1</span>', $html);
-        $html = preg_replace('/<etym[^>]*>(.*?)<\/etym>/s', '<span class="etymology">[Etym: $1]</span>', $html);
+        $html = preg_replace('/<xr[^>]*>(.*?)<\/xr>/s', '<div class="cross-ref">$1</div>', $html);
+        $html = preg_replace('/<etym[^>]*>(.*?)<\/etym>/s', '<div class="dict-etym"><span class="etymology">[Etym: $1]</span></div>', $html);
         $html = preg_replace('/<note[^>]*>(.*?)<\/note>/s', '<span class="dict-note">($1)</span>', $html);
 
-        // Highlighting
-        $html = preg_replace('/<hi\s+rend=["\']bold["\'][^>]*>(.*?)<\/hi>/is', '<strong>$1</strong>', $html);
-        $html = preg_replace('/<hi\s+rend=["\']italic["\'][^>]*>(.*?)<\/hi>/is', '<em>$1</em>', $html);
-        $html = preg_replace('/<hi\s+rend=["\'](?:sup|super)["\'][^>]*>(.*?)<\/hi>/is', '<sup>$1</sup>', $html);
-        $html = preg_replace('/<hi\s+rend=["\']sub["\'][^>]*>(.*?)<\/hi>/is', '<sub>$1</sub>', $html);
-        $html = preg_replace('/<hi\s+rend=["\']underline["\'][^>]*>(.*?)<\/hi>/is', '<u>$1</u>', $html);
-        $html = preg_replace('/<hi\s+rend=["\']small-caps["\'][^>]*>(.*?)<\/hi>/is', '<span class="small-caps">$1</span>', $html);
+        // Highlighting (support BOTH rend="..." and type="..." e.g. Robinson morphology)
+        $html = preg_replace('/<hi\s+(?:rend|type)=["\']bold["\'][^>]*>(.*?)<\/hi>/is', '<strong>$1</strong>', $html);
+        $html = preg_replace('/<hi\s+(?:rend|type)=["\']italic["\'][^>]*>(.*?)<\/hi>/is', '<em>$1</em>', $html);
+        $html = preg_replace('/<hi\s+(?:rend|type)=["\'](?:sup|super)["\'][^>]*>(.*?)<\/hi>/is', '<sup>$1</sup>', $html);
+        $html = preg_replace('/<hi\s+(?:rend|type)=["\']sub["\'][^>]*>(.*?)<\/hi>/is', '<sub>$1</sub>', $html);
+        $html = preg_replace('/<hi\s+(?:rend|type)=["\']underline["\'][^>]*>(.*?)<\/hi>/is', '<u>$1</u>', $html);
+        $html = preg_replace('/<hi\s+(?:rend|type)=["\']small-caps["\'][^>]*>(.*?)<\/hi>/is', '<span class="small-caps">$1</span>', $html);
         $html = preg_replace('/<\/?hi[^>]*>/', '', $html);
 
         // Lists, tables, line breaks, paragraphs
@@ -105,6 +110,7 @@ class TeiFilter implements FilterInterface
 
     public function toPlainText(string $text): string
     {
+        $text = preg_replace('/<lb[^>]*\/?>|<br[^>]*\/?>|<\/?(?:p|sense|item|row|form|etym|def|xr|entry|entryFree|div\d?)\b[^>]*>/i', ' ', $text) ?? $text;
         $text = preg_replace('/<[^>]+>/', '', $text) ?? $text;
         $text = html_entity_decode($text, ENT_QUOTES | ENT_XML1, 'UTF-8');
         $text = preg_replace('/\s+/', ' ', $text) ?? $text;

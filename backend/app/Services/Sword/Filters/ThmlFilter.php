@@ -74,7 +74,17 @@ class ThmlFilter implements FilterInterface
             $html = preg_replace('/<note[^>]*>.*?<\/note>/is', '', $html);
         }
 
-        // ThML semantic tags
+        // ThML structural & semantic tags
+        $html = preg_replace('/<div[1-6](?:\s[^>]*)?>/i', '<section class="thml-section">', $html);
+        $html = preg_replace('/<\/div[1-6]>/i', '</section>', $html);
+        $html = preg_replace('/<lg[^>]*>/i', '<div class="poetry">', $html);
+        $html = preg_replace('/<\/lg>/i', '</div>', $html);
+        $html = preg_replace('/<l[^>]*>/i', '<div class="poetry-line">', $html);
+        $html = preg_replace('/<\/l>/i', '</div>', $html);
+        $html = preg_replace('/<verse[^>]*>/i', '<div class="poetry-line">', $html);
+        $html = preg_replace('/<\/verse>/i', '</div>', $html);
+        $html = preg_replace('/<argument[^>]*>/i', '<div class="thml-argument">', $html);
+        $html = preg_replace('/<\/argument>/i', '</div>', $html);
         $html = preg_replace('/<added>(.*?)<\/added>/is', '<em class="added-word">$1</em>', $html);
         $html = preg_replace('/<scripture[^>]*>(.*?)<\/scripture>/is', '<blockquote class="scripture-quote">$1</blockquote>', $html);
         $html = preg_replace('/<term[^>]*>(.*?)<\/term>/is', '<strong class="term">$1</strong>', $html);
@@ -87,8 +97,21 @@ class ThmlFilter implements FilterInterface
         $html = preg_replace('/<font\s+color=["\']red["\'][^>]*>(.*?)<\/font>/is', '<span class="red-letter">$1</span>', $html);
         $html = preg_replace('/<\/?font[^>]*>/i', '', $html);
 
-        // Clean up ThML container tags
+        // Clean up ThML container tags, empty paragraphs, and leading orphan <br>
         $html = preg_replace('/<\/?ThML(?:\.body)?[^>]*>/i', '', $html);
+        $html = preg_replace('/<p(?:\s[^>]*)?>\s*<\/p>/i', '', $html);
+        $html = preg_replace('/^\s*(?:<br\s*\/?>\s*)+/i', '', $html);
+
+        // If the entry has no HTML block/break markup but uses raw blank-line paragraphs, wrap them
+        if (!preg_match('/<(?:p|br|div|section|h[1-6]|ul|ol|table|blockquote)\b/i', $html) && str_contains($html, "\n")) {
+            $normalized = str_replace(["\r\n", "\r"], "\n", trim($html));
+            if (preg_match('/\n\s*\n/', $normalized)) {
+                $paras = preg_split('/\n\s*\n+/', $normalized) ?: [$normalized];
+                $html = implode('', array_map(fn ($p) => '<p>' . nl2br(trim($p)) . '</p>', array_filter($paras, fn ($p) => trim($p) !== '')));
+            } else {
+                $html = nl2br($normalized);
+            }
+        }
 
         return trim($html);
     }
@@ -97,6 +120,8 @@ class ThmlFilter implements FilterInterface
     {
         // Strip note bodies before stripping remaining tags (JS.8)
         $text = preg_replace('/<note[^>]*>.*?<\/note>/is', '', $text) ?? $text;
+        // Preserve word/sentence boundaries across block & line-break tags before stripping tags
+        $text = preg_replace('/<br\s*\/?>|<\/?(?:p|div\d*|h[1-6]|li|tr|td|th|blockquote|l|lg|verse|argument|pb)\b[^>]*>/i', ' ', $text) ?? $text;
         $text = preg_replace('/<[^>]+>/', '', $text) ?? $text;
         $text = html_entity_decode($text, ENT_QUOTES | ENT_XML1, 'UTF-8');
         $text = preg_replace('/\s+/', ' ', $text) ?? $text;

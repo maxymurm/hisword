@@ -97,6 +97,15 @@ class GbfFilter implements FilterInterface
         // Clean up any remaining GBF tags
         $html = preg_replace('/<[A-Z][A-Za-z0-9]*>/', '', $html);
 
+        // Preserve raw blank-line paragraphs in GBF commentaries/books (e.g. DTN)
+        $html = str_replace(["\r\n", "\r"], "\n", trim($html));
+        if (str_contains($html, "\n\n")) {
+            $paras = preg_split('/\n\s*\n+/', $html) ?: [$html];
+            $html = implode('', array_map(fn ($p) => '<p>' . nl2br(trim($p)) . '</p>', array_filter($paras, fn ($p) => trim($p) !== '')));
+        } elseif (str_contains($html, "\n") && !preg_match('/<(?:p|br|div|h[1-6])\b/i', $html)) {
+            $html = nl2br($html);
+        }
+
         return trim($html);
     }
 
@@ -105,6 +114,7 @@ class GbfFilter implements FilterInterface
         // Strip footnote bodies and GBF tags FIRST, then decode <CG>/<CT> to literal > / <
         $text = preg_replace('/<RF>.*?<Rf>/s', '', $text) ?? $text;
         $text = str_replace(['<CG>', '<CT>'], ["\x01GT\x01", "\x01LT\x01"], $text);
+        $text = str_replace(['<CM>', '<CL>', '<CI>', '<Ts>', '<Tt>', '<Th>', '<Tp>', '<Pp>'], ' ', $text);
         $text = preg_replace('/<[^>]+>/', '', $text) ?? $text;
         $text = str_replace(["\x01GT\x01", "\x01LT\x01"], ['>', '<'], $text);
         $text = preg_replace('/\s+/', ' ', $text) ?? $text;

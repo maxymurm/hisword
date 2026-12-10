@@ -893,7 +893,7 @@ export default function EzraToolPanel({
                                             <div className="p-2.5 space-y-2 text-gray-700 dark:text-gray-300 leading-relaxed">
                                                 {c.has_content ? (
                                                     c.entries.map((e, idx) => (
-                                                        <div key={idx} dangerouslySetInnerHTML={{ __html: e.text }} />
+                                                        <div key={idx} className="prose prose-sm dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: e.text }} />
                                                     ))
                                                 ) : (
                                                     <p className="italic text-gray-400">No entry for this verse.</p>

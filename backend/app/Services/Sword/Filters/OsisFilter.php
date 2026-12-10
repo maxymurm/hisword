@@ -186,7 +186,8 @@ class OsisFilter implements FilterInterface
             $html = preg_replace_callback(
                 '/<note(?:\s+(?!type="crossReference")[^>]*)?>(.*?)<\/note>/s',
                 function ($m) {
-                    $clean = trim(preg_replace('/\s+/', ' ', strip_tags($m[1])));
+                    $spaced = preg_replace('/<\/(?:p|div|l|item|row)>|<lb[^>]*\/?>|<br[^>]*\/?>/i', ' ', $m[1]);
+                    $clean = trim(preg_replace('/\s+/', ' ', strip_tags($spaced ?? $m[1])));
                     if ($clean === '') return '';
                     $attr = htmlspecialchars($clean, ENT_QUOTES | ENT_XML1, 'UTF-8');
                     return '<sup class="footnote cursor-pointer text-indigo-600 dark:text-indigo-400 font-semibold ml-0.5" data-footnote="' . $attr . '" title="' . $attr . '">[*]</sup>';
@@ -200,7 +201,8 @@ class OsisFilter implements FilterInterface
             $html = preg_replace_callback(
                 '/<note\s+type="crossReference"[^>]*>(.*?)<\/note>/s',
                 function ($m) {
-                    $clean = trim(preg_replace('/\s+/', ' ', strip_tags($m[1])));
+                    $spaced = preg_replace('/<\/(?:p|div|l|item|row)>|<lb[^>]*\/?>|<br[^>]*\/?>/i', ' ', $m[1]);
+                    $clean = trim(preg_replace('/\s+/', ' ', strip_tags($spaced ?? $m[1])));
                     if ($clean === '') return '';
                     preg_match_all('/osisRef="([^"]+)"/', $m[1], $refs);
                     $osisRefs = implode(',', $refs[1] ?? []);
@@ -222,22 +224,36 @@ class OsisFilter implements FilterInterface
             $html
         );
 
-        // Milestones (paragraph markers & custom markers)
+        // Milestones (paragraph markers & line markers)
         $html = preg_replace_callback('/<milestone\s+([^>]*)\/>/i', function ($m) {
             $attrs = $m[1];
             if (preg_match('/type=["\']x-p["\']/i', $attrs)) {
                 $marker = preg_match('/marker=["\']([^"\']*)["\']/i', $attrs, $mm) ? $mm[1] : '';
                 return '<br class="paragraph-break" />' . ($marker !== '' ? '<span class="pilcrow">' . htmlspecialchars($marker, ENT_QUOTES, 'UTF-8') . '</span> ' : '');
             }
+            if (preg_match('/type=["\']line["\']/i', $attrs)) {
+                return '<br />';
+            }
             return '';
         }, $html);
 
-        // Line breaks & milestoned paragraphs
-        $html = preg_replace('/<lb[^>]*\/>/', '<br />', $html);
+        // Line breaks & milestoned paragraphs (<p sID/eID/> and <div sID/eID type="paragraph|x-p"/>)
+        $html = preg_replace('/<lb[^>]*\/>/i', '<br />', $html);
         $html = preg_replace('/<p\s+[^>]*sID=[^>]*\/>/i', '<p>', $html);
         $html = preg_replace('/<p\s+[^>]*eID=[^>]*\/>/i', '</p>', $html);
+        $html = preg_replace('/<div\s+(?=[^>]*type=["\'](?:paragraph|x-p)["\'])(?=[^>]*sID=)[^>]*\/>/i', '<p>', $html);
+        $html = preg_replace('/<div\s+(?=[^>]*type=["\'](?:paragraph|x-p)["\'])(?=[^>]*eID=)[^>]*\/>/i', '</p>', $html);
+        // Strip empty spacer paragraph pairs (e.g. MHCC <div sID type="x-p"/><div eID type="x-p"/>)
+        $html = preg_replace('/<p>\s*<\/p>/i', '', $html);
+        // Hoist heading tags out of <p> (e.g. BaptistConfession1689 <p><title>Paragraph 1</title> text</p>)
+        // so browsers never implicitly close <p> before <h4> and strip paragraph spacing from body text
+        $html = preg_replace('/<p(\s[^>]*)?>\s*(<h[1-6][^>]*>.*?<\/h[1-6]>)\s*/is', '$2<p$1>', $html);
 
-        // Verse/chapter/div markers (structural OSIS tags, strip before poetry conversion)
+        // TitlePage container (e.g. BaptistConfession1689)
+        $html = preg_replace('/<titlePage[^>]*>/i', '<section class="title-page">', $html);
+        $html = preg_replace('/<\/titlePage>/i', '</section>', $html);
+
+        // Verse/chapter/structural div markers (strip remaining non-paragraph OSIS divs before poetry conversion)
         $html = preg_replace('/<\/?verse[^>]*>/', '', $html);
         $html = preg_replace('/<\/?chapter[^>]*>/', '', $html);
         $html = preg_replace('/<\/?div[^>]*>/', '', $html);
@@ -344,8 +360,10 @@ class OsisFilter implements FilterInterface
     {
         // JSword JS.8 fix: strip note bodies, non-canonical titles, and secondary variants BEFORE stripping tags!
         $text = preg_replace('/<note[^>]*>.*?<\/note>/is', '', $text) ?? $text;
-        $text = preg_replace('/<title(?![^>]*(?:type=["\']psalm["\']|canonical=["\']true["\']))[^>]*>.*?<\/title>/is', '', $text) ?? $text;
+        $text = preg_replace('/<title(?![^>]*(?:type=["\']psalm["\']|canonical=["\']true["\']))[^>]*>.*?<\/title>/is', ' ', $text) ?? $text;
         $text = preg_replace('/<seg\s+[^>]*type=["\']x-variant["\'][^>]*subType=["\']x-[2-9]["\'][^>]*>.*?<\/seg>/is', '', $text) ?? $text;
+        // Preserve word/sentence boundaries across block & line-break tags before stripping remaining tags
+        $text = preg_replace('/<\/?(?:p|div|title|l|lg|item|row|cell|tr|td|th|h[1-6]|blockquote)\b[^>]*>|<lb[^>]*\/?>|<br[^>]*\/?>|<milestone[^>]*\/?>/i', ' ', $text) ?? $text;
         // Remove all remaining XML tags
         $text = preg_replace('/<[^>]+>/', '', $text) ?? $text;
         // Decode entities
