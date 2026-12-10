@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -14,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -176,24 +178,69 @@ class GenBookScreen(
                 }
 
                 if (selectedKey != null) {
-                    // Article reader view
+                    // Article reader view with structured paragraph rhythm
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .verticalScroll(rememberScrollState())
-                            .padding(16.dp),
+                            .padding(horizontal = 20.dp, vertical = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         val heading = selectedKey!!.split('/').lastOrNull { it.isNotBlank() } ?: selectedKey!!
                         Text(
-                            text = heading,
+                            text = heading.replace('_', ' '),
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                         )
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            text = entryText ?: "Loading...",
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        val rawBody = entryText
+                        if (rawBody == null) {
+                            Text(
+                                text = "Loading...",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            val paragraphs = remember(rawBody) {
+                                rawBody.split(Regex("\\n{2,}"))
+                                    .map { it.trim() }
+                                    .filter { it.isNotEmpty() }
+                            }
+                            SelectionContainer {
+                                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    paragraphs.forEach { para ->
+                                        val isShortHeading = !para.contains('\n') &&
+                                            para.length <= 72 &&
+                                            !para.endsWith('.') &&
+                                            !para.endsWith(',') &&
+                                            !para.endsWith(';') &&
+                                            (para.startsWith("Chapter ", ignoreCase = true) ||
+                                                para.startsWith("Paragraph ", ignoreCase = true) ||
+                                                para.startsWith("CHAP.", ignoreCase = true) ||
+                                                para.startsWith("PART ", ignoreCase = true) ||
+                                                para == para.uppercase())
+                                        Text(
+                                            text = para,
+                                            style = if (isShortHeading) {
+                                                MaterialTheme.typography.titleMedium.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    lineHeight = 24.sp,
+                                                )
+                                            } else {
+                                                MaterialTheme.typography.bodyLarge.copy(
+                                                    lineHeight = 27.sp,
+                                                )
+                                            },
+                                            color = if (isShortHeading) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onBackground
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     // Prev / Next section bar

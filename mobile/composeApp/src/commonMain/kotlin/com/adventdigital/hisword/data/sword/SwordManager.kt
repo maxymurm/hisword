@@ -96,7 +96,7 @@ class SwordManager(
         stripMarkup: Boolean = true,
     ): String {
         val raw = readRawBibleVerse(moduleKey, bookOsisId, chapter, verse)
-        return if (stripMarkup) filterMarkup(moduleKey, raw) else raw
+        return if (stripMarkup) filterMarkup(moduleKey, raw, preserveLineBreaks = false) else raw
     }
 
     fun readChapter(
@@ -146,14 +146,16 @@ class SwordManager(
 
     // ── Markup Filter Dispatch ───────────────────────────────
 
-    fun filterMarkup(moduleKey: String, text: String): String {
+    fun filterMarkup(moduleKey: String, text: String, preserveLineBreaks: Boolean = false): String {
         val config = configs[moduleKey.lowercase()]
         return when (config?.sourceType) {
-            SwordModuleConfig.SourceType.OSIS -> OsisTextFilter.stripMarkup(text)
-            SwordModuleConfig.SourceType.GBF -> GbfTextFilter.stripMarkup(text)
-            SwordModuleConfig.SourceType.THML -> ThmlTextFilter.stripMarkup(text)
-            SwordModuleConfig.SourceType.TEI -> TeiTextFilter.stripMarkup(text)
-            SwordModuleConfig.SourceType.PLAIN, null -> text.trim()
+            SwordModuleConfig.SourceType.OSIS -> OsisTextFilter.stripMarkup(text, preserveLineBreaks = preserveLineBreaks)
+            SwordModuleConfig.SourceType.GBF -> GbfTextFilter.stripMarkup(text, preserveLineBreaks = preserveLineBreaks)
+            SwordModuleConfig.SourceType.THML -> ThmlTextFilter.stripMarkup(text, preserveLineBreaks = preserveLineBreaks)
+            SwordModuleConfig.SourceType.TEI -> TeiTextFilter.stripMarkup(text, preserveLineBreaks = preserveLineBreaks)
+            SwordModuleConfig.SourceType.PLAIN, null -> {
+                if (preserveLineBreaks) OsisTextFilter.normalizeMultiline(text) else text.trim()
+            }
         }
     }
 
@@ -226,7 +228,7 @@ class SwordManager(
             SwordModuleConfig.ModDrv.RAW_FILES -> getRawFilesReader(moduleKey)?.readVerse(bookOsisId, chapter, verse) ?: ""
             else -> ""
         }
-        return if (stripMarkup) filterMarkup(moduleKey, raw) else raw
+        return if (stripMarkup) filterMarkup(moduleKey, raw, preserveLineBreaks = true) else raw
     }
 
     fun writePersonalCommentary(
@@ -257,7 +259,7 @@ class SwordManager(
             else -> emptyList()
         }
         return if (stripMarkup) {
-            entries.map { (v, raw) -> v to filterMarkup(moduleKey, raw) }
+            entries.map { (v, raw) -> v to filterMarkup(moduleKey, raw, preserveLineBreaks = true) }
         } else {
             entries
         }
@@ -274,7 +276,7 @@ class SwordManager(
             SwordModuleConfig.ModDrv.RAW_GEN_BOOK -> getRawGenBookReader(moduleKey)?.lookup(key) ?: ""
             else -> ""
         }
-        return if (stripMarkup) filterMarkup(moduleKey, raw) else raw
+        return if (stripMarkup) filterMarkup(moduleKey, raw, preserveLineBreaks = true) else raw
     }
 
     fun getDictionaryKeys(moduleKey: String): List<String> {
@@ -294,7 +296,7 @@ class SwordManager(
 
     fun readGenBookEntry(moduleKey: String, key: String, stripMarkup: Boolean = true): String {
         val raw = getRawGenBookReader(moduleKey)?.lookup(key) ?: return ""
-        return if (stripMarkup) filterMarkup(moduleKey, raw) else raw
+        return if (stripMarkup) filterMarkup(moduleKey, raw, preserveLineBreaks = true) else raw
     }
 
     // ── Cipher key management ────────────────────────────────

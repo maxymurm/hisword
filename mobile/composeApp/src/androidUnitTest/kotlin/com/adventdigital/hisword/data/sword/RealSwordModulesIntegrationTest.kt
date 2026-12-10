@@ -102,7 +102,7 @@ class RealSwordModulesIntegrationTest {
             check("Devotional:$key", keys.size >= 365 && entry.isNotEmpty() && !entry.contains('\uFFFD'), "keys=${keys.size} 12.09_len=${entry.length} | $sample")
         }
 
-        // 4. General Books & Essays + SWORD Hymnal (RawGenBook)
+        // 4. General Books & Essays + SWORD Hymnal (RawGenBook) — verify real paragraph/line breaks!
         for (key in listOf("baptistconfession1689", "awpsovereignty", "didacheenglish", "abs_essay_goodsam_swb", "pilgrim", "westminster", "openhymnal")) {
             val resolved = manager.resolveModuleKey(key)
             if (resolved == null) {
@@ -110,13 +110,35 @@ class RealSwordModulesIntegrationTest {
                 continue
             }
             val keys = manager.getGenBookKeys(resolved)
-            val hit = keys.take(15).firstNotNullOfOrNull { k ->
+            val hit = keys.take(25).firstNotNullOfOrNull { k ->
+                val txt = manager.readGenBookEntry(resolved, k).trim()
+                if (txt.length > 250) k to txt else null
+            } ?: keys.take(15).firstNotNullOfOrNull { k ->
                 val txt = manager.readGenBookEntry(resolved, k).trim()
                 if (txt.length > 20) k to txt else null
             }
-            val sample = hit?.second?.replace(Regex("\\s+"), " ")?.take(90) ?: ""
-            check("GenBook:$key", keys.isNotEmpty() && hit != null && !sample.contains('\uFFFD'), "keys=${keys.size} section=${hit?.first} | $sample")
+            val fullText = hit?.second ?: ""
+            val hasLineBreaks = fullText.contains('\n')
+            val paraCount = fullText.split(Regex("\\n{2,}")).count { it.isNotBlank() }
+            val sample = fullText.replace("\n", " ↵ ").take(100)
+            check(
+                "GenBook:$key",
+                keys.isNotEmpty() && hit != null && hasLineBreaks && !fullText.contains('\uFFFD'),
+                "keys=${keys.size} section=${hit?.first} paras=$paraCount hasNewlines=$hasLineBreaks | $sample",
+            )
         }
+
+        // 4b. Verify line breaks on multi-line Devotionals, Dictionaries & Commentaries too!
+        val sme1209 = manager.lookupDictionary(manager.resolveModuleKey("sme")!!, "12.09")
+        check("LineBreaks:sme", sme1209.contains("\n\n"), "paras=${sme1209.split("\n\n").size}")
+        val mcheyne1209 = manager.lookupDictionary(manager.resolveModuleKey("mcheyne")!!, "12.09")
+        check("LineBreaks:mcheyne", mcheyne1209.lines().size >= 4 && !mcheyne1209.contains("9Family"), "lines=${mcheyne1209.lines().size}")
+        val robinsonMorph = manager.lookupDictionary(manager.resolveModuleKey("robinson")!!, "V-AAI-3S")
+        check("LineBreaks:robinson", robinsonMorph.lines().size >= 5, "lines=${robinsonMorph.lines().size}")
+        val augustinJn3 = manager.readCommentary(manager.resolveModuleKey("augustin")!!, "John", 3, 1)
+        check("LineBreaks:augustin", augustinJn3.split("\n\n").size >= 10, "paras=${augustinJn3.split("\n\n").size}")
+        val dtnJn316 = manager.readCommentary(manager.resolveModuleKey("dtn")!!, "John", 3, 16)
+        check("LineBreaks:dtn", dtnJn316.contains("\n\n"), "paras=${dtnJn316.split("\n\n").size}")
 
         // 5. Bibles: Edge drivers & languages
         for ((key, book, ch, v) in listOf(

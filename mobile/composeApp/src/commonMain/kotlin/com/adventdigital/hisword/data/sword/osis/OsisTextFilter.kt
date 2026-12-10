@@ -48,18 +48,43 @@ object OsisTextFilter {
         }
     }
 
-    fun stripMarkup(osisText: String, variantMode: VariantMode = VariantMode.PRIMARY): String {
+    fun stripMarkup(
+        osisText: String,
+        variantMode: VariantMode = VariantMode.PRIMARY,
+        preserveLineBreaks: Boolean = false,
+    ): String {
         if (osisText.isBlank()) return ""
         val preFiltered = filterVariants(osisText, variantMode)
-        if (!preFiltered.contains('<') && !preFiltered.contains('&')) return preFiltered.trim()
+        if (!preFiltered.contains('<') && !preFiltered.contains('&')) {
+            return if (preserveLineBreaks) normalizeMultiline(preFiltered) else preFiltered.replace(Regex("\\s+"), " ").trim()
+        }
 
         val result = StringBuilder(preFiltered.length)
         var i = 0
         var inTag = false
-        var tagName = StringBuilder()
+        val tagName = StringBuilder()
         var readingTagName = false
         var skipContent = false
         var skipTagDepth = 0
+
+        fun appendParagraphBreak() {
+            if (!preserveLineBreaks) {
+                if (result.isNotEmpty() && result.last() != ' ' && result.last() != '\n') result.append(' ')
+                return
+            }
+            if (result.isEmpty()) return
+            if (result.endsWith("\n\n")) return
+            if (result.endsWith("\n")) result.append('\n') else result.append("\n\n")
+        }
+
+        fun appendLineBreak() {
+            if (!preserveLineBreaks) {
+                if (result.isNotEmpty() && result.last() != ' ' && result.last() != '\n') result.append(' ')
+                return
+            }
+            if (result.isEmpty() || result.endsWith("\n")) return
+            result.append('\n')
+        }
 
         while (i < preFiltered.length) {
             val c = preFiltered[i]
@@ -78,40 +103,65 @@ object OsisTextFilter {
                     readingTagName = false
                     val tag = tagName.toString().trim()
                     val tagLower = tag.lowercase()
+                    val isSelfClosing = tag.endsWith("/")
+                    val isClosing = tagLower.startsWith("/")
+                    val baseName = tagLower.removePrefix("/").substringBefore(' ').substringBefore('/').trim()
 
-                    if (tag.endsWith("/")) {
-                        if (tagLower.startsWith("lb") || tagLower.startsWith("milestone") || tagLower.startsWith("l ")) {
-                            if (result.isNotEmpty() && result.last() != '\n' && result.last() != ' ') {
-                                result.append(' ')
+                    if (baseName == "note") {
+                        if (!isSelfClosing) {
+                            if (!isClosing) {
+                                skipContent = true
+                                skipTagDepth++
+                            } else if (skipContent) {
+                                skipTagDepth--
+                                if (skipTagDepth <= 0) {
+                                    skipContent = false
+                                    skipTagDepth = 0
+                                }
                             }
-                        } else if (tagLower.startsWith("q ")) {
-                            val marker = Regex("""marker=["']([^"']*)["']""", RegexOption.IGNORE_CASE)
-                                .find(tag)?.groupValues?.get(1)
-                            if (!marker.isNullOrEmpty() && !skipContent) {
-                                result.append(marker)
+                        }
+                    } else if (!skipContent) {
+                        when (baseName) {
+                            "lb" -> appendLineBreak()
+                            "milestone" -> {
+                                if (tagLower.contains("type=\"x-p\"") || tagLower.contains("type='x-p'")) {
+                                    appendParagraphBreak()
+                                } else if (tagLower.contains("type=\"line\"") || tagLower.contains("type='line'")) {
+                                    appendLineBreak()
+                                }
                             }
-                        }
-                    } else if (tagLower.startsWith("note") && !tagLower.startsWith("/note")) {
-                        skipContent = true
-                        skipTagDepth = 1
-                    } else if (tagLower.startsWith("/note") && skipContent) {
-                        skipTagDepth--
-                        if (skipTagDepth <= 0) {
-                            skipContent = false
-                            skipTagDepth = 0
-                        }
-                    } else if (tagLower.startsWith("p") || tagLower.startsWith("l ") ||
-                        tagLower.startsWith("l>") || tagLower == "lg" ||
-                        tagLower.startsWith("title") || tagLower == "div"
-                    ) {
-                        if (result.isNotEmpty() && result.last() != ' ' && result.last() != '\n') {
-                            result.append(' ')
-                        }
-                    } else if (tagLower.startsWith("/p") || tagLower.startsWith("/l") ||
-                        tagLower.startsWith("/title") || tagLower.startsWith("/div")
-                    ) {
-                        if (result.isNotEmpty() && result.last() != ' ' && result.last() != '\n') {
-                            result.append(' ')
+                            "p", "title", "titlepage", "lg", "list", "table" -> appendParagraphBreak()
+                            "div" -> {
+                                if (tagLower.contains("paragraph") || tagLower.contains("x-p") ||
+                                    tagLower.contains("section") || tagLower.contains("entry") ||
+                                    tagLower.contains("introduction") || isClosing
+                                ) {
+                                    appendParagraphBreak()
+                                }
+                            }
+                            "l", "row" -> appendLineBreak()
+                            "item" -> {
+                                if (!isClosing) {
+                                    appendLineBreak()
+                                    if (preserveLineBreaks) result.append("• ")
+                                } else {
+                                    appendLineBreak()
+                                }
+                            }
+                            "cell" -> {
+                                if (result.isNotEmpty() && result.last() != ' ' && result.last() != '\n') {
+                                    result.append("  ")
+                                }
+                            }
+                            "q" -> {
+                                if (isSelfClosing) {
+                                    val marker = Regex("""marker=["']([^"']*)["']""", RegexOption.IGNORE_CASE)
+                                        .find(tag)?.groupValues?.get(1)
+                                    if (!marker.isNullOrEmpty()) {
+                                        result.append(marker)
+                                    }
+                                }
+                            }
                         }
                     }
                 } else {
@@ -124,13 +174,27 @@ object OsisTextFilter {
             }
 
             if (!skipContent) {
-                result.append(c)
+                // Inside OSIS XML, raw source newlines are soft-wrap whitespace; real breaks come from tags
+                result.append(if (c == '\r' || c == '\n') ' ' else c)
             }
             i++
         }
 
-        return decodeXmlEntities(result.toString())
-            .replace(Regex("\\s+"), " ")
+        val decoded = decodeXmlEntities(result.toString())
+        return if (preserveLineBreaks) {
+            normalizeMultiline(decoded)
+        } else {
+            decoded.replace(Regex("\\s+"), " ").trim()
+        }
+    }
+
+    internal fun normalizeMultiline(text: String): String {
+        return text
+            .replace("\r\n", "\n")
+            .replace("\r", "\n")
+            .split('\n')
+            .joinToString("\n") { line -> line.replace(Regex("[ \\t]+"), " ").trim() }
+            .replace(Regex("\\n{3,}"), "\n\n")
             .trim()
     }
 

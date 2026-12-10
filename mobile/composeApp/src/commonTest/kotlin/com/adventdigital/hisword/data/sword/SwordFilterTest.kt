@@ -123,6 +123,30 @@ class TeiTextFilterTest {
         assertTrue(result.contains("1."))
         assertTrue(result.contains("first meaning"))
     }
+
+    @Test
+    fun preserveLineBreaksAcrossAllFourFilters() {
+        val osis = "<title>Chapter 1</title><p>First paragraph.</p><p>Second paragraph.</p>"
+        val osisFormatted = OsisTextFilter.stripMarkup(osis, preserveLineBreaks = true)
+        assertTrue(osisFormatted.contains("\n\n"), "OSIS must preserve paragraph breaks: $osisFormatted")
+        assertTrue(osisFormatted.contains("Chapter 1\n\nFirst paragraph.\n\nSecond paragraph."))
+
+        val thml = "<h3>Hymn</h3><p>Stanza 1</p><p>Stanza 2</p>"
+        val thmlFormatted = ThmlTextFilter.stripMarkup(thml, preserveLineBreaks = true)
+        assertEquals("Hymn\n\nStanza 1\n\nStanza 2", thmlFormatted)
+
+        val thmlBr = "<br />Family Reading: <scripRef>2Chr 9</scripRef><br />Secret Reading: <scripRef>Luke 23</scripRef>"
+        val thmlBrFormatted = ThmlTextFilter.stripMarkup(thmlBr, preserveLineBreaks = true)
+        assertEquals("Family Reading: 2Chr 9\nSecret Reading: Luke 23", thmlBrFormatted)
+
+        val gbf = "3:16\n  on (a-16)\n  <FI>Eis<Fi>.\n\n  so (b-3)\n  Next note."
+        val gbfFormatted = GbfTextFilter.stripMarkup(gbf, preserveLineBreaks = true)
+        assertTrue(gbfFormatted.contains("\n\n"), "GBF must preserve blank-line paragraphs: $gbfFormatted")
+
+        val tei = """<hi type="italic">Part of Speech</hi>: Verb<lb/><hi type="italic">Tense</hi>: Aorist"""
+        val teiFormatted = TeiTextFilter.stripMarkup(tei, preserveLineBreaks = true)
+        assertEquals("Part of Speech: Verb\nTense: Aorist", teiFormatted)
+    }
 }
 
 class ByteUtilsTest {

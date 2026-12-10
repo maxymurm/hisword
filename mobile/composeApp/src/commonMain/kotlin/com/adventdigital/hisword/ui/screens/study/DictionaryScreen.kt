@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
@@ -146,7 +147,19 @@ class DictionaryScreen(
                                 }
                             }
                             Spacer(Modifier.height(8.dp))
-                            Text(state.definition, style = MaterialTheme.typography.bodyMedium)
+                            val defParagraphs = remember(state.definition) {
+                                state.definition.split(Regex("\\n{2,}"))
+                                    .map { it.trim() }
+                                    .filter { it.isNotEmpty() }
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                defParagraphs.forEach { para ->
+                                    Text(
+                                        text = para,
+                                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 23.sp),
+                                    )
+                                }
+                            }
                         }
                     }
                 } else if (state.filteredKeys.isNotEmpty()) {

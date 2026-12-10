@@ -331,16 +331,29 @@ fun DevotionalDetailView(
         HorizontalDivider()
         Spacer(modifier = Modifier.height(16.dp))
 
-        Text(
-            text = devotional.body,
-            style = MaterialTheme.typography.bodyLarge.copy(
-                fontSize = readerPrefs.fontSize.sp,
-                lineHeight = (readerPrefs.fontSize * readerPrefs.lineSpacing).sp,
-                fontFamily = readerPrefs.fontOption.toFontFamily(),
-                fontWeight = if (readerPrefs.boldText) FontWeight.Bold else FontWeight.Normal,
-                color = readerPrefs.effectiveTextColor,
-            ),
-        )
+        val devotionalParagraphs = remember(devotional.body) {
+            devotional.body.split(Regex("\\n{2,}"))
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            devotionalParagraphs.forEach { para ->
+                val isSectionHeader = !para.contains('\n') && para.length <= 50 && (
+                    para.startsWith("Morning", ignoreCase = true) ||
+                        para.startsWith("Evening", ignoreCase = true)
+                    )
+                Text(
+                    text = para,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = if (isSectionHeader) (readerPrefs.fontSize + 2f).sp else readerPrefs.fontSize.sp,
+                        lineHeight = (readerPrefs.fontSize * readerPrefs.lineSpacing).sp,
+                        fontFamily = readerPrefs.fontOption.toFontFamily(),
+                        fontWeight = if (isSectionHeader || readerPrefs.boldText) FontWeight.Bold else FontWeight.Normal,
+                        color = readerPrefs.effectiveTextColor,
+                    ),
+                )
+            }
+        }
 
         if (inlineRefs.isNotEmpty()) {
             Spacer(modifier = Modifier.height(14.dp))

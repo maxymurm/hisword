@@ -14,22 +14,51 @@ object TeiTextFilter {
     private val noteRegex = Regex("""<note[^>]*>(.*?)</note>""", RegexOption.DOT_MATCHES_ALL)
     private val htmlTagRegex = Regex("""<[^>]+>""")
 
-    fun stripMarkup(teiText: String): String {
-        if (teiText.isBlank()) return ""
-        if (!teiText.contains('<') && !teiText.contains('&')) return teiText.trim()
+    private val lbRegex = Regex("""<(?:lb|br)\b[^>]*\/?>""", RegexOption.IGNORE_CASE)
+    private val blockBreakRegex = Regex("""</?(?:p|form|div\d?|table)\b[^>]*>""", RegexOption.IGNORE_CASE)
+    private val lineBreakBlockRegex = Regex("""</?(?:sense|def|etym|xr|row)\b[^>]*>""", RegexOption.IGNORE_CASE)
+    private val itemOpenRegex = Regex("""<item\b[^>]*>""", RegexOption.IGNORE_CASE)
 
-        var text = teiText
+    fun stripMarkup(teiText: String, preserveLineBreaks: Boolean = false): String {
+        if (teiText.isBlank()) return ""
+        if (!teiText.contains('<') && !teiText.contains('&')) {
+            return if (preserveLineBreaks) OsisTextFilter.normalizeMultiline(teiText) else teiText.replace(Regex("\\s+"), " ").trim()
+        }
+
+        // In TEI XML, source newlines are formatting whitespace; structural breaks come from tags
+        var text = teiText.replace('\r', ' ').replace('\n', ' ')
         text = entryRegex.replace(text, "")
         text = orthRegex.replace(text, "$1 ")
         text = pronRegex.replace(text) { "[${it.groupValues[1]}] " }
         text = usgRegex.replace(text) { "(${it.groupValues[1]}) " }
         text = gramPosRegex.replace(text) { "${it.groupValues[1]} " }
-        text = senseWithNRegex.replace(text) { "${it.groupValues[1]}. " }
+        text = senseWithNRegex.replace(text) { m ->
+            val n = m.groupValues[1].trim()
+            val dot = if (n.isNotEmpty() && !n.endsWith(".") && !n.endsWith(")")) "." else ""
+            if (preserveLineBreaks) "\n$n$dot " else "$n$dot "
+        }
         text = refRegex.replace(text, "$1")
-        text = etymRegex.replace(text) { "[Etym: ${it.groupValues[1]}] " }
+        text = etymRegex.replace(text) {
+            if (preserveLineBreaks) "\n[Etym: ${it.groupValues[1]}]\n" else "[Etym: ${it.groupValues[1]}] "
+        }
         text = noteRegex.replace(text) { "(${it.groupValues[1]}) " }
-        text = htmlTagRegex.replace(text, " ")
+        if (preserveLineBreaks) {
+            text = lbRegex.replace(text, "\n")
+            text = itemOpenRegex.replace(text, "\n• ")
+            text = blockBreakRegex.replace(text, "\n\n")
+            text = lineBreakBlockRegex.replace(text, "\n")
+        } else {
+            text = lbRegex.replace(text, " ")
+            text = itemOpenRegex.replace(text, " ")
+            text = blockBreakRegex.replace(text, " ")
+            text = lineBreakBlockRegex.replace(text, " ")
+        }
+        text = htmlTagRegex.replace(text, "")
         text = OsisTextFilter.decodeXmlEntities(text)
-        return text.replace(Regex("\\s+"), " ").trim()
+        return if (preserveLineBreaks) {
+            OsisTextFilter.normalizeMultiline(text)
+        } else {
+            text.replace(Regex("\\s+"), " ").trim()
+        }
     }
 }

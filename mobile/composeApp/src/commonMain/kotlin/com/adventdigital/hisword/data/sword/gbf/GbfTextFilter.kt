@@ -11,26 +11,45 @@ object GbfTextFilter {
     private val crossRefRegex = Regex("<RX\\s*([^>]*)>", RegexOption.DOT_MATCHES_ALL)
     private val remainingTagRegex = Regex("<[A-Z][A-Za-z0-9]*>")
 
-    fun stripMarkup(gbfText: String): String {
+    fun stripMarkup(gbfText: String, preserveLineBreaks: Boolean = false): String {
         if (gbfText.isBlank()) return ""
-        if (!gbfText.contains('<')) return gbfText.trim()
+        if (!gbfText.contains('<')) {
+            return if (preserveLineBreaks) {
+                com.adventdigital.hisword.data.sword.osis.OsisTextFilter.normalizeMultiline(gbfText)
+            } else {
+                gbfText.replace(Regex("\\s+"), " ").trim()
+            }
+        }
 
         var text = gbfText
         text = footnoteRegex.replace(text, "")
         text = text.replace("<RB>", "")
         text = text.replace("<CG>", "\u0001GT\u0001").replace("<CT>", "\u0001LT\u0001")
+        if (preserveLineBreaks) {
+            text = Regex("<PP>(.*?)<Pp>", RegexOption.DOT_MATCHES_ALL).replace(text, "\n$1\n")
+            text = titleRegex.replace(text, "\n\n$2\n\n")
+        } else {
+            text = titleRegex.replace(text, "$2 ")
+        }
         text = pairRegex.replace(text, "$2")
-        text = titleRegex.replace(text, "$2 ")
         text = text.replace("<FN>", "").replace("<Fn>", "")
         text = boundaryStrongsRegex.replace(text, "")
         text = strongsRegex.replace(text, "")
         text = morphRegex.replace(text, "")
         text = pairedCrossRefRegex.replace(text, "$1")
         text = crossRefRegex.replace(text, "")
-        text = text.replace("<CM>", " ").replace("<CL>", " ").replace("<CI>", " ")
+        text = if (preserveLineBreaks) {
+            text.replace("<CM>", "\n\n").replace("<CL>", "\n").replace("<CI>", "  ")
+        } else {
+            text.replace("<CM>", " ").replace("<CL>", " ").replace("<CI>", " ")
+        }
         text = remainingTagRegex.replace(text, "")
         text = text.replace("\u0001GT\u0001", ">").replace("\u0001LT\u0001", "<")
-        return text.replace(Regex("\\s+"), " ").trim()
+        return if (preserveLineBreaks) {
+            com.adventdigital.hisword.data.sword.osis.OsisTextFilter.normalizeMultiline(text)
+        } else {
+            text.replace(Regex("\\s+"), " ").trim()
+        }
     }
 
     fun extractWithStrongs(gbfText: String): String {
