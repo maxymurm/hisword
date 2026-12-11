@@ -168,7 +168,7 @@
 
 ## 7. iPhone Duo, iPad & Adaptive Multi-Window Verification (`T-DUO.*`)
 
-> Ported from the iPhone Duo & iPad Adaptive Layout Architecture (§§0–11) into `mobile/iosApp`, `mobile/composeApp/src/iosMain`, `mobile/composeApp/src/commonMain`, and `.github/workflows/ci.yml`.
+> Ported from the iPhone Duo & iPad Adaptive Layout Architecture (§§0–11) into `mobile/iosApp`, `mobile/composeApp/src/iosMain`, `mobile/composeApp/src/commonMain`, and `.github/workflows/ci.yml`. Full HisWord-adapted guide & hardware sign-off tracker: **`docs/IPHONE_DUO_ADAPTIVE_LAYOUT_GUIDE.md`**.
 
 | ID | Area | Check | Status | Evidence |
 |---|---|---|---|---|

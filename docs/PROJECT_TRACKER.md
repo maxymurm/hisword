@@ -38,6 +38,7 @@ Legend: **Done** = implemented & wired end-to-end | **Partial** = core exists, g
 | **Verse Image Cards** | **Done** (`VerseImageController`) | **Done** (`VerseImageModal.tsx`) | **Done** (`VerseImageCardDialog` + Android PNG `FileProvider` / iOS share) | — |
 | **Export & Print** | **Done** (MD, HTML, real OOXML `.docx`, print-PDF) | **Done** (`Export.tsx`, `PrintController`) | **Done** (`MarkerExportService` JSON/Text export + JSON import in `SettingsScreen`) | — |
 | **Widgets / Crash Reporting / CI** | **Done** (Sanctum + `/api/v1/auth/social`, 617 PHPUnit tests green, CI + Playwright) | **Done** (Auth + PWA + SW BG Sync) | **Done** (Glance VOTD Widget + iOS WidgetKit, Sentry SDK, WorkManager, Credential Mgr, AES-GCM/Keychain, BuildConfig, ProGuard + R8 Release APK, iOS PKZIP + `.onOpenURL`) | Production secrets & Billing (`DECISION 5`) |
+| **iPhone Duo / iPad / Tablet Adaptive Layout** | N/A | **Done** (Responsive Tailwind + Editorial Sanctuary) | **Done** (`AdaptiveLayout.kt`, `iOSApp.swift` iOS 27.1 `toolbarVerticalEdge` + `-HisWordDebugVerticalBarEdge`, `IosWindowSceneHelper`, `720dp`/`840dp`/`520dp`, `ReaderResizeAnchor`, 2-pane Bookmarks Split View, CI API guard) | Real iPhone Duo / Xcode 27.1 sign-off — see `docs/IPHONE_DUO_ADAPTIVE_LAYOUT_GUIDE.md` |
 
 ---
 

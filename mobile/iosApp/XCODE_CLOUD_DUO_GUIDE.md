@@ -1,6 +1,7 @@
 # HisWord iOS — iPhone Duo, iPad & Xcode Cloud Build Guide
 
-> Aligns HisWord iOS (`com.adventdigital.hisword`) with Apple's **iPhone Duo** and **iPad Multi-Window** checklist (iOS 17.0+ deployment target, Xcode 27.1 / iOS 27.1 SDK).
+> Aligns HisWord iOS (`com.adventdigital.hisword`) with Apple's **iPhone Duo** and **iPad Multi-Window** checklist (iOS 17.0+ deployment target, Xcode 27.1 / iOS 27.1 SDK).  
+> **Full HisWord Guide & Live Tracker (§§0–11):** [`docs/IPHONE_DUO_ADAPTIVE_LAYOUT_GUIDE.md`](../../docs/IPHONE_DUO_ADAPTIVE_LAYOUT_GUIDE.md)
 
 ---
 
