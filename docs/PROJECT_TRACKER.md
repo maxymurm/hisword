@@ -39,6 +39,7 @@ Legend: **Done** = implemented & wired end-to-end | **Partial** = core exists, g
 | **Export & Print** | **Done** (MD, HTML, real OOXML `.docx`, print-PDF) | **Done** (`Export.tsx`, `PrintController`) | **Done** (`MarkerExportService` JSON/Text export + JSON import in `SettingsScreen`) | — |
 | **Widgets / Crash Reporting / CI** | **Done** (Sanctum + `/api/v1/auth/social`, 617 PHPUnit tests green, CI + Playwright) | **Done** (Auth + PWA + SW BG Sync) | **Done** (Glance VOTD Widget + iOS WidgetKit, Sentry SDK, WorkManager, Credential Mgr, AES-GCM/Keychain, BuildConfig, ProGuard + R8 Release APK, iOS PKZIP + `.onOpenURL`) | Production secrets & Billing (`DECISION 5`) |
 | **iPhone Duo / iPad / Tablet Adaptive Layout** | N/A | **Done** (Responsive Tailwind + Editorial Sanctuary) | **Done** (`AdaptiveLayout.kt`, `iOSApp.swift` iOS 27.1 `toolbarVerticalEdge` + `-HisWordDebugVerticalBarEdge`, `IosWindowSceneHelper`, `720dp`/`840dp`/`520dp`, `ReaderResizeAnchor`, 2-pane Bookmarks Split View, CI API guard) | Real iPhone Duo / Xcode 27.1 sign-off — see `docs/IPHONE_DUO_ADAPTIVE_LAYOUT_GUIDE.md` |
+| **Android Foldables & Large Screens** | N/A | N/A | **Done** (`androidx.window:window:1.3.0`, `MainActivity` `WindowInfoTracker` + `WindowMetricsCalculator`, Book Mode hinge-aligned Split View & Parallel Reader, Tabletop Mode Study Deck, `resizeableActivity="true"`, predictive back, `hisword_debug_posture`, CI guard) | Physical OEM foldable & Play Console screenshots — see `docs/ANDROID_FOLDABLES_ADAPTIVE_LAYOUT_GUIDE.md` |
 
 ---
 

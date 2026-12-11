@@ -163,6 +163,7 @@
 | `BUG-28` | Android & iOS | `GenBookScreen`, `DevotionsScreen`, and `DictionaryScreen` rendered body text as a single flat `Text()` without paragraph spacing or heading hierarchy | Upgraded all 3 Compose screens to render `\n\n`-split structured paragraph blocks (`12–14.dp` rhythm), bold section/chapter/Morning/Evening headings, comfortable `23–27.sp` line height, and `SelectionContainer` |
 | `BUG-29` | Android & iOS (Compose) | `.fillMaxWidth().widthIn(max = ...)` modifier order locked `minWidth` to full viewport width before `widthIn(max)` ran, preventing readable `720dp`/`840dp` columns & `520dp` pills from centering on tablets (caught via live tablet UI bounds inspection!) | Reordered to `.widthIn(max = ...).fillMaxWidth()` across `AdaptiveLayout.kt`, `HomeScreen.kt`, `BibleReaderScreen.kt`, and `BookmarksScreen.kt` — verified exact pixel centering (`516..2152` on `2560px` Home & `616..1944` on `2560px` Reader) |
 | `BUG-30` | Android & iOS (Compose) | Top tab (`Home`) in `AdaptiveVerticalTabBar` overlapped the Android status bar clock (`9:29`) on tablets when not in Duo shared-column mode (caught via live tablet Home screenshot inspection) | Applied `statusBarsPadding().navigationBarsPadding()` to `AdaptiveVerticalTabBar` when `!layout.tabsShareSystemColumn` (`navigationBarsPadding()` only when sharing Duo status column with 96pt clearance) |
+| `BUG-31` | Android & iOS (Compose) | Bookmarks Detail pane action `Row` squeezed `"Delete"` vertically letter-by-letter (`D/e/l/e/t/e`) inside the `~360dp` right half of Android Foldable Book Mode (caught via `03_foldable_book_mode_bookmarks.png` inspection!) | Replaced action & label `Row`s in `BookmarksScreen.kt` with `FlowRow` (`maxLines = 1`) so buttons wrap neatly onto 2 rows in Book Mode while staying 1 row on wide tablets |
 
 ---
 
@@ -181,3 +182,20 @@
 | `T-DUO.7` | §6/§9 Foldable Resize Anchor | Live mid-chapter resize from Tablet (`2560×1600`) → Unfolded Foldable (`2208×1840 @ 420dpi`): `ReaderResizeAnchor` preserves scrolled verse position (`vv. 5–11`) across re-measurement passes | ✅ PASS | `docs/screenshots/adaptive/04_foldable_reader_resize_anchor.png` |
 | `T-DUO.8` | §0 Compact Phone Regression | Restored native phone (`411×915dp`): floating bottom Sanctuary pill dock intact, full-width cards, zero regressions | ✅ PASS | `docs/screenshots/adaptive/05_phone_compact_floating_pill.png` |
 | `T-DUO.9` | §11 Real Hardware Sign-Off | Physical iPhone Duo fold/unfold + Xcode 27.1 Xcode Cloud archive + App Store Duo screenshots (requires macOS / real Duo hardware) | ⏳ DEFERRED | Checklist in `mobile/iosApp/XCODE_CLOUD_DUO_GUIDE.md` |
+
+---
+
+## 8. Android Foldables, Tablets & Large-Screen Verification (`T-FOLD.*`)
+
+> Full HisWord-adapted guide & hardware sign-off tracker: **`docs/ANDROID_FOLDABLES_ADAPTIVE_LAYOUT_GUIDE.md`**.
+
+| ID | Area | Check | Status | Evidence |
+|---|---|---|---|---|
+| `T-FOLD.1` | §1/§2 Manifest & API Audit | `androidx.window:window:1.3.0`, `resizeableActivity="true"`, `enableOnBackInvokedCallback="true"`, `<layout minWidth="320dp" minHeight="360dp"/>`, full `configChanges`, zero `screenOrientation` locks / `defaultDisplay` / `getRealMetrics` / `displayMetrics.widthPixels`; enforced in CI | ✅ PASS | `AndroidManifest.xml`, `MainActivity.kt`, `.github/workflows/ci.yml` (`mobile-tests`) |
+| `T-FOLD.2` | §0/§5 Posture Engine & Tests | `WindowInfoTracker` + `WindowMetricsCalculator` streaming `FoldPosture` (`FLAT`/`BOOK`/`TABLETOP`) & `HingeBoundsDp`, zero-width crease min gap (`12dp`/`16dp`), `--es hisword_debug_posture` live override | ✅ PASS | `AdaptiveLayout.kt`, `MainActivity.kt`, `AdaptiveLayoutTest.kt` (**14/14** adaptive; **366/366** total PASS) |
+| `T-FOLD.3` | §4 Folded Cover Display | Compact phone / cover screen (`411×915dp`): floating bottom Sanctuary pill dock, full-width cards | ✅ PASS | `docs/screenshots/foldables/01_foldable_cover_compact.png` |
+| `T-FOLD.4` | §4 Unfolded Flat Inner Display | Unfolded flat (`2208×1840 @ 420dpi` = `841×701dp`): `76dp` leading vertical sidebar below status bar, centered `840dp` Home, zero bottom pill | ✅ PASS | `docs/screenshots/foldables/02_foldable_flat_unfolded.png` |
+| `T-FOLD.5` | §5 Book Mode (Bookmarks) | Half-opened vertical hinge (`841×701dp`, `BOOK`): Master list & Detail pane aligned to opposite sides of `24dp` hinge gap + `FlowRow` actions (`BUG-31` fixed) | ✅ PASS | `docs/screenshots/foldables/03_foldable_book_mode_bookmarks.png` |
+| `T-FOLD.6` | §5 Tabletop Mode (Reader) | Half-opened horizontal hinge (`701×841dp`, `TABLETOP`): `I TIMOTHY 3` Scripture in upper half above crease + `TABLETOP STUDY DECK` (`‹ Prev`, `Listen`, `Next ›`, `Aa Typography`, `Parallel Split`) in lower half | ✅ PASS | `docs/screenshots/foldables/04_foldable_tabletop_reader.png` |
+| `T-FOLD.7` | §5 Book Mode (Parallel Split) | Parallel Bible (`KJV`) & Commentary (`Matthew Henry's`) aligned cleanly left & right of center `24dp` vertical hinge crease | ✅ PASS | `docs/screenshots/foldables/05_foldable_book_mode_split_reader.png` |
+| `T-FOLD.8` | §11 Physical OEM & Play Console | Physical Pixel Fold / Galaxy Z Fold / Galaxy Z Flip / Chromebook QA + Play Console 7"/10"/Foldable store screenshots | ⏳ DEFERRED | Checklist in `docs/ANDROID_FOLDABLES_ADAPTIVE_LAYOUT_GUIDE.md` §11 |

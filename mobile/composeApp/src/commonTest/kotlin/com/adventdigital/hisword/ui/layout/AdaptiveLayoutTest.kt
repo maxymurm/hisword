@@ -211,6 +211,139 @@ class AdaptiveLayoutTest {
         assertTrue(unfoldedFoldable.usesVerticalTabBar)
     }
 
+    // ---- Android Foldable Postures (Book Mode, Tabletop Mode, Folded Cover, Split-Screen) ----
+
+    @Test
+    fun androidFoldableCoverDisplayKeepsCompactPhoneLayout() {
+        AdaptiveLayoutBridge.updateFromAndroid(
+            widthDp = 360f,
+            heightDp = 800f,
+            foldPosture = FoldPosture.FLAT,
+            hinge = null,
+        )
+        val state = AdaptiveLayoutState.fromWindowDimensions(
+            widthDp = 360f,
+            heightDp = 800f,
+            nativeMetrics = AdaptiveLayoutBridge.nativeMetrics.value,
+        )
+
+        assertFalse(state.isWideLayout)
+        assertFalse(state.usesVerticalTabBar)
+        assertFalse(state.isBookMode)
+        assertFalse(state.isTabletopMode)
+        assertFalse(state.hasSeparatingVerticalHinge)
+        assertEquals(0f, state.verticalHingeGapDp)
+        assertEquals(120f, state.readerTabBarClearanceDp)
+    }
+
+    @Test
+    fun androidFoldableBookModeAlignsSplitPanesAroundVerticalHinge() {
+        val hinge = HingeBoundsDp(
+            leftDp = 408f,
+            topDp = 0f,
+            rightDp = 432f,
+            bottomDp = 701f,
+            orientation = HingeOrientation.VERTICAL,
+            isSeparating = true,
+            isOccluding = true,
+        )
+        AdaptiveLayoutBridge.updateFromAndroid(
+            widthDp = 840f,
+            heightDp = 701f,
+            foldPosture = FoldPosture.BOOK,
+            hinge = hinge,
+        )
+        val state = AdaptiveLayoutState.fromWindowDimensions(
+            widthDp = 840f,
+            heightDp = 701f,
+            nativeMetrics = AdaptiveLayoutBridge.nativeMetrics.value,
+        )
+
+        assertTrue(state.isWideLayout)
+        assertTrue(state.isBookMode)
+        assertFalse(state.isTabletopMode)
+        assertTrue(state.hasSeparatingVerticalHinge)
+        assertEquals(408f, state.verticalHingeLeadingPaneWidthDp)
+        assertEquals(24f, state.verticalHingeGapDp)
+        assertEquals(40f, state.readerTabBarClearanceDp)
+    }
+
+    @Test
+    fun androidFoldableTabletopModeSplitsTopReadingAndBottomDeckAroundHorizontalHinge() {
+        val hinge = HingeBoundsDp(
+            leftDp = 0f,
+            topDp = 390f,
+            rightDp = 701f,
+            bottomDp = 414f,
+            orientation = HingeOrientation.HORIZONTAL,
+            isSeparating = true,
+            isOccluding = true,
+        )
+        AdaptiveLayoutBridge.updateFromAndroid(
+            widthDp = 701f,
+            heightDp = 804f,
+            foldPosture = FoldPosture.TABLETOP,
+            hinge = hinge,
+        )
+        val state = AdaptiveLayoutState.fromWindowDimensions(
+            widthDp = 701f,
+            heightDp = 804f,
+            nativeMetrics = AdaptiveLayoutBridge.nativeMetrics.value,
+        )
+
+        assertTrue(state.isWideLayout)
+        assertTrue(state.isTabletopMode)
+        assertFalse(state.isBookMode)
+        assertTrue(state.hasSeparatingHorizontalHinge)
+        assertEquals(390f, state.horizontalHingeTopPaneHeightDp)
+        assertEquals(24f, state.horizontalHingeGapDp)
+    }
+
+    @Test
+    fun androidSplitScreenNarrowWindowOnFoldableStaysCompact() {
+        AdaptiveLayoutBridge.updateFromAndroid(
+            widthDp = 410f,
+            heightDp = 701f,
+            foldPosture = FoldPosture.FLAT,
+            hinge = null,
+        )
+        val state = AdaptiveLayoutState.fromWindowDimensions(
+            widthDp = 410f,
+            heightDp = 701f,
+            nativeMetrics = AdaptiveLayoutBridge.nativeMetrics.value,
+        )
+
+        assertFalse(state.isWideLayout)
+        assertFalse(state.usesVerticalTabBar)
+        assertNull(state.verticalHingeLeadingPaneWidthDp)
+        assertNull(state.horizontalHingeTopPaneHeightDp)
+    }
+
+    @Test
+    fun androidZeroWidthNonOccludingCreaseStillEnforcesMinimumHingeGap() {
+        val zeroWidthFold = HingeBoundsDp(
+            leftDp = 420f,
+            topDp = 0f,
+            rightDp = 420f,
+            bottomDp = 700f,
+            orientation = HingeOrientation.VERTICAL,
+            isSeparating = true,
+            isOccluding = false,
+        )
+        val state = AdaptiveLayoutState(
+            windowWidthDp = 840f,
+            windowHeightDp = 700f,
+            horizontalSizeClass = WindowSizeClass.REGULAR,
+            verticalSizeClass = WindowSizeClass.REGULAR,
+            foldPosture = FoldPosture.BOOK,
+            hinge = zeroWidthFold,
+        )
+
+        assertTrue(state.hasSeparatingVerticalHinge)
+        assertEquals(12f, state.verticalHingeGapDp)
+        assertEquals(420f, state.verticalHingeLeadingPaneWidthDp)
+    }
+
     private class InMemorySettings : Settings {
         private val data = mutableMapOf<String, Any>()
         override val keys: Set<String> get() = data.keys
