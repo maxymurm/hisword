@@ -116,6 +116,18 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Audit iOS Swift & iosMain against forbidden iPhone Duo APIs
+        run: |
+          HITS=$(grep -rnE --include='*.swift' --include='*.plist' --include='*.kt' --include='*.m' --include='*.mm' --include='*.h' \
+            "UIScreen\.main|userInterfaceIdiom|statusBarOrientation|UIDevice\.current.*orientation|sharedApplication\.keyWindow|UIRequiresFullScreen" \
+            iosApp composeApp/src/iosMain | grep -vE ':[0-9]+:[[:space:]]*(//|\*|/\*)' || true)
+          if [ -n "$HITS" ]; then
+            echo "ERROR: Forbidden iPhone Duo / multi-window API found:"
+            echo "$HITS"
+            exit 1
+          fi
+          echo "iPhone Duo / Multi-Window static API audit passed."
+
       - name: Compile iOS Simulator Kotlin framework
         run: ./gradlew :composeApp:compileKotlinIosSimulatorArm64 --stacktrace
 
