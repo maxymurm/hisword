@@ -60,7 +60,7 @@ import org.koin.core.component.inject
 
 class BookmarksScreen : Screen {
 
-    @OptIn(ExperimentalMaterial3Api::class)
+    @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
@@ -292,16 +292,20 @@ class BookmarksScreen : Screen {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("No items yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                } else if (layout.isWideLayout) {
-                    // Wide Layout Master-Detail Split View (iPad, wide Split View, Duo open, Tablet/Foldable — §3d)
+                } else if (layout.isWideLayout || layout.isBookMode) {
+                    // Wide Layout & Foldable Book Mode Master-Detail Split View (hinge-aware when vertical fold separates panes)
                     val pickedMarker = remember(displayedMarkers, pickedMarkerId) {
                         displayedMarkers.firstOrNull { it.id == pickedMarkerId } ?: displayedMarkers.firstOrNull()
                     }
+                    val hingeMasterWidthDp = layout.verticalHingeLeadingPaneWidthDp
+                    val masterModifier = if (hingeMasterWidthDp != null) {
+                        Modifier.width(hingeMasterWidthDp.dp).fillMaxHeight()
+                    } else {
+                        Modifier.widthIn(min = 320.dp, max = 380.dp).fillMaxHeight()
+                    }
                     Row(modifier = Modifier.fillMaxSize()) {
                         LazyColumn(
-                            modifier = Modifier
-                                .widthIn(min = 320.dp, max = 380.dp)
-                                .fillMaxHeight(),
+                            modifier = masterModifier,
                             contentPadding = PaddingValues(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -339,12 +343,29 @@ class BookmarksScreen : Screen {
                             }
                         }
 
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .width(0.5.dp)
-                                .background(MaterialTheme.colorScheme.outlineVariant),
-                        )
+                        if (layout.hasSeparatingVerticalHinge) {
+                            // Physical foldable hinge crease avoidance gap
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .width(layout.verticalHingeGapDp.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .width(1.dp)
+                                        .background(MaterialTheme.colorScheme.outlineVariant),
+                                )
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .width(0.5.dp)
+                                    .background(MaterialTheme.colorScheme.outlineVariant),
+                            )
+                        }
 
                         // Detail Pane
                         Box(
@@ -429,23 +450,29 @@ class BookmarksScreen : Screen {
                                     }
 
                                     if (labels.isNotEmpty()) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
                                             labels.forEach { lbl ->
-                                                SuggestionChip(onClick = {}, label = { Text(lbl.title) })
+                                                SuggestionChip(onClick = {}, label = { Text(lbl.title, maxLines = 1) })
                                             }
                                         }
                                     }
 
                                     HorizontalDivider()
 
-                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
                                         Button(
                                             onClick = { navigator.push(BibleReaderScreen(initialAri = pickedMarker.ari)) },
                                         ) {
-                                            Text("Open in Reader")
+                                            Text("Open in Reader", maxLines = 1)
                                         }
                                         OutlinedButton(onClick = { showEditMarkerDialog = pickedMarker }) {
-                                            Text("Edit")
+                                            Text("Edit", maxLines = 1)
                                         }
                                         OutlinedButton(
                                             onClick = {
@@ -453,7 +480,7 @@ class BookmarksScreen : Screen {
                                                 clipboardManager.setText(AnnotatedString(copyText))
                                             },
                                         ) {
-                                            Text("Copy")
+                                            Text("Copy", maxLines = 1)
                                         }
                                         TextButton(
                                             onClick = {
@@ -461,7 +488,7 @@ class BookmarksScreen : Screen {
                                                 pickedMarkerId = null
                                             },
                                         ) {
-                                            Text("Delete", color = MaterialTheme.colorScheme.error)
+                                            Text("Delete", color = MaterialTheme.colorScheme.error, maxLines = 1)
                                         }
                                     }
                                 }

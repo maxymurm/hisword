@@ -33,6 +33,7 @@ import com.adventdigital.hisword.domain.model.Verse
 import com.adventdigital.hisword.domain.repository.BibleReaderFactory
 import com.adventdigital.hisword.domain.repository.BibleVersionRepository
 import com.adventdigital.hisword.domain.repository.ModuleInfo
+import com.adventdigital.hisword.ui.layout.LocalAdaptiveLayout
 import com.adventdigital.hisword.ui.screens.goto.GotoScreen
 import com.adventdigital.hisword.ui.theme.ReaderPreferences
 import com.adventdigital.hisword.ui.theme.ReaderPreferencesStore
@@ -70,6 +71,7 @@ class SplitReaderScreen(
         val viewModel = rememberScreenModel { SplitReaderViewModel() }
         val state by viewModel.state.collectAsState()
         val prefs by ReaderPreferencesStore.prefs.collectAsState()
+        val layout = LocalAdaptiveLayout.current
         val shareManager: PlatformShareManager = koinInject()
         val clipboardManager = LocalClipboardManager.current
 
@@ -253,6 +255,92 @@ class SplitReaderScreen(
                     prefs = prefs,
                     onToggleVerse = { viewModel.toggleVerseSelection(it) },
                 )
+            } else if (!state.interleaved && state.paneCount == 2 && layout.hasSeparatingHorizontalHinge) {
+                // Android Foldable Tabletop Mode: align Top/Bottom split directly around the physical horizontal hinge
+                val topHeight = layout.horizontalHingeTopPaneHeightDp
+                val topWeight = if (topHeight != null && layout.windowHeightDp > 0f) {
+                    (topHeight / layout.windowHeightDp).coerceIn(0.3f, 0.7f)
+                } else {
+                    0.5f
+                }
+                Column(modifier = Modifier.padding(padding).fillMaxSize().background(prefs.effectiveBgColor)) {
+                    SplitPane(
+                        modifier = Modifier.fillMaxWidth().weight(topWeight),
+                        listState = leftListState,
+                        verses = state.leftVerses,
+                        selectedVerses = state.selectedVerses,
+                        prefs = prefs,
+                        moduleName = state.leftModuleName,
+                        modules = state.modules,
+                        onModuleSelect = { viewModel.selectLeftModule(it) },
+                        onToggleVerse = { viewModel.toggleVerseSelection(it) },
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(layout.horizontalHingeGapDp.dp)
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                    SplitPane(
+                        modifier = Modifier.fillMaxWidth().weight(1f - topWeight),
+                        listState = rightListState,
+                        verses = state.rightVerses,
+                        selectedVerses = state.selectedVerses,
+                        prefs = prefs,
+                        moduleName = state.rightModuleName,
+                        modules = state.modules + state.commentaryModules,
+                        onModuleSelect = { viewModel.selectRightModule(it) },
+                        onToggleVerse = { viewModel.toggleVerseSelection(it) },
+                    )
+                }
+            } else if (!state.interleaved && state.paneCount == 2 && layout.hasSeparatingVerticalHinge) {
+                // Android Foldable Book Mode: align Left/Right split directly around the physical vertical hinge
+                val leftWidthDp = layout.verticalHingeLeadingPaneWidthDp
+                Row(modifier = Modifier.padding(padding).fillMaxSize().background(prefs.effectiveBgColor)) {
+                    SplitPane(
+                        modifier = if (leftWidthDp != null) {
+                            Modifier.width(leftWidthDp.dp).fillMaxHeight()
+                        } else {
+                            Modifier.weight(0.5f)
+                        },
+                        listState = leftListState,
+                        verses = state.leftVerses,
+                        selectedVerses = state.selectedVerses,
+                        prefs = prefs,
+                        moduleName = state.leftModuleName,
+                        modules = state.modules,
+                        onModuleSelect = { viewModel.selectLeftModule(it) },
+                        onToggleVerse = { viewModel.toggleVerseSelection(it) },
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .width(layout.verticalHingeGapDp.dp)
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .width(1.dp)
+                                .background(MaterialTheme.colorScheme.outlineVariant),
+                        )
+                    }
+                    SplitPane(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        listState = rightListState,
+                        verses = state.rightVerses,
+                        selectedVerses = state.selectedVerses,
+                        prefs = prefs,
+                        moduleName = state.rightModuleName,
+                        modules = state.modules + state.commentaryModules,
+                        onModuleSelect = { viewModel.selectRightModule(it) },
+                        onToggleVerse = { viewModel.toggleVerseSelection(it) },
+                    )
+                }
             } else if (state.verticalSplit && state.paneCount == 2) {
                 BoxWithConstraints(modifier = Modifier.padding(padding).fillMaxSize().background(prefs.effectiveBgColor)) {
                     val totalPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)

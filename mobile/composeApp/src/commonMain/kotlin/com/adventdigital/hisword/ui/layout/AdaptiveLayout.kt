@@ -40,10 +40,39 @@ enum class WindowSizeClass { COMPACT, REGULAR }
 
 enum class SideEdge { LEADING, TRAILING }
 
+/** Physical folding posture reported by Android Jetpack WindowManager `FoldingFeature` (and debug overrides). */
+enum class FoldPosture {
+    /** Flat / unfolded / non-foldable window. */
+    FLAT,
+    /** Half-opened with a vertical hinge (book / dual-pane reading posture). */
+    BOOK,
+    /** Half-opened with a horizontal hinge (tabletop / hands-free reading posture). */
+    TABLETOP,
+}
+
+enum class HingeOrientation { NONE, VERTICAL, HORIZONTAL }
+
 /**
- * Snapshot pushed by the native host (iOS SwiftUI `GeometryReader` + `@Environment(\.horizontalSizeClass)` +
- * `@Environment(\.verticalSizeClass)` + `@Environment(\.toolbarVerticalEdge)`).
- * Always derived from window geometry and size classes — never `UIScreen`, idiom, or device orientation.
+ * Physical hinge / fold bounds in window-relative `dp` coordinates (never raw screen coordinates).
+ */
+data class HingeBoundsDp(
+    val leftDp: Float,
+    val topDp: Float,
+    val rightDp: Float,
+    val bottomDp: Float,
+    val orientation: HingeOrientation,
+    val isSeparating: Boolean = true,
+    val isOccluding: Boolean = false,
+) {
+    val widthDp: Float get() = (rightDp - leftDp).coerceAtLeast(0f)
+    val heightDp: Float get() = (bottomDp - topDp).coerceAtLeast(0f)
+}
+
+/**
+ * Snapshot pushed by the native host:
+ * - iOS SwiftUI (`iOSApp.swift`): `GeometryReader` + `horizontalSizeClass` + `verticalSizeClass` + `toolbarVerticalEdge`
+ * - Android (`MainActivity.kt`): Jetpack WindowManager `WindowMetricsCalculator` + `WindowInfoTracker` (`FoldingFeature`)
+ * Always derived from active window geometry and size classes — never `UIScreen`, idiom, `defaultDisplay`, or orientation locks.
  */
 data class NativeWindowMetrics(
     val widthDp: Float,
@@ -55,17 +84,20 @@ data class NativeWindowMetrics(
     val safeInsetBottomDp: Float = 0f,
     val safeInsetLeadingDp: Float = 0f,
     val safeInsetTrailingDp: Float = 0f,
+    val foldPosture: FoldPosture = FoldPosture.FLAT,
+    val hinge: HingeBoundsDp? = null,
 )
 
 /**
  * Single source of truth for adaptive layout decisions across iPhone Duo, iPad,
- * Android Tablets, Foldables, and compact phones (§0, §3, §4, §5, §9).
+ * Android Foldables (Folded, Flat, Book Mode, Tabletop Mode), Tablets, and compact phones.
  *
  * Two independent decisions:
  *  1. [sideTabEdge] != null (`usesVerticalTabBar`): system turned its own bars vertical
  *     (iPhone Duo closed / open in landscape) OR wide layout.
  *  2. [isWideLayout]: both horizontal and vertical size classes are REGULAR (iPad full screen,
- *     wide Split View, Duo open, unfolded Foldable / Tablet).
+ *     wide Split View, Duo open, unfolded Android Foldable / Tablet).
+ * Plus Android foldable posture awareness ([isBookMode], [isTabletopMode], [hinge]).
  */
 data class AdaptiveLayoutState(
     val windowWidthDp: Float = 390f,
@@ -78,6 +110,8 @@ data class AdaptiveLayoutState(
     val safeInsetBottomDp: Float = 0f,
     val safeInsetLeadingDp: Float = 0f,
     val safeInsetTrailingDp: Float = 0f,
+    val foldPosture: FoldPosture = FoldPosture.FLAT,
+    val hinge: HingeBoundsDp? = null,
 ) {
     /** Wide layout: regular width AND regular height (iPad, wide Split View, Duo open, Tablet/Foldable). */
     val isWideLayout: Boolean
@@ -149,6 +183,61 @@ data class AdaptiveLayoutState(
             return max(200f, min(base, ReadableWidth.TEXT_DP) - 60f)
         }
 
+    // ---- Android Foldable Posture & Hinge Helpers ----
+
+    /** True when the device is half-opened with a vertical hinge (Book / dual-pane posture). */
+    val isBookMode: Boolean
+        get() = foldPosture == FoldPosture.BOOK &&
+            hinge != null &&
+            hinge.orientation == HingeOrientation.VERTICAL
+
+    /** True when the device is half-opened with a horizontal hinge (Tabletop / hands-free posture). */
+    val isTabletopMode: Boolean
+        get() = foldPosture == FoldPosture.TABLETOP &&
+            hinge != null &&
+            hinge.orientation == HingeOrientation.HORIZONTAL
+
+    /** True when a vertical fold/hinge separates or occludes left & right panes (Book mode or dual-screen). */
+    val hasSeparatingVerticalHinge: Boolean
+        get() = hinge != null &&
+            hinge.orientation == HingeOrientation.VERTICAL &&
+            (hinge.isSeparating || hinge.isOccluding || foldPosture == FoldPosture.BOOK)
+
+    /** True when a horizontal fold/hinge separates top & bottom panes (Tabletop mode). */
+    val hasSeparatingHorizontalHinge: Boolean
+        get() = hinge != null &&
+            hinge.orientation == HingeOrientation.HORIZONTAL &&
+            (hinge.isSeparating || hinge.isOccluding || foldPosture == FoldPosture.TABLETOP)
+
+    /**
+     * Exact width for the left pane before a separating vertical hinge in window coordinates,
+     * clamped so neither pane ever collapses below 220dp.
+     */
+    val verticalHingeLeadingPaneWidthDp: Float?
+        get() {
+            if (!hasSeparatingVerticalHinge) return null
+            val h = hinge ?: return null
+            val maxLeading = max(220f, windowWidthDp - h.widthDp - 220f)
+            return h.leftDp.coerceIn(220f, maxLeading)
+        }
+
+    /** Physical hinge gap in `dp` for vertical split panes (at least 12dp when separating). */
+    val verticalHingeGapDp: Float
+        get() = if (hasSeparatingVerticalHinge) max(hinge?.widthDp ?: 0f, 12f) else 0f
+
+    /** Exact height for the upper pane above a horizontal hinge in Tabletop Mode. */
+    val horizontalHingeTopPaneHeightDp: Float?
+        get() {
+            if (!hasSeparatingHorizontalHinge) return null
+            val h = hinge ?: return null
+            val maxTop = max(200f, windowHeightDp - h.heightDp - 160f)
+            return h.topDp.coerceIn(200f, maxTop)
+        }
+
+    /** Physical hinge gap in `dp` for horizontal Tabletop split (at least 16dp when separating). */
+    val horizontalHingeGapDp: Float
+        get() = if (hasSeparatingHorizontalHinge) max(hinge?.heightDp ?: 0f, 16f) else 0f
+
     companion object {
         const val LAST_EDGE_PREF_KEY = "tabs.systemBarEdge"
 
@@ -170,9 +259,11 @@ data class AdaptiveLayoutState(
                     safeInsetBottomDp = nativeMetrics.safeInsetBottomDp,
                     safeInsetLeadingDp = nativeMetrics.safeInsetLeadingDp,
                     safeInsetTrailingDp = nativeMetrics.safeInsetTrailingDp,
+                    foldPosture = nativeMetrics.foldPosture,
+                    hinge = nativeMetrics.hinge,
                 )
             }
-            // Window-size-class derivation for Android / Compose fallback (600dp threshold = Material3 Medium/Expanded)
+            // Window-size-class derivation for Compose fallback (600dp threshold = Material3 Medium/Expanded)
             val hClass = if (widthDp >= 600f) WindowSizeClass.REGULAR else WindowSizeClass.COMPACT
             val vClass = if (heightDp >= 600f) WindowSizeClass.REGULAR else WindowSizeClass.COMPACT
             return AdaptiveLayoutState(
@@ -182,6 +273,8 @@ data class AdaptiveLayoutState(
                 verticalSizeClass = vClass,
                 systemBarEdge = null,
                 lastSystemBarEdge = lastSystemBarEdge,
+                foldPosture = FoldPosture.FLAT,
+                hinge = null,
             )
         }
     }
@@ -249,6 +342,30 @@ object AdaptiveLayoutBridge {
             safeInsetBottomDp = safeBottomDp.toFloat(),
             safeInsetLeadingDp = safeLeadingDp.toFloat(),
             safeInsetTrailingDp = safeTrailingDp.toFloat(),
+        )
+    }
+
+    /**
+     * Callable from Android `MainActivity` whenever Jetpack WindowManager `WindowMetricsCalculator`
+     * or `WindowInfoTracker.windowLayoutInfo` (`FoldingFeature`) updates.
+     */
+    fun updateFromAndroid(
+        widthDp: Float,
+        heightDp: Float,
+        foldPosture: FoldPosture = FoldPosture.FLAT,
+        hinge: HingeBoundsDp? = null,
+    ) {
+        if (widthDp <= 0f || heightDp <= 0f) return
+        val hClass = if (widthDp >= 600f) WindowSizeClass.REGULAR else WindowSizeClass.COMPACT
+        val vClass = if (heightDp >= 600f) WindowSizeClass.REGULAR else WindowSizeClass.COMPACT
+        _nativeMetrics.value = NativeWindowMetrics(
+            widthDp = widthDp,
+            heightDp = heightDp,
+            horizontalSizeClass = hClass,
+            verticalSizeClass = vClass,
+            systemBarEdge = null,
+            foldPosture = foldPosture,
+            hinge = hinge,
         )
     }
 

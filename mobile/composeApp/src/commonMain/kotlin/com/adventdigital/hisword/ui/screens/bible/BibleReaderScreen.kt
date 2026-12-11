@@ -288,7 +288,7 @@ class BibleReaderScreen(
                         },
                         onCancel = { viewModel.clearSelection() },
                     )
-                } else if (!isFullscreen) {
+                } else if (!isFullscreen && !LocalAdaptiveLayout.current.isTabletopMode) {
                     val layout = LocalAdaptiveLayout.current
                     Column(
                         modifier = Modifier
@@ -408,35 +408,176 @@ class BibleReaderScreen(
                         CircularProgressIndicator()
                     }
                 } else {
+                    val layout = LocalAdaptiveLayout.current
                     val direction = if (state.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-                    CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                        ChapterContent(
-                            bookName = state.bookName,
-                            chapter = state.chapter,
-                            moduleKey = state.moduleKey.ifBlank { "KJV" },
-                            items = state.items,
-                            prefs = state.prefs,
-                            isInSelectionMode = state.selectedAris.isNotEmpty(),
-                            scrollTargetVerse = ttsVerse ?: state.scrollTargetVerse,
-                            ttsActiveVerse = ttsVerse,
-                            onVerseClick = { ari ->
-                                viewModel.toggleVerseSelection(ari)
-                            },
-                            onVerseLongClick = { viewModel.toggleVerseSelection(it) },
-                            onBadgeClick = { item ->
-                                when {
-                                    item.hasNote -> noteEditorAri = item.verse.ari
-                                    item.pinPresets.isNotEmpty() -> showPinPickerDialog = true
-                                    item.hasBookmark -> {
-                                        viewModel.toggleVerseSelection(item.verse.ari)
-                                        showBookmarkDialog = true
+                    if (layout.isTabletopMode) {
+                        // Android Foldable Tabletop Mode: Scripture in upper half above hinge, hands-free study deck below
+                        val topHeight = layout.horizontalHingeTopPaneHeightDp
+                        val topWeight = if (topHeight != null && layout.windowHeightDp > 0f) {
+                            (topHeight / layout.windowHeightDp).coerceIn(0.35f, 0.68f)
+                        } else {
+                            0.52f
+                        }
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(topWeight),
+                            ) {
+                                CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                                    ChapterContent(
+                                        bookName = state.bookName,
+                                        chapter = state.chapter,
+                                        moduleKey = state.moduleKey.ifBlank { "KJV" },
+                                        items = state.items,
+                                        prefs = state.prefs,
+                                        isInSelectionMode = state.selectedAris.isNotEmpty(),
+                                        scrollTargetVerse = ttsVerse ?: state.scrollTargetVerse,
+                                        ttsActiveVerse = ttsVerse,
+                                        onVerseClick = { ari -> viewModel.toggleVerseSelection(ari) },
+                                        onVerseLongClick = { viewModel.toggleVerseSelection(it) },
+                                        onBadgeClick = { item ->
+                                            when {
+                                                item.hasNote -> noteEditorAri = item.verse.ari
+                                                item.pinPresets.isNotEmpty() -> showPinPickerDialog = true
+                                                item.hasBookmark -> {
+                                                    viewModel.toggleVerseSelection(item.verse.ari)
+                                                    showBookmarkDialog = true
+                                                }
+                                            }
+                                        },
+                                        onStrongsClick = { activeStrongs = it },
+                                        onMorphClick = { activeMorph = it },
+                                        onNotesClick = { activeVerseNotes = it },
+                                    )
+                                }
+                            }
+                            // Horizontal fold crease clearance
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(layout.horizontalHingeGapDp.dp)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            }
+                            // Lower half: Tabletop Hands-Free Study & Audio Control Deck
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f - topWeight)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .widthIn(max = ReadableWidth.Pill)
+                                        .fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Text(
+                                        text = "TABLETOP STUDY DECK · ${state.bookName.uppercase()} ${state.chapter}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        FilledTonalButton(
+                                            onClick = { viewModel.previousChapter() },
+                                            enabled = state.chapter > 1 || state.bookId > 1,
+                                        ) {
+                                            Text("‹ Prev")
+                                        }
+                                        Button(
+                                            onClick = {
+                                                if (ttsState == TtsState.PLAYING) {
+                                                    ttsPlayer.pause()
+                                                } else if (ttsState == TtsState.PAUSED) {
+                                                    ttsPlayer.resume()
+                                                } else {
+                                                    val speakVerses = state.items
+                                                        .filterIsInstance<ReaderItem.VerseItemData>()
+                                                        .map {
+                                                            it.verse.verse to (
+                                                                it.verse.textWithoutFormatting
+                                                                    ?: OsisTextFilter.stripMarkup(it.verse.text)
+                                                                )
+                                                        }
+                                                    if (speakVerses.isNotEmpty()) {
+                                                        ttsPlayer.speakChapter(speakVerses, startVerse = 1, speechRate = ttsRate)
+                                                    }
+                                                }
+                                            },
+                                        ) {
+                                            Icon(
+                                                if (ttsState == TtsState.PLAYING) Icons.Rounded.Pause else Icons.Rounded.Headphones,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(if (ttsState == TtsState.PLAYING) "Pause Audio" else "Listen")
+                                        }
+                                        FilledTonalButton(
+                                            onClick = { viewModel.nextChapter() },
+                                        ) {
+                                            Text("Next ›")
+                                        }
+                                    }
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        OutlinedButton(onClick = { showAppearance = true }) {
+                                            Text("Aa Typography")
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                navigator.push(SplitReaderScreen(bookId = state.bookId, chapter = state.chapter))
+                                            },
+                                        ) {
+                                            Text("Parallel Split")
+                                        }
                                     }
                                 }
-                            },
-                            onStrongsClick = { activeStrongs = it },
-                            onMorphClick = { activeMorph = it },
-                            onNotesClick = { activeVerseNotes = it },
-                        )
+                            }
+                        }
+                    } else {
+                        CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                            ChapterContent(
+                                bookName = state.bookName,
+                                chapter = state.chapter,
+                                moduleKey = state.moduleKey.ifBlank { "KJV" },
+                                items = state.items,
+                                prefs = state.prefs,
+                                isInSelectionMode = state.selectedAris.isNotEmpty(),
+                                scrollTargetVerse = ttsVerse ?: state.scrollTargetVerse,
+                                ttsActiveVerse = ttsVerse,
+                                onVerseClick = { ari ->
+                                    viewModel.toggleVerseSelection(ari)
+                                },
+                                onVerseLongClick = { viewModel.toggleVerseSelection(it) },
+                                onBadgeClick = { item ->
+                                    when {
+                                        item.hasNote -> noteEditorAri = item.verse.ari
+                                        item.pinPresets.isNotEmpty() -> showPinPickerDialog = true
+                                        item.hasBookmark -> {
+                                            viewModel.toggleVerseSelection(item.verse.ari)
+                                            showBookmarkDialog = true
+                                        }
+                                    }
+                                },
+                                onStrongsClick = { activeStrongs = it },
+                                onMorphClick = { activeMorph = it },
+                                onNotesClick = { activeVerseNotes = it },
+                            )
+                        }
                     }
                 }
 
