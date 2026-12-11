@@ -1,0 +1,90 @@
+name: iosApp
+options:
+  bundleIdPrefix: com.adventdigital
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "27.1"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SUPPORTS_MACCATALYST: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    DEVELOPMENT_ASSET_PATHS: ""
+
+targets:
+  iosApp:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: iosApp
+        excludes:
+          - "**/*.plist"
+          - "**/*.storyboard"
+      - path: iosApp/LaunchScreen.storyboard
+    info:
+      path: iosApp/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.adventdigital.hisword
+        PRODUCT_NAME: HisWord
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_FILE: iosApp/Info.plist
+        FRAMEWORK_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(SRCROOT)/../composeApp/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-framework"
+          - "ComposeApp"
+    preBuildScripts:
+      - name: Compile Kotlin Multiplatform ComposeApp Framework
+        script: |
+          cd "$SRCROOT/.."
+          ./gradlew :composeApp:embedAndSignAppleFrameworkForXcode
+    postBuildScripts:
+      - name: Resolve Build Number (HISWORD_BUILD_NUMBER -> CI_BUILD_NUMBER -> git)
+        script: |
+          BUILD_NUM="${HISWORD_BUILD_NUMBER:-${CI_BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}}"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUILD_NUM}" "${TARGET_BUILD_DIR}/${INFOPLIST_PATH}" 2>/dev/null || true
+    dependencies:
+      - target: VotdWidget
+        embed: true
+
+  VotdWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: VotdWidget
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.adventdigital.hisword.VotdWidget
+        PRODUCT_NAME: VotdWidget
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: HisWord Verse of the Day
+        INFOPLIST_KEY_NSExtension_NSExtensionPointIdentifier: com.apple.widgetkit-extension
+
+schemes:
+  iosApp:
+    build:
+      targets:
+        iosApp: all
+        VotdWidget: all
+    run:
+      config: Debug
+      commandLineArguments:
+        "-HisWordDebugVerticalBarEdge trailing": false
+        "-HisWordDebugVerticalBarEdge leading": false
+    archive:
+      config: Release

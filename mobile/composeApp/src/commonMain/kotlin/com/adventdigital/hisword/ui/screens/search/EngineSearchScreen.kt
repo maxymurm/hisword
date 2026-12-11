@@ -50,6 +50,7 @@ import com.adventdigital.hisword.domain.repository.BibleVersionRepository
 import com.adventdigital.hisword.domain.repository.ModuleInfo
 import com.adventdigital.hisword.domain.usecase.SearchEngine
 import com.adventdigital.hisword.domain.usecase.SearchUseCase
+import com.adventdigital.hisword.ui.layout.LocalAdaptiveLayout
 import com.adventdigital.hisword.ui.screens.bible.BibleReaderScreen
 import com.adventdigital.hisword.ui.theme.HighlightYellow
 import com.adventdigital.hisword.ui.theme.ReaderPreferencesStore
@@ -190,7 +191,13 @@ class EngineSearchScreen(
                 }
             },
         ) { padding ->
-            Column(modifier = Modifier.padding(padding).fillMaxSize()) {
+            val layout = LocalAdaptiveLayout.current
+            Column(
+                modifier = Modifier
+                    .padding(padding)
+                    .fillMaxSize()
+                    .padding(horizontal = layout.columnSideInsetDp.dp),
+            ) {
                 if (statusBanner != null) {
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,

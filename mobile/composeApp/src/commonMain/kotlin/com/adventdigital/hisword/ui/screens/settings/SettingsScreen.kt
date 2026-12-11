@@ -43,6 +43,7 @@ import com.adventdigital.hisword.util.PlatformDiscreteModeBridge
 import com.adventdigital.hisword.util.rememberFilePickerLauncher
 import com.adventdigital.hisword.util.rememberFileSaverLauncher
 import org.koin.compose.koinInject
+import com.adventdigital.hisword.ui.layout.LocalAdaptiveLayout
 import com.adventdigital.hisword.ui.screens.auth.LoginScreen
 import com.adventdigital.hisword.ui.screens.notifications.NotificationCenterScreen
 import com.adventdigital.hisword.ui.screens.subscription.SyncPaywallScreen
@@ -124,9 +125,13 @@ class SettingsScreen : Screen {
                 )
             },
         ) { padding ->
+            val layout = LocalAdaptiveLayout.current
             LazyColumn(
                 modifier = Modifier.padding(padding).fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(
+                    horizontal = (16f + layout.columnSideInsetDp).dp,
+                    vertical = 16.dp,
+                ),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 // Account section

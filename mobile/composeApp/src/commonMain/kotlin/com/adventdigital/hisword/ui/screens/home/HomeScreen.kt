@@ -55,6 +55,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.adventdigital.hisword.ui.layout.AdaptiveTabItem
+import com.adventdigital.hisword.ui.layout.AdaptiveVerticalTabBar
+import com.adventdigital.hisword.ui.layout.LocalAdaptiveLayout
+import com.adventdigital.hisword.ui.layout.ReadableContentContainer
+import com.adventdigital.hisword.ui.layout.ReadableWidth
+import com.adventdigital.hisword.ui.layout.SideEdge
 import com.adventdigital.hisword.ui.theme.AntiqueGold
 import com.adventdigital.hisword.ui.theme.AppThemeState
 import com.adventdigital.hisword.ui.theme.ThemeMode
@@ -120,10 +126,45 @@ class HomeScreen : Screen {
             ThemeMode.SYSTEM -> systemDark
         }
         val serifFont = sanctuarySerifFont()
+        val layout = LocalAdaptiveLayout.current
         var selectedTab by remember { mutableStateOf(0) }
 
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
+        val tabItems = remember {
+            listOf(
+                AdaptiveTabItem(0, "Home", Icons.Filled.Home),
+                AdaptiveTabItem(1, "Bible", Icons.AutoMirrored.Filled.MenuBook),
+                AdaptiveTabItem(2, "Bookmarks", Icons.Filled.Bookmark),
+                AdaptiveTabItem(3, "Search", Icons.Filled.Search),
+                AdaptiveTabItem(4, "Settings", Icons.Filled.Settings),
+            )
+        }
+        val onSelectTab: (Int) -> Unit = { idx ->
+            selectedTab = idx
+            when (idx) {
+                1 -> navigator.push(BibleReaderScreen())
+                2 -> navigator.push(BookmarksScreen())
+                3 -> navigator.push(EngineSearchScreen())
+                4 -> navigator.push(SettingsScreen())
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+        ) {
+            if (layout.sideTabEdge == SideEdge.LEADING) {
+                AdaptiveVerticalTabBar(
+                    items = tabItems,
+                    selectedId = selectedTab,
+                    onSelect = onSelectTab,
+                    layout = layout,
+                )
+            }
+
+            Scaffold(
+                modifier = Modifier.weight(1f),
+                containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 TopAppBar(
                     title = {
@@ -196,64 +237,53 @@ class HomeScreen : Screen {
                 )
             },
             bottomBar = {
-                // Floating Editorial Sanctuary Pill Dock
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.92f))
-                        .navigationBarsPadding()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(26.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        shadowElevation = 8.dp,
+                // Floating Editorial Sanctuary Pill Dock (compact phones & narrow Split View only)
+                if (!layout.usesVerticalTabBar) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.92f))
+                            .navigationBarsPadding()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
+                        Surface(
+                            modifier = Modifier.widthIn(max = ReadableWidth.Pill).fillMaxWidth(),
+                            shape = RoundedCornerShape(26.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            shadowElevation = 8.dp,
                         ) {
-                            val navItems = listOf(
-                                Triple("Home", Icons.Filled.Home, 0),
-                                Triple("Bible", Icons.AutoMirrored.Filled.MenuBook, 1),
-                                Triple("Bookmarks", Icons.Filled.Bookmark, 2),
-                                Triple("Search", Icons.Filled.Search, 3),
-                                Triple("Settings", Icons.Filled.Settings, 4),
-                            )
-                            navItems.forEach { (label, icon, idx) ->
-                                val active = selectedTab == idx
-                                Surface(
-                                    onClick = {
-                                        selectedTab = idx
-                                        when (idx) {
-                                            1 -> navigator.push(BibleReaderScreen())
-                                            2 -> navigator.push(BookmarksScreen())
-                                            3 -> navigator.push(EngineSearchScreen())
-                                            4 -> navigator.push(SettingsScreen())
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(20.dp),
-                                    color = if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                tabItems.forEach { item ->
+                                    val active = selectedTab == item.id
+                                    Surface(
+                                        onClick = { onSelectTab(item.id) },
+                                        shape = RoundedCornerShape(20.dp),
+                                        color = if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                                     ) {
-                                        Icon(
-                                            imageVector = icon,
-                                            contentDescription = label,
-                                            tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(21.dp),
-                                        )
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = item.icon,
+                                                contentDescription = item.label,
+                                                tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(21.dp),
+                                            )
+                                            Text(
+                                                text = item.label,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -262,14 +292,21 @@ class HomeScreen : Screen {
                 }
             },
         ) { innerPadding ->
-            Column(
+            Box(
                 modifier = Modifier
                     .padding(innerPadding)
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                    .verticalScroll(rememberScrollState()),
+                contentAlignment = Alignment.TopCenter,
             ) {
+                ReadableContentContainer(
+                    maxWidth = ReadableWidth.Content,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
                 // Editorial Sanctuary Hero Strip (matches Web's luxury header + CTAs)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -606,6 +643,18 @@ class HomeScreen : Screen {
                         }
                     }
                 }
+            }
+                }
+            }
+            }
+
+            if (layout.sideTabEdge == SideEdge.TRAILING) {
+                AdaptiveVerticalTabBar(
+                    items = tabItems,
+                    selectedId = selectedTab,
+                    onSelect = onSelectTab,
+                    layout = layout,
+                )
             }
         }
     }

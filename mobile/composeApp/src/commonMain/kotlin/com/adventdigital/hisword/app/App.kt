@@ -8,6 +8,8 @@ import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.transitions.SlideTransition
 import com.russhwolf.settings.Settings
 import com.adventdigital.hisword.data.andbible.AndBibleStore
+import com.adventdigital.hisword.ui.layout.AdaptiveLayoutBridge
+import com.adventdigital.hisword.ui.layout.ProvideAdaptiveLayout
 import com.adventdigital.hisword.ui.screens.bible.BibleReaderScreen
 import com.adventdigital.hisword.ui.screens.discrete.CalculatorDisguiseOverlay
 import com.adventdigital.hisword.ui.screens.markers.BookmarksScreen
@@ -34,31 +36,34 @@ fun App() {
             AppThemeState.load(settings)
             AndBibleStore.hydrate(settings)
             DiscreteModeStateHolder.hydrate(settings)
+            AdaptiveLayoutBridge.hydrate(settings)
         }
     }
 
     AndroidBibleTheme(themeMode = themeMode) {
-        if (discreteState.enabled && discreteState.isLocked) {
-            CalculatorDisguiseOverlay()
-        } else {
-            Navigator(SplashScreen()) { navigator ->
-                LaunchedEffect(Unit) {
-                    DeepLinkHandler.deepLinks.collect { uri ->
-                        when (val target = DeepLink.parseTarget(uri)) {
-                            is DeepLink.DeepLinkTarget.Passage -> {
-                                val ari = Ari.encode(target.ref.bookId, target.ref.chapter, target.ref.verse)
-                                navigator.push(BibleReaderScreen(initialAri = ari))
+        ProvideAdaptiveLayout {
+            if (discreteState.enabled && discreteState.isLocked) {
+                CalculatorDisguiseOverlay()
+            } else {
+                Navigator(SplashScreen()) { navigator ->
+                    LaunchedEffect(Unit) {
+                        DeepLinkHandler.deepLinks.collect { uri ->
+                            when (val target = DeepLink.parseTarget(uri)) {
+                                is DeepLink.DeepLinkTarget.Passage -> {
+                                    val ari = Ari.encode(target.ref.bookId, target.ref.chapter, target.ref.verse)
+                                    navigator.push(BibleReaderScreen(initialAri = ari))
+                                }
+                                is DeepLink.DeepLinkTarget.Bookmarks -> navigator.push(BookmarksScreen())
+                                is DeepLink.DeepLinkTarget.ReadingPlans -> navigator.push(ReadingPlanScreen())
+                                is DeepLink.DeepLinkTarget.Search -> navigator.push(EngineSearchScreen(initialQuery = target.query))
+                                is DeepLink.DeepLinkTarget.WordStudy -> navigator.push(WordStudyScreen(initialStrongsNumber = target.strongsNumber))
+                                null -> Unit
                             }
-                            is DeepLink.DeepLinkTarget.Bookmarks -> navigator.push(BookmarksScreen())
-                            is DeepLink.DeepLinkTarget.ReadingPlans -> navigator.push(ReadingPlanScreen())
-                            is DeepLink.DeepLinkTarget.Search -> navigator.push(EngineSearchScreen(initialQuery = target.query))
-                            is DeepLink.DeepLinkTarget.WordStudy -> navigator.push(WordStudyScreen(initialStrongsNumber = target.strongsNumber))
-                            null -> Unit
                         }
                     }
-                }
 
-                SlideTransition(navigator)
+                    SlideTransition(navigator)
+                }
             }
         }
     }

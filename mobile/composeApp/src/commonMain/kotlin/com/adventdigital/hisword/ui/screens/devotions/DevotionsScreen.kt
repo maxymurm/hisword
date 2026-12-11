@@ -18,6 +18,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.adventdigital.hisword.ui.theme.ReaderPreferences
+import com.adventdigital.hisword.ui.layout.LocalAdaptiveLayout
+import com.adventdigital.hisword.ui.layout.ReadableWidth
 import com.adventdigital.hisword.ui.theme.ReaderPreferencesStore
 import com.adventdigital.hisword.util.KeepScreenOn
 import com.adventdigital.hisword.util.PassageReferenceParser
@@ -233,6 +235,12 @@ fun DevotionalDetailView(
             .map { it.ref.displayText to it.ref.startAri }
     }
     var dragAccum by remember { mutableStateOf(0f) }
+    val layout = LocalAdaptiveLayout.current
+    val horizontalInset = remember(layout.contentWidthDp, readerPrefs.marginDp) {
+        val textCol = ReadableWidth.TEXT_DP
+        val extra = if (layout.contentWidthDp > textCol) (layout.contentWidthDp - textCol) / 2f else 0f
+        (readerPrefs.marginDp + extra).dp
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -251,7 +259,7 @@ fun DevotionalDetailView(
                 }
             }
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = readerPrefs.marginDp.dp, vertical = 16.dp),
+            .padding(horizontal = horizontalInset, vertical = 16.dp),
     ) {
         if (showDateNav) {
             Row(

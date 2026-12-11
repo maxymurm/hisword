@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,6 +69,8 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.adventdigital.hisword.data.sword.osis.OsisTextFilter
 import com.adventdigital.hisword.domain.model.Verse
+import com.adventdigital.hisword.ui.layout.LocalAdaptiveLayout
+import com.adventdigital.hisword.ui.layout.ReadableWidth
 import com.adventdigital.hisword.ui.screens.goto.GotoScreen
 import com.adventdigital.hisword.ui.screens.settings.ReaderThemeScreen
 import com.adventdigital.hisword.ui.screens.study.WordStudyScreen
@@ -286,10 +289,17 @@ class BibleReaderScreen(
                         onCancel = { viewModel.clearSelection() },
                     )
                 } else if (!isFullscreen) {
-                    Column(modifier = Modifier.background(state.prefs.effectiveBgColor)) {
+                    val layout = LocalAdaptiveLayout.current
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(state.prefs.effectiveBgColor),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
                         if (ttsState != TtsState.IDLE) {
                             Surface(
                                 modifier = Modifier
+                                    .widthIn(max = if (layout.usesVerticalTabBar) ReadableWidth.Pill else Dp.Unspecified)
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 4.dp),
                                 shape = RoundedCornerShape(20.dp),
@@ -1084,14 +1094,58 @@ private fun ChapterContent(
     onMorphClick: (String) -> Unit,
     onNotesClick: (ReaderItem.VerseItemData) -> Unit,
 ) {
+    val layout = LocalAdaptiveLayout.current
     val listState = rememberLazyListState()
     var highlightedPulseVerse by remember { mutableStateOf(0) }
+
+    // ReaderResizeAnchor (§3c): remember the top visible verse ARI + pixel offset before any
+    // window resize (rotation, Split View, iPhone Duo or Android Foldable fold/unfold) and restore it
+    // across multi-pass LazyColumn re-measurement so the reading place never jumps pages.
+    var anchoredVerseAri by remember(bookName, chapter) { mutableStateOf(0) }
+    var anchoredOffsetPx by remember(bookName, chapter) { mutableStateOf(0) }
+    val hasHeaderItem = bookName.isNotBlank() && !prefs.paragraphMode
+
+    LaunchedEffect(listState, items) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect { (idx, off) ->
+                val itemIdx = if (hasHeaderItem) idx - 1 else idx
+                val verseItem = items.getOrNull(itemIdx) as? ReaderItem.VerseItemData
+                if (verseItem != null) {
+                    anchoredVerseAri = verseItem.verse.ari
+                    anchoredOffsetPx = off
+                }
+            }
+    }
+
+    val resizeKey = remember(layout.windowWidthDp, layout.windowHeightDp) {
+        "${layout.windowWidthDp.toInt()}x${layout.windowHeightDp.toInt()}"
+    }
+    var lastResizeKey by remember { mutableStateOf(resizeKey) }
+    LaunchedEffect(resizeKey) {
+        if (resizeKey != lastResizeKey) {
+            lastResizeKey = resizeKey
+            val targetAri = anchoredVerseAri
+            val targetOffset = anchoredOffsetPx
+            if (targetAri != 0 && !prefs.paragraphMode) {
+                val itemIdx = items.indexOfFirst { it is ReaderItem.VerseItemData && it.verse.ari == targetAri }
+                if (itemIdx >= 0) {
+                    val listIdx = if (hasHeaderItem) itemIdx + 1 else itemIdx
+                    // Multi-pass restore matching ReaderResizeAnchor (lazy rows measure over several passes)
+                    repeat(6) {
+                        listState.scrollToItem(listIdx, targetOffset.coerceAtLeast(0))
+                        kotlinx.coroutines.delay(45L)
+                    }
+                }
+            }
+        }
+    }
 
     LaunchedEffect(items, scrollTargetVerse) {
         if (scrollTargetVerse > 0) {
             val targetIdx = items.indexOfFirst { it is ReaderItem.VerseItemData && it.verse.verse == scrollTargetVerse }
             if (targetIdx >= 0) {
-                listState.scrollToItem(targetIdx)
+                val listIdx = if (hasHeaderItem) targetIdx + 1 else targetIdx
+                listState.scrollToItem(listIdx)
                 highlightedPulseVerse = scrollTargetVerse
                 kotlinx.coroutines.delay(1600L)
                 highlightedPulseVerse = 0
@@ -1099,47 +1153,62 @@ private fun ChapterContent(
         }
     }
 
+    val bottomClearance = (layout.readerTabBarClearanceDp / 3f).dp
+
     if (prefs.paragraphMode) {
         val verses = items.filterIsInstance<ReaderItem.VerseItemData>()
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = prefs.marginDp.dp, vertical = 12.dp),
-        ) {
-            item(key = "paragraph_flow") {
-                val combined = buildAnnotatedString {
-                    verses.forEach { data ->
-                        append(
-                            formatVerseText(
-                                verse = data.verse,
-                                highlights = data.highlights,
-                                prefs = prefs,
-                                onStrongsClick = onStrongsClick,
-                                onMorphClick = onMorphClick,
-                            ),
-                        )
-                        append(" ")
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.widthIn(max = ReadableWidth.Text).fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = prefs.marginDp.dp,
+                    end = prefs.marginDp.dp,
+                    top = 12.dp,
+                    bottom = bottomClearance,
+                ),
+            ) {
+                item(key = "paragraph_flow") {
+                    val combined = buildAnnotatedString {
+                        verses.forEach { data ->
+                            append(
+                                formatVerseText(
+                                    verse = data.verse,
+                                    highlights = data.highlights,
+                                    prefs = prefs,
+                                    onStrongsClick = onStrongsClick,
+                                    onMorphClick = onMorphClick,
+                                ),
+                            )
+                            append(" ")
+                        }
                     }
+                    Text(
+                        text = combined,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = prefs.fontSize.sp,
+                            lineHeight = (prefs.fontSize * prefs.lineSpacing).sp,
+                            fontFamily = prefs.fontOption.toComposeFontFamily(),
+                            textAlign = prefs.textAlign.toCompose(),
+                            color = prefs.effectiveTextColor,
+                        ),
+                    )
                 }
-                Text(
-                    text = combined,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = prefs.fontSize.sp,
-                        lineHeight = (prefs.fontSize * prefs.lineSpacing).sp,
-                        fontFamily = prefs.fontOption.toComposeFontFamily(),
-                        textAlign = prefs.textAlign.toCompose(),
-                        color = prefs.effectiveTextColor,
-                    ),
-                )
             }
         }
         return
     }
 
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = prefs.marginDp.dp, vertical = 12.dp),
+        modifier = Modifier.widthIn(max = ReadableWidth.Text).fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = prefs.marginDp.dp,
+            end = prefs.marginDp.dp,
+            top = 12.dp,
+            bottom = bottomClearance,
+        ),
     ) {
         if (bookName.isNotBlank()) {
             item(key = "editorial_chapter_header") {
@@ -1229,6 +1298,7 @@ private fun ChapterContent(
         item(key = "chapter_bottom_spacer") {
             Spacer(Modifier.height(24.dp))
         }
+    }
     }
 }
 
@@ -1559,7 +1629,9 @@ private fun ChapterNavBar(
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .widthIn(max = ReadableWidth.Pill)
+                .fillMaxWidth(),
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),

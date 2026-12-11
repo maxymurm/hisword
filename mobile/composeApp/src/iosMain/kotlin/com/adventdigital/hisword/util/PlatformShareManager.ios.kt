@@ -1,11 +1,11 @@
 package com.adventdigital.hisword.util
 
 import platform.UIKit.UIActivityViewController
-import platform.UIKit.UIApplication
 import platform.UIKit.UIPasteboard
 
 /**
  * iOS native share sheet (UIActivityViewController) and clipboard (UIPasteboard).
+ * Uses [IosWindowSceneHelper] for iPad / Split View / iPhone Duo multi-window safety.
  */
 actual class PlatformShareManager {
 
@@ -14,8 +14,7 @@ actual class PlatformShareManager {
             activityItems = listOf(text),
             applicationActivities = null,
         )
-        val rootVC = UIApplication.sharedApplication.keyWindow?.rootViewController
-        rootVC?.presentViewController(activityVC, animated = true, completion = null)
+        IosWindowSceneHelper.presentActivityController(activityVC)
     }
 
     actual fun copyToClipboard(text: String) {

@@ -9,7 +9,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.adventdigital.hisword.ui.layout.LocalAdaptiveLayout
+import com.adventdigital.hisword.ui.layout.ReadableWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.*
@@ -62,6 +67,7 @@ class BookmarksScreen : Screen {
         val screenModel = rememberScreenModel { BookmarksScreenModel() }
         val state by screenModel.state.collectAsState()
         val clipboardManager = LocalClipboardManager.current
+        val layout = LocalAdaptiveLayout.current
 
         var selectedTab by remember { mutableStateOf(0) }
         var showCreateLabelDialog by remember { mutableStateOf(false) }
@@ -69,6 +75,7 @@ class BookmarksScreen : Screen {
         var showEditMarkerDialog by remember { mutableStateOf<Marker?>(null) }
         var showSortMenu by remember { mutableStateOf(false) }
         var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+        var pickedMarkerId by remember { mutableStateOf<Long?>(null) }
 
         val folderRepo: BookmarkFolderRepository = koinInject()
         var folders by remember { mutableStateOf(folderRepo.getAllFolders()) }
@@ -284,6 +291,187 @@ class BookmarksScreen : Screen {
                 } else if (displayedMarkers.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("No items yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else if (layout.isWideLayout) {
+                    // Wide Layout Master-Detail Split View (iPad, wide Split View, Duo open, Tablet/Foldable — §3d)
+                    val pickedMarker = remember(displayedMarkers, pickedMarkerId) {
+                        displayedMarkers.firstOrNull { it.id == pickedMarkerId } ?: displayedMarkers.firstOrNull()
+                    }
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            modifier = Modifier
+                                .widthIn(min = 320.dp, max = 380.dp)
+                                .fillMaxHeight(),
+                            contentPadding = PaddingValues(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(displayedMarkers, key = { it.id }) { marker ->
+                                val isBatchSelected = marker.id in selectedIds
+                                val isPicked = pickedMarker?.id == marker.id
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(
+                                            if (isPicked) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                            else Color.Transparent,
+                                        ),
+                                ) {
+                                    MarkerCard(
+                                        marker = marker,
+                                        snippet = state.verseSnippets[marker.ari].orEmpty(),
+                                        attachedLabels = state.markerLabels[marker.id].orEmpty(),
+                                        isSelected = isBatchSelected,
+                                        onClick = {
+                                            if (selectedIds.isNotEmpty()) {
+                                                selectedIds = if (isBatchSelected) selectedIds - marker.id else selectedIds + marker.id
+                                            } else {
+                                                pickedMarkerId = marker.id
+                                            }
+                                        },
+                                        onLongClick = {
+                                            selectedIds = if (isBatchSelected) selectedIds - marker.id else selectedIds + marker.id
+                                        },
+                                        onEdit = { showEditMarkerDialog = marker },
+                                        onDelete = { screenModel.deleteMarker(marker.id) },
+                                    )
+                                }
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .width(0.5.dp)
+                                .background(MaterialTheme.colorScheme.outlineVariant),
+                        )
+
+                        // Detail Pane
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .padding(24.dp),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            if (pickedMarker != null) {
+                                val snippet = state.verseSnippets[pickedMarker.ari].orEmpty()
+                                val labels = state.markerLabels[pickedMarker.id].orEmpty()
+                                val pBookName = BibleReaderViewModel.getBookName(Ari.decodeBook(pickedMarker.ari))
+                                val pChapter = Ari.decodeChapter(pickedMarker.ari)
+                                val pVerse = Ari.decodeVerse(pickedMarker.ari)
+                                val pRefText = if (pickedMarker.verseCount > 1) {
+                                    "$pBookName $pChapter:$pVerse-${pVerse + pickedMarker.verseCount - 1}"
+                                } else {
+                                    "$pBookName $pChapter:$pVerse"
+                                }
+                                val kindLabel = when (pickedMarker.kind) {
+                                    Marker.KIND_BOOKMARK -> "Bookmark"
+                                    Marker.KIND_NOTE -> "Study Note"
+                                    Marker.KIND_HIGHLIGHT -> "Highlight"
+                                    else -> "Saved"
+                                }
+                                val captionIsDuplicate =
+                                    pickedMarker.caption.trim().equals(snippet.trim(), ignoreCase = true) ||
+                                        pickedMarker.caption.trim().equals(pRefText, ignoreCase = true)
+
+                                Column(
+                                    modifier = Modifier
+                                        .widthIn(max = ReadableWidth.Text)
+                                        .fillMaxWidth()
+                                        .verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Text(
+                                            text = pRefText,
+                                            style = MaterialTheme.typography.headlineSmall,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        AssistChip(onClick = {}, label = { Text(kindLabel) })
+                                    }
+
+                                    if (snippet.isNotBlank()) {
+                                        val hlBg = if (pickedMarker.isHighlight) {
+                                            highlightColorForIndex(pickedMarker.color)?.copy(alpha = 0.25f)
+                                                ?: MaterialTheme.colorScheme.surfaceContainerLow
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerLow
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = hlBg,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Text(
+                                                text = snippet,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                modifier = Modifier.padding(16.dp),
+                                            )
+                                        }
+                                    }
+
+                                    if (pickedMarker.caption.isNotBlank() && !captionIsDuplicate) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(
+                                                text = if (pickedMarker.kind == Marker.KIND_NOTE) "Note" else "Caption",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                            Text(
+                                                text = pickedMarker.caption,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                            )
+                                        }
+                                    }
+
+                                    if (labels.isNotEmpty()) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            labels.forEach { lbl ->
+                                                SuggestionChip(onClick = {}, label = { Text(lbl.title) })
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalDivider()
+
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Button(
+                                            onClick = { navigator.push(BibleReaderScreen(initialAri = pickedMarker.ari)) },
+                                        ) {
+                                            Text("Open in Reader")
+                                        }
+                                        OutlinedButton(onClick = { showEditMarkerDialog = pickedMarker }) {
+                                            Text("Edit")
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                val copyText = screenModel.formatBatchCopy(listOf(pickedMarker))
+                                                clipboardManager.setText(AnnotatedString(copyText))
+                                            },
+                                        ) {
+                                            Text("Copy")
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                screenModel.deleteMarker(pickedMarker.id)
+                                                pickedMarkerId = null
+                                            },
+                                        ) {
+                                            Text("Delete", color = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    "Select a bookmark, note, or highlight to view details",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 } else {
                     LazyColumn(

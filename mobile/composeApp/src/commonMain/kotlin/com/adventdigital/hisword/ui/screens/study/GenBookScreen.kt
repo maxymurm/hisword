@@ -23,6 +23,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.adventdigital.hisword.data.sword.SwordManager
 import com.adventdigital.hisword.data.sword.SwordModuleConfig
+import com.adventdigital.hisword.ui.layout.ReadableContentContainer
+import com.adventdigital.hisword.ui.layout.ReadableWidth
 import org.koin.compose.koinInject
 
 /**
@@ -178,11 +180,18 @@ class GenBookScreen(
                 }
 
                 if (selectedKey != null) {
-                    // Article reader view with structured paragraph rhythm
-                    Column(
+                    // Article reader view with structured paragraph rhythm & 720dp readable measure (§3a)
+                    Box(
                         modifier = Modifier
                             .weight(1f)
-                            .verticalScroll(rememberScrollState())
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                    ReadableContentContainer(maxWidth = ReadableWidth.Text) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
                             .padding(horizontal = 20.dp, vertical = 18.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -241,6 +250,8 @@ class GenBookScreen(
                                 }
                             }
                         }
+                    }
+                    }
                     }
 
                     // Prev / Next section bar
